@@ -35,10 +35,14 @@ More lock screen and AOD clock faces, plus colour control over all of them, on N
 
 Both processes share one face-hook implementation. The only difference is how the provider class is found:
 - SystemUI: `com.nothing.systemui.shared.clocks.NTClockProvider` by name.
-- Wallpaper: scan the app's dex for the class whose constructor uses the string `"NTClockProvider"` and which has
-  `getClocks()` and `createClock(1 arg)`. Done with DexKit (`org.luckypray:dexkit` 2.3.0), with the result
-  cached per app version code.
+- Wallpaper: the obfuscated provider's constructor calls `Log.d("NTClockProvider", "init")`. A hook on
+  `Log.d(String, String)` sees that tag, takes the caller class from the stack, and hooks its `getClocks()` and
+  `createClock(1 arg)` before they're first called. No dex scanning or extra library.
   (`d6.e` on Wallpaper 1.8.24.)
+- Other names differ too: the base view is `NTClockView` in SystemUI but `D` in Wallpaper, and `drawClock` is `h`.
+  Hooks therefore resolve the base class as `GeneralClockView.superclass` (that view keeps its name in both apps)
+  and hook the framework methods `onDraw(Canvas)` and `onMeasure(int, int)`, whose names never change.
+  Settings and metadata objects are read and built by reflection on field types, not getter names.
 
 ## 1. Unlock hidden faces
 
@@ -50,8 +54,11 @@ Both processes share one face-hook implementation. The only difference is how th
 | `QUICKLOOK` | `QuickLookClockView` | No `NTClockType` entry. Uses the same base-type approach as new faces (see 2). |
 
 - After-hook `getClocks()`: append any of these IDs that aren't already listed. Same `ClockMetadata` shape as Nothing's.
-- Before-hook `createClock(settings)`: for these IDs, build the controller with the right type instead of
-  letting Nothing fall back to NTYPE_16B.
+- `createClock(settings)`: both providers fall back to NTYPE_16B for IDs they don't know. While the original
+  runs for one of our IDs, a thread-local holds the requested face, and a hook on
+  `LayoutInflater.inflate(int, ViewGroup, boolean)` swaps `clock_ntype_16b` for that face's layout (`clock_ndot`,
+  `clock_london_ug`, `clock_ntype`, `clock_quick_look`). Both apps ship all of these layouts. Nothing's
+  controller is then built around the right view.
 - NSegments and Old Quick Look are already listed on this phone (feature flags on). The hook adds them too if
   a future build drops the flags.
 
@@ -59,9 +66,9 @@ Both processes share one face-hook implementation. The only difference is how th
 
 Mechanism, shared by all new faces and Quick Look:
 - Append our IDs (`NTWEAKS_DOT_SECONDS`, `NTWEAKS_DEPTH`) in `getClocks()`.
-- In `createClock`, build Nothing's controller with a base type (`GENERAL`) and tag its view instance with our
-  face ID, through a `WeakHashMap<View, FaceId>`.
-- Before-hook `NTClockView.drawClock(Canvas)`: if the view is tagged, our renderer draws and the original is skipped.
+- In `createClock`, Nothing's fallback builds an NTYPE_16B controller. While it runs, a hook on the base clock
+  view's constructors tags every view it creates with our face ID, through a `WeakHashMap<View, String>`.
+- Hook the base view's `onDraw(Canvas)`: if the view is tagged, our renderer draws and the original is skipped.
 - Nothing's controller still owns sizing, alignment, large/small switching, wake/sleep animations and AOD
   transitions. Our renderers read the view's existing state (time, doze, region darkness, size ratio).
 
@@ -72,14 +79,15 @@ easy to test off-device.
 - Time `HH:mm` (or `h:mm`, following the system 12/24-hour setting) in `Ndot-57`, centred.
 - Below it, 60 dots in a row (or 2 rows of 30 in the small clock size). Dots up to the current second are lit,
   the rest drawn at 20% alpha.
-- Ticks every second on the lock screen: set the face config's tick rate to per-second for this face.
+- Ticks every second on the lock screen: after each draw the renderer calls
+  `view.postInvalidateDelayed(1000 - millis % 1000)`, unless dozing or the screen is off.
 - On AOD, or with the screen off, the dots are hidden and only the time is drawn.
 
 ### Depth
 - Digits `HH:mm` in `RobotoFlex-Regular.ttf` with font variation `'wdth' 25, 'wght' 400, 'opsz' 144`.
   Weight is adjustable in settings (100–900).
-- Sized to fill the clock area's width. The face asks for extra height so the lower part of the digits extends
-  into the wallpaper's subject area.
+- Sized to fill the clock area's width. For views tagged Depth, the `onMeasure` hook sets the measured height
+  to 1.8× the view's normal height, so the lower part of the digits extends into the wallpaper's subject area.
 - Masking is Nothing's own depth effect: the subject bitmap layer above the clock (`depth_effect_state = 1`).
 - In the Wallpaper app, while `NTWEAKS_DEPTH` is the selected face, after-hook `BitmapOpaqueUtil`'s overlap
   method (matched by its `OpaquePercentage` return type) to turn `EXCEEDED` into `SATISFIED`. All other
@@ -107,14 +115,17 @@ Resolving the colour each time a face draws:
 5. Apply `clock_alpha` on top.
 
 How Nothing's faces get recoloured:
-- Before-hook `NTClockView.drawClock` sets a thread-local "drawing face" flag, and an after-hook clears it.
+- The base view's `onDraw` hook sets a thread-local "drawing face" flag around `proceed()`.
 - While the flag is set, before-hook `Paint.setColorFilter(ColorFilter)`: if the filter is a
   `PorterDuffColorFilter` whose colour is pure white or pure black, replace it with the resolved colour.
 - Faces that draw with `Paint.setColor` instead of a colour filter get the same treatment through a
   `Paint.setColor(int)` hook under the same flag. Whether each of the 13 faces recolours gets checked on
   device. Faces that don't are recorded in the research notes as known limits.
-- Settings changes call `invalidate()` on every live `NTClockView` (tracked in a weak set), so colours update
+- Settings changes call `invalidate()` on every live clock view (tracked in a weak set), so colours update
   without restarting SystemUI.
+
+Note: the Wallpaper app contains unused layouts `clock_color_option` and `clock_color_and_size_button`, which look
+like a dormant Nothing colour picker. Worth investigating when the in-sheet Colour row is picked up later.
 
 ## 4. Selecting a face
 
