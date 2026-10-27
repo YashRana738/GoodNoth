@@ -30,6 +30,9 @@ class App : Application(), XposedServiceHelper.OnServiceListener {
 
     override fun onServiceBind(service: XposedService) {
         App.service = service
+        if (BuildConfig.DEBUG) { // TEMP (Task 2): seed a pattern until the settings UI exists
+            service.getRemotePreferences(Keys.PREFS_GROUP).edit().putString(Keys.SB_CLOCK_PATTERN, "HH:mm:ss").apply()
+        }
         listeners.forEach { it(service) }
     }
 
