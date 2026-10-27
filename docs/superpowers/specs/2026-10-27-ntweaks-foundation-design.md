@@ -27,7 +27,8 @@ real feature. Feature work happens in later phases, each with its own spec.
 
 - Two deliverables: a KernelSU module carrying overlays, and an LSPosed module app.
 - The settings UI lives in the LSPosed module app. No KernelSU WebUI.
-- Phase order: 0 foundation → 1 status bar and QS → 2 lock screen and AOD → later theming, launcher, Glyph.
+- Phase order: 0 foundation → 1 clock faces (`2026-10-27-ntweaks-clock-faces-design.md`) → 2 status bar
+  and QS → 3 rest of lock screen and AOD → later theming, launcher, Glyph.
 
 ## Architecture
 
@@ -80,7 +81,8 @@ Package name `dev.ntweaks`. Builds are signed with the debug key, which is fine 
 
 ### App: hooks (libxposed API 102)
 - Entry: `META-INF/xposed/java_init.list` → `dev.ntweaks.hook.ModuleMain`.
-- `META-INF/xposed/scope.list`: `com.android.systemui`. `module.prop`: `minApiVersion=101`,
+- `META-INF/xposed/scope.list`: `com.android.systemui`, `com.nothing.wallpaper` (the second is needed by
+  Phase 1; nothing hooks it in Phase 0). `module.prop`: `minApiVersion=101`,
   `targetApiVersion=102`, `staticScope=true`.
 - `ModuleMain.onPackageLoaded` for SystemUI reads remote prefs and installs each feature.
 - A feature is a named function `install(classLoader, prefs)`. Features live in a plain list. Each
