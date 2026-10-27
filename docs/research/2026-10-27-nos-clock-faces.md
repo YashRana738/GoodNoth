@@ -79,6 +79,27 @@ abstract with `drawClock(Canvas)`. The faces draw on a canvas; they are not view
   between app updates, so its provider class must be found at runtime (by the `"NTClockProvider"` string),
   not hard-coded as `d6.e`.
 
+## Depth effect ("clock behind subject")
+
+- SystemUI: `com.nothing.wallpaper.NTDepthEffectWallpaperController` (classes8.dex) reads a pre-cut subject
+  bitmap from Nothing's framework, `WallpaperManager.getDepthEffectWallpaperBitmapAsUser(userId, false)`, and
+  shows it in an `ImageView` stacked above the clock (`NTDepthEffectWallpaperSection`, classes7.dex).
+  It is on when `Settings.Secure depth_effect_state == 1`. Changing the lock wallpaper resets it to 0. It's
+  unset on this phone today.
+- Wallpaper app: `j7.j.Y(Bitmap)` (`EditWallpaperViewModel.checkDepthApplicable`) measures how much the subject
+  covers the clock rect with `BitmapOpaqueUtil.f(bitmap, rect, overRate, ...)`, which returns `OpaquePercentage`
+  `SATISFIED` / `NO_OPAQUE` / `EXCEEDED`. `EXCEEDED` → `NotApplicableReason.OVERLAP_TOO_MUCH`, and the effect
+  can't be enabled. `BitmapOpaqueUtil` keeps its class name. Its method name is obfuscated, so match it by
+  return type.
+- Other reasons: `NOT_SUPPORT`, `NO_SUBJECT`, `NO_OVERLAP`, `APPLIED_GLASS_EFFECT`, `EXTENDED_WIDGET`.
+- **Consequence for a wrap-around face:** draw a tall face whose lower half sits behind the subject. Nothing's
+  existing depth layer does the masking. While our depth face is selected, force `EXCEEDED` → `SATISFIED`.
+
+## Fonts on the device worth reusing
+
+`/system/fonts`: `RobotoFlex-Regular.ttf` (variable; `wdth` 25–151 gives tall condensed digits), `NType82-*`,
+`Ndot-55/57*`, `NDot55Caps`/`NDot57Caps`, `LetteraMonoLL-*`, `AndroidClock.ttf`.
+
 ## Open questions
 
 - How the picker saves a choice (not traced: the session was cancelled to avoid changing the user's clock).
