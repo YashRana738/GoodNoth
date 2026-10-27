@@ -12,6 +12,17 @@ class DepthWarpTest {
     @Test fun digitStopsAboveSubject() = assertEquals(480, h(800))
     @Test fun subjectTooHighKeepsMinimum() = assertEquals(100, h(350))
 
+    @Test fun gapZeroReachesSubject() = assertEquals(500, DepthWarp.digitHeight(800, clockTop = 300, minH = 100, maxH = 800, gap = 0))
+
+    @Test fun morphEnds() {
+        assertEquals(300f, DepthWarp.morphHeight(300f, 800f, 0f))
+        assertEquals(800f, DepthWarp.morphHeight(300f, 800f, 1f))
+        assertEquals(550f, DepthWarp.morphHeight(300f, 800f, 0.5f))
+        assertEquals(800f, DepthWarp.morphHeight(300f, 800f, 2f))
+    }
+
+    @Test fun minimumIsFifteenPercent() = assertEquals(0.15f, DepthWarp.MIN_FRACTION)
+
     @Test fun timeAlwaysFourDigits() {
         assertEquals("07:05", DepthWarp.timeText(7, 5, true))
         assertEquals("07:35", DepthWarp.timeText(19, 35, false))
