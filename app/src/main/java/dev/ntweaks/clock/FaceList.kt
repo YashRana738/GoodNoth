@@ -14,6 +14,25 @@ object FaceList {
         "OLD_QUICKLOOK" to "clock_old_quick_look",
     )
 
+    /** Every face the editor offers, Nothing's and NTweaks', with its display name. */
+    val NAMES = linkedMapOf(
+        "DEFAULT" to "NType 16B",
+        "NDOT_16b" to "NDot 16B",
+        "GRAPHIC" to "Graphic",
+        "GENERAL" to "General",
+        "LONDON_UG_16b" to "London UG 16B",
+        "SPACE_AGE" to "Space Age",
+        "POLYLINE" to "Polyline",
+        "OLD_QUICKLOOK" to "Old Quick Look",
+        "NSEGMENTS" to "NSegments",
+        "NDOT" to "NDot (classic)",
+        "LONDON_UG" to "London UG (classic)",
+        "NTWEAKS_NTYPE_CLASSIC" to "NType (classic)",
+        "QUICKLOOK" to "Quick Look",
+        "NTWEAKS_DOT_SECONDS" to "Dot Seconds",
+        "NTWEAKS_DEPTH" to "Depth",
+    )
+
     const val DOT = "NTWEAKS_DOT_SECONDS"
     const val DEPTH = "NTWEAKS_DEPTH"
 

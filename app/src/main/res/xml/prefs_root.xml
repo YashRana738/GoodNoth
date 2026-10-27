@@ -17,11 +17,6 @@
             android:targetPackage="dev.ntweaks" />
     </Preference>
 
-    <Preference
-        app:key="clock_faces"
-        app:title="@string/clock_faces"
-        app:fragment="dev.ntweaks.ui.ClockFragment" />
-
     <PreferenceCategory app:title="@string/overlays">
         <SwitchPreferenceCompat
             app:key="overlay_test"

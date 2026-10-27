@@ -9,19 +9,13 @@
     <string name="sb_clock_pattern">Status bar clock pattern</string>
     <string name="sb_clock_pattern_hint">e.g. HH:mm:ss or EEE h:mm. Empty = stock.</string>
     <string name="invalid_pattern">Invalid pattern</string>
-    <string name="clock_faces">Clock faces</string>
     <string name="overlays">Overlays</string>
     <string name="overlay_test">Test overlay (tall QS tiles)</string>
     <string name="fabricate_qs_columns">Fabricate: split-shade QS columns = 6</string>
-    <string name="choose_face">Choose clock face</string>
-    <string name="current">Current</string>
-    <string name="clock_colour">Colour</string>
     <string name="clock_color_mode">Colour mode</string>
     <string name="clock_color">Custom colour</string>
     <string name="clock_alpha">Transparency (opacity %)</string>
     <string name="clock_color_aod">Always-on display</string>
-    <string name="depth_face">Depth face</string>
-    <string name="depth_weight">Digit weight</string>
     <string name="hue">Hue</string>
     <string name="saturation">Saturation</string>
     <string name="brightness">Brightness</string>
@@ -33,4 +27,11 @@
     <string name="done">Done</string>
     <string name="editor_load_failed">Can\'t load SystemUI\'s clocks</string>
     <string name="editor_face_failed">Can\'t show %1$s</string>
+    <string name="font_weight">Weight</string>
+    <string name="import_font">Import font…</string>
+    <string name="font_invalid">That file isn\'t a font NTweaks can use</string>
+    <string name="warp">Warp digits around the subject</string>
+    <string name="gap">Gap to subject</string>
+    <string name="digit_anim">Digit animation</string>
+    <string name="hide_widgets">Hide widgets</string>
 </resources>

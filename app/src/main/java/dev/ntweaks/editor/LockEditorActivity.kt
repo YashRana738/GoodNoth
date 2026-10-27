@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import dev.ntweaks.App
 import dev.ntweaks.Keys
@@ -32,6 +33,20 @@ class LockEditorActivity : AppCompatActivity() {
     private var face: String? = null
     private var dark = true
     private var cutout: Bitmap? = null
+    private var tabs: EditorTabs? = null
+
+    private val pickFont = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@registerForActivityResult
+        Thread {
+            val spec = runCatching { FontImport.import(this, uri) }.getOrNull()
+            runOnUiThread {
+                if (spec == null) return@runOnUiThread toast(getString(R.string.font_invalid))
+                draft.edit().putString(Keys.CLOCK_FONT, spec.encode()).apply()
+                preview.refresh()
+                tabs?.refresh()
+            }
+        }.start()
+    }
 
     private val onService: (XposedService?) -> Unit = { s ->
         if (s != null) runOnUiThread { if (remote == null && !isDestroyed) start(s.getRemotePreferences(Keys.PREFS_GROUP)) }
@@ -89,17 +104,20 @@ class LockEditorActivity : AppCompatActivity() {
                 // ponytail: the cut-out shows for every face whenever Nothing has one; Nothing hides it when depth is
                 // switched off, which this doesn't detect (a stale file would still show).
                 ClockHost.setSubject(cutout, preview.setSubject(cutout, true))
+                tabs = EditorTabs(this, draft, current, preview::refresh) { pickFont.launch(FONT_TYPES) }
+                    .also { findViewById<FrameLayout>(R.id.controls).addView(it.view) }
                 show(current ?: FALLBACK_FACE)
             }
         }.start()
     }
 
-    /** Puts face [id] in the preview; Done applies it. Task 9's face carousel calls this. */
+    /** Puts face [id] in the preview; Done applies it. The FACE tab calls this. */
     fun show(id: String) {
         face = id
         val v = ClockHost.create(id)
         v?.let { ClockHost.setDark(it, dark) }
         preview.setClock(v, id)
+        tabs?.onFace(id)
         if (v == null) toast(getString(R.string.editor_face_failed, id))
     }
 
@@ -125,6 +143,8 @@ class LockEditorActivity : AppCompatActivity() {
 
     companion object {
         private const val FALLBACK_FACE = "NSEGMENTS"
+        // Font files often come as octet-stream from file managers; FontImport rejects anything that isn't a font.
+        private val FONT_TYPES = arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")
         private const val SETTING = "lock_screen_custom_clock_face"
 
         /** One per process: SystemUI's class loader is cached, so the clock hooks keep the first prefs they get. */

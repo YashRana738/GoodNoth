@@ -125,9 +125,11 @@ class PreviewView(context: Context) : FrameLayout(context) {
 
     private fun write(block: android.content.SharedPreferences.Editor.() -> Unit) {
         draft?.edit()?.apply(block)?.apply()
-        // The hooks apply the change on the clock's next frame; redraw the box after that.
-        postOnAnimation { overlay.invalidate() }
+        refresh()
     }
+
+    /** After a draft change: the hooks apply it on the clock's next frame; redraw the box after that. */
+    fun refresh() = postOnAnimation { overlay.invalidate() }
 
     // ---- touch ---------------------------------------------------------------------------------------------
 

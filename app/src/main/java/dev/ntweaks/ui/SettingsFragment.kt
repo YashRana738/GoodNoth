@@ -72,24 +72,3 @@ class SettingsFragment : RemotePrefsFragment() {
         const val QS_COLUMNS = "ntweaks_qs_split_columns"
     }
 }
-
-class ClockFragment : RemotePrefsFragment() {
-    override val xml = R.xml.prefs_clock
-
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        super.onCreatePreferences(savedInstanceState, rootKey)
-        val store = preferenceManager.preferenceDataStore ?: return
-        val color = findPreference<Preference>(Keys.CLOCK_COLOR)!!
-        fun showColor() { color.summary = "#%06X".format(store.getInt(Keys.CLOCK_COLOR, -1) and 0xFFFFFF) }
-        showColor()
-        color.isEnabled = store.getString(Keys.CLOCK_COLOR_MODE, "default") == "custom"
-        findPreference<ListPreference>(Keys.CLOCK_COLOR_MODE)!!.setOnPreferenceChangeListener { _, v ->
-            color.isEnabled = v == "custom"
-            true
-        }
-        color.setOnPreferenceClickListener {
-            ColorDialog.show(requireContext(), store.getInt(Keys.CLOCK_COLOR, -1)) { store.putInt(Keys.CLOCK_COLOR, it); showColor() }
-            true
-        }
-    }
-}
