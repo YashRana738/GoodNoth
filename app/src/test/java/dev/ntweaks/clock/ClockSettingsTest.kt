@@ -1,8 +1,10 @@
 package dev.ntweaks.clock
 
-import dev.ntweaks.clock.ClockSettings.Plan
+import dev.ntweaks.Keys
+import dev.ntweaks.clock.ClockSettings.Mode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,42 +15,27 @@ class ClockSettingsTest {
             "sb_clock_pattern", "shortcut_start")),
     )
 
-    @Test fun customActiveNeedsDepthFace() {
-        assertTrue(ClockSettings.customActive(true, """{"clockId":"NTWEAKS_DEPTH","axes":[]}"""))
-        assertFalse(ClockSettings.customActive(true, """{"clockId":"DEFAULT"}"""))
-        assertFalse(ClockSettings.customActive(true, null))
-        assertFalse(ClockSettings.customActive(false, """{"clockId":"NTWEAKS_DEPTH"}"""))
+    @Test fun modeNeedsDepthFace() {
+        val depth = """{"clockId":"NTWEAKS_DEPTH","axes":[]}"""
+        assertEquals(Mode.SMALL, ClockSettings.mode(0, depth))
+        assertEquals(Mode.STATIC, ClockSettings.mode(1, depth))
+        assertEquals(Mode.DYNAMIC, ClockSettings.mode(2, depth))
+        assertEquals(Mode.SMALL, ClockSettings.mode(7, depth))
+        assertNull(ClockSettings.mode(1, """{"clockId":"DEFAULT"}"""))
+        assertNull(ClockSettings.mode(1, null))
     }
 
-    @Test fun expandOnSavesStockFace() {
-        val p = ClockSettings.onDone(Plan("""{"clockId":"NDOT_16b"}""", null, false, false), true, false)
-        assertEquals("""{"clockId":"NDOT_16b"}""", p.stockFace)
-        assertTrue(p.face!!.contains("NTWEAKS_DEPTH"))
-        assertTrue(p.expand)
+    @Test fun onlyStaticAndDynamicExpand() {
+        assertFalse(Mode.SMALL.expanded)
+        assertTrue(Mode.STATIC.expanded)
+        assertTrue(Mode.DYNAMIC.expanded)
     }
 
-    @Test fun expandOnTurnsWidgetExpandOff() =
-        assertFalse(ClockSettings.onDone(Plan("""{"clockId":"DEFAULT"}""", null, false, true), true, false).widgetExpand)
-
-    @Test fun expandStaysOnKeepsFace() {
-        val before = Plan("""{"clockId":"NTWEAKS_DEPTH"}""", """{"clockId":"NDOT_16b"}""", true, false)
-        assertEquals(before, ClockSettings.onDone(before, true, false))
-    }
-
-    @Test fun expandOffRestores() = assertEquals("""{"clockId":"NDOT_16b"}""",
-        ClockSettings.onDone(Plan("""{"clockId":"NTWEAKS_DEPTH"}""", """{"clockId":"NDOT_16b"}""", true, false), false, false).face)
-
-    @Test fun removedStockFaceFallsBack() = assertTrue(
-        ClockSettings.onDone(Plan("""{"clockId":"NTWEAKS_DEPTH"}""", """{"clockId":"NSEGMENTS"}""", true, false), false, false)
-            .face!!.contains("\"DEFAULT\""))
-
-    @Test fun missingStockFaceFallsBack() = assertTrue(
-        ClockSettings.onDone(Plan("""{"clockId":"NTWEAKS_DEPTH"}""", null, true, false), false, false).face!!.contains("\"DEFAULT\""))
-
-    @Test fun widgetExpandTurnsClockOff() {
-        val p = ClockSettings.onDone(Plan("""{"clockId":"NTWEAKS_DEPTH"}""", """{"clockId":"DEFAULT"}""", true, false), true, true)
-        assertFalse(p.expand)
-        assertTrue(p.widgetExpand)
-        assertTrue(p.face!!.contains("DEFAULT"))
+    @Test fun isClockAcceptsModeKeys() {
+        assertTrue(Keys.isClock("clock_scale@static"))
+        assertTrue(Keys.isClock("clock_dx@small"))
+        assertTrue(Keys.isClock("clock_color"))
+        assertFalse(Keys.isClock("clock_color@static"))
+        assertFalse(Keys.isClock("clock_scale@other"))
     }
 }

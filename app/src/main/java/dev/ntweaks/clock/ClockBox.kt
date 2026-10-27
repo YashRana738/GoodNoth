@@ -1,20 +1,22 @@
 package dev.ntweaks.clock
 
 import dev.ntweaks.Keys
+import dev.ntweaks.clock.ClockSettings.Mode
 
 data class Frame(val l: Float, val t: Float, val r: Float, val b: Float) {
     val w get() = r - l
     val h get() = b - t
 }
 
-/** The custom clock inside the expanded box: the area Nothing's clock and widgets take in stock, from under the date row. */
+/** The custom clock inside its mode's box, from under the date row; each mode keeps its own [Layout]. */
 object ClockBox {
     /** Size as fractions of the box; dx moves the centre by a fraction of the box width, dy the top by a fraction of its height. */
     data class Layout(val dx: Float = 0f, val dy: Float = 0f, val scale: Float = 1f, val width: Float = 1f)
 
     /** Wider than [valid] allows, so a layout caught mid rubber band still reads back. */
-    fun read(all: Map<String, *>): Layout {
-        fun f(key: String, range: ClosedFloatingPointRange<Float>, def: Float) = (all[key] as? Float)?.takeIf { it in range } ?: def
+    fun read(all: Map<String, *>, mode: Mode): Layout {
+        fun f(key: String, range: ClosedFloatingPointRange<Float>, def: Float) =
+            (all[Keys.layout(key, mode)] as? Float)?.takeIf { it in range } ?: def
         return Layout(
             dx = f(Keys.CLOCK_DX, -1f..1f, 0f),
             dy = f(Keys.CLOCK_DY, -1f..1f, 0f),
@@ -41,9 +43,17 @@ object ClockBox {
             clearance(f) >= DepthWarp.MIN_FRACTION
     }
 
-    /** The box's bottom for a box starting at [top]; the same for Nothing's Big and small clock sizes. */
-    fun bottom(top: Float, density: Float) = top + STOCK_AREA_DP * density
+    /**
+     * The bottom of [mode]'s box starting at [top]. SMALL is Nothing's clock slot, STATIC the area its clock and widgets
+     * take (the same for the Big and small clock sizes), DYNAMIC half the screen.
+     */
+    fun bottom(mode: Mode, top: Float, density: Float, screenH: Int) = when (mode) {
+        Mode.SMALL -> top + SLOT_DP * density
+        Mode.STATIC -> top + STOCK_AREA_DP * density
+        Mode.DYNAMIC -> screenH * 0.5f
+    }
 
-    // ponytail: measured on the Phone 2 (default face slot 145dp + widgets 187dp), read Nothing's sizes if other devices differ
+    // ponytail: measured on the Phone 2 (default face slot 145dp, widgets 187dp), read Nothing's sizes if other devices differ
+    const val SLOT_DP = 145
     private const val STOCK_AREA_DP = 333
 }

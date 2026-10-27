@@ -1,5 +1,6 @@
 package dev.ntweaks.clock
 
+import dev.ntweaks.clock.ClockSettings.Mode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,11 +23,21 @@ class ClockBoxTest {
     }
 
     @Test fun readsLayoutKeys() = assertEquals(ClockBox.Layout(0.1f, 0.2f, 0.5f, 0.6f),
-        ClockBox.read(mapOf("clock_dx" to 0.1f, "clock_dy" to 0.2f, "clock_scale" to 0.5f, "clock_width" to 0.6f)))
+        ClockBox.read(mapOf("clock_dx@static" to 0.1f, "clock_dy@static" to 0.2f, "clock_scale@static" to 0.5f, "clock_width@static" to 0.6f), Mode.STATIC))
 
-    @Test fun readIgnoresOutOfRange() = assertEquals(ClockBox.Layout(), ClockBox.read(mapOf("clock_scale" to 3f, "clock_width" to 0.1f, "clock_dx" to "x")))
+    @Test fun layoutIsPerMode() {
+        val all = mapOf("clock_scale@static" to 0.5f)
+        assertEquals(0.5f, ClockBox.read(all, Mode.STATIC).scale)
+        assertEquals(1f, ClockBox.read(all, Mode.DYNAMIC).scale)
+    }
 
+    @Test fun readIgnoresOutOfRange() = assertEquals(ClockBox.Layout(),
+        ClockBox.read(mapOf("clock_scale@small" to 3f, "clock_width@small" to 0.1f, "clock_dx@small" to "x"), Mode.SMALL))
 
-    /** Phone 2 (420dpi): date row ends at 251, stock clock and widgets end at 1124. */
-    @Test fun boxCoversStockClockAndWidgets() = assertEquals(1125f, ClockBox.bottom(251f, 2.625f), 1f)
+    // Phone 2 (420dpi): the date row ends at 251; stock, the clock slot ends at 632 and the widgets at 1124.
+    @Test fun smallBoxIsStockSlot() = assertEquals(632f, ClockBox.bottom(Mode.SMALL, 251f, 2.625f, 2412), 1f)
+
+    @Test fun staticBoxIsStockArea() = assertEquals(1125f, ClockBox.bottom(Mode.STATIC, 251f, 2.625f, 2412), 1f)
+
+    @Test fun dynamicBoxIsHalfScreen() = assertEquals(1206f, ClockBox.bottom(Mode.DYNAMIC, 251f, 2.625f, 2412), 0.01f)
 }

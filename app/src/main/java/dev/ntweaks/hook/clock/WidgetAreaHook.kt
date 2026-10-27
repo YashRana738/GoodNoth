@@ -3,7 +3,7 @@ package dev.ntweaks.hook.clock
 import android.content.SharedPreferences
 import android.view.View
 import dev.ntweaks.clock.ClockSettings
-import dev.ntweaks.hook.customClockActive
+import dev.ntweaks.hook.clockMode
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 
@@ -43,7 +43,7 @@ object WidgetAreaHook {
     }
 
     private fun update(c: View, prefs: SharedPreferences) {
-        val now = prefs.customClockActive()
+        val now = prefs.clockMode()?.expanded == true
         if (now == hide) return
         hide = now
         c.visibility = if (now) View.GONE else requested

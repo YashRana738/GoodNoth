@@ -11,7 +11,7 @@ import dev.ntweaks.clock.FlatJson
 
 /**
  * The custom clock's Secure settings as read-only SharedPreferences, so the hooks read them like the remote prefs:
- * the [ClockSettings.CLOCK] JSON's keys, plus [ClockSettings.EXPAND] (Boolean) and [ClockSettings.FACE] (String).
+ * the [ClockSettings.CLOCK] JSON's keys, plus [ClockSettings.EXPAND] (Int) and [ClockSettings.FACE] (String).
  * Empty until the process has an Application; listeners hear every changed key.
  */
 class SecurePrefs : SharedPreferences {
@@ -47,7 +47,7 @@ class SecurePrefs : SharedPreferences {
     private fun read(ctx: Context): Map<String, Any> {
         val r = ctx.contentResolver
         val out = FlatJson.decode(Settings.Secure.getString(r, ClockSettings.CLOCK)).toMutableMap()
-        out[ClockSettings.EXPAND] = Settings.Secure.getInt(r, ClockSettings.EXPAND, 0) == 1
+        out[ClockSettings.EXPAND] = Settings.Secure.getInt(r, ClockSettings.EXPAND, 0)
         Settings.Secure.getString(r, ClockSettings.FACE)?.let { out[ClockSettings.FACE] = it }
         return out
     }
@@ -72,6 +72,5 @@ class SecurePrefs : SharedPreferences {
     }
 }
 
-/** Expand clock area is on and the custom clock is the face: GoodNoth's layout and styling apply. */
-fun SharedPreferences.customClockActive() =
-    ClockSettings.customActive(getBoolean(ClockSettings.EXPAND, false), getString(ClockSettings.FACE, null))
+/** The custom clock's mode while it is the face (GoodNoth's layout and styling apply), else null. */
+fun SharedPreferences.clockMode() = ClockSettings.mode(getInt(ClockSettings.EXPAND, 0), getString(ClockSettings.FACE, null))

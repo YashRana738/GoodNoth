@@ -38,7 +38,7 @@ class ClockStyleTest {
     @Test fun blurAnimationAccepted() = assertEquals("blur", ClockStyle.read(mapOf("clock_anim" to "blur")).anim)
 
     @Test fun clockKeys() {
-        assertEquals(true, dev.ntweaks.Keys.isClock("clock_dx"))
+        assertEquals(true, dev.ntweaks.Keys.isClock("clock_dx@small"))
         assertEquals(false, dev.ntweaks.Keys.isClock("date_show"))
     }
 }

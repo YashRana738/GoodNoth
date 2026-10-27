@@ -69,7 +69,7 @@ object DateHook {
     }
 
     /** The custom clock's settings while it's on; otherwise none, which reads as Nothing's stock date. */
-    private fun settings(prefs: SharedPreferences): Map<String, *> = if (prefs.customClockActive()) prefs.all else emptyMap<String, Any>()
+    private fun settings(prefs: SharedPreferences): Map<String, *> = if (prefs.clockMode() != null) prefs.all else emptyMap<String, Any>()
 
     /** The date TextView: inside keyguard_slice_view > row, showing the text we last formatted. */
     private fun isDate(tv: TextView): Boolean {

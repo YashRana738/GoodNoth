@@ -6,18 +6,21 @@ import android.view.ViewGroup
 import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockBox
 import dev.ntweaks.clock.ClockSettings
+import dev.ntweaks.clock.ClockSettings.Mode
 import dev.ntweaks.clock.Frame
-import dev.ntweaks.hook.customClockActive
+import dev.ntweaks.hook.clockMode
 import io.github.libxposed.api.XposedModule
 
 /**
- * While the custom clock is on, it fills the box on the lock screen (the area Nothing's clock and widgets take in stock,
- * from under the date row)
- * at its saved size and position, and the notifications start just below the clock. Nothing's own faces are left alone.
+ * While the custom clock is the face, it sits in its mode's box on the lock screen (from under the date row; see
+ * [ClockBox.bottom]) at that mode's saved size and position. Expanded, the notifications start just below the clock;
+ * small, the widgets keep their stock place. Nothing's own faces are left alone.
  */
 object ClockLayoutHook {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
     private var clockBottom = 0f // the custom clock's bottom on screen, from the last time it was placed
+    private var boxBottom = 0f // its box's bottom, likewise
+    private var smallShift = 0f // small: how far below the clock's bottom Nothing's widgets (and what follows them) belong
     private var density = 1f
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
@@ -25,7 +28,7 @@ object ClockLayoutHook {
         m.hook(env.baseView.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
             val result = chain.proceed()
             val v = chain.thisObject as View
-            target(v, prefs)?.let { f -> setMeasured.invoke(v, f.w.toInt(), f.h.toInt()) } // measured, not scaled: crisp text
+            target(v, prefs)?.let { (_, f) -> setMeasured.invoke(v, f.w.toInt(), f.h.toInt()) } // measured, not scaled: crisp text
             result
         }
         m.hook(env.baseView.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
@@ -36,40 +39,64 @@ object ClockLayoutHook {
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
-    /** SystemUI: the notification stack's top on the keyguard is fed from a placeholder view's bounds; follow the clock. */
-    fun installNotifications(m: XposedModule, cl: ClassLoader, prefs: SharedPreferences) {
+    /**
+     * SystemUI: the notification stack's top on the keyguard is fed from a placeholder view's bounds; expanded, it follows
+     * the clock. Small, Nothing pins the widgets to the clock's bottom, so they and the notifications go back down by
+     * the room the clock left in its box.
+     */
+    fun installSystemUi(m: XposedModule, cl: ClassLoader, prefs: SharedPreferences) {
         val vm = cl.loadClass("com.android.systemui.keyguard.ui.viewmodel.KeyguardRootViewModel")
         val bounds = vm.getDeclaredMethod("onNotificationContainerBoundsChanged", Float::class.java, Float::class.java, Boolean::class.java)
         m.hook(bounds).intercept { chain ->
-            if (clockBottom == 0f || !prefs.customClockActive()) return@intercept chain.proceed()
-            chain.proceed(arrayOf(clockBottom + GAP_DP * density, chain.getArg(1), chain.getArg(2)))
+            val mode = prefs.clockMode()
+            if (clockBottom == 0f || mode == null) return@intercept chain.proceed()
+            val top = if (mode.expanded) clockBottom + GAP_DP * density else chain.getArg(0) as Float + smallShift
+            chain.proceed(arrayOf(top, chain.getArg(1), chain.getArg(2)))
         }
+        val root = cl.loadClass("com.android.systemui.keyguard.ui.view.KeyguardRootView")
+        val constraint = cl.loadClass("androidx.constraintlayout.widget.ConstraintLayout")
+        m.hook(constraint.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
+            .intercept { chain ->
+                chain.proceed().also {
+                    if (root.isInstance(chain.thisObject) && prefs.clockMode() == Mode.SMALL) pinWidgets(chain.thisObject as View)
+                }
+            }
     }
 
-    /** Where the custom clock goes on screen, or null when it isn't on or [v] isn't the lock screen clock. */
-    private fun target(v: View, prefs: SharedPreferences): Frame? {
-        if (FaceCreateHook.faceOf[v] == null || !isLockClock(v) || !prefs.customClockActive()) return null
-        return box(v)?.let { ClockBox.frame(it, ClockBox.read(prefs.all)) }
+    private fun pinWidgets(root: View) {
+        if (boxBottom == 0f) return
+        val w = root.findViewById<View>(root.resources.getIdentifier("nt_widget_host_view_container", "id", root.context.packageName)) ?: return
+        w.offsetTopAndBottom(boxBottom.toInt() - resting(w)[1])
     }
 
-    /** The box in resting screen coordinates: full width, from the date row's bottom down by the stock clock and widget area. */
-    private fun box(v: View): Frame? {
+    /** The mode and where the custom clock goes on screen, or null when it isn't the face or [v] isn't the lock screen clock. */
+    private fun target(v: View, prefs: SharedPreferences): Pair<Mode, Frame>? {
+        if (FaceCreateHook.faceOf[v] == null || !isLockClock(v)) return null
+        val mode = prefs.clockMode() ?: return null
+        return box(v, mode)?.let { mode to ClockBox.frame(it, ClockBox.read(prefs.all, mode)) }
+    }
+
+    /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */
+    private fun box(v: View, mode: Mode): Frame? {
         val root = v.rootView
         density = v.resources.displayMetrics.density
         val sliceId = v.resources.getIdentifier("keyguard_slice_view", "id", v.context.packageName)
         val slice = root.findViewById<View>(sliceId)?.takeIf { it.isLaidOut } ?: return null
         val top = (resting(slice)[1] + slice.height).toFloat()
-        return Frame(0f, top, root.width.toFloat(), ClockBox.bottom(top, density))
+        return Frame(0f, top, root.width.toFloat(), ClockBox.bottom(mode, top, density, root.height))
     }
 
     /** After onLayout: moved by layout position, not translation, which Nothing animates (wake, re-lock). */
     private fun place(v: View, prefs: SharedPreferences) {
-        val f = target(v, prefs) ?: return
+        val (mode, f) = target(v, prefs) ?: return
         val parent = v.parent as? View ?: return
         val at = resting(parent)
         v.offsetLeftAndRight(f.l.toInt() - at[0] - v.left)
         v.offsetTopAndBottom(f.t.toInt() - at[1] - v.top)
         clockBottom = f.b
+        val box = box(v, mode) ?: return
+        boxBottom = box.b
+        smallShift = box.h - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
         // Let the clock draw outside its slot.
         (parent as? ViewGroup)?.clipChildren = false
         (parent.parent as? ViewGroup)?.clipChildren = false

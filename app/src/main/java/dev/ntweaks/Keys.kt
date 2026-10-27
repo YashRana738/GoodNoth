@@ -1,5 +1,7 @@
 package dev.ntweaks
 
+import dev.ntweaks.clock.ClockSettings
+
 /** Names shared by the app and the hooks running in other processes. */
 object Keys {
     const val TAG = "NTweaks"
@@ -16,6 +18,7 @@ object Keys {
     const val CLOCK_COLOR = "clock_color"           // ARGB int
     const val CLOCK_ALPHA = "clock_alpha"           // 0..100
     const val CLOCK_COLOR_AOD = "clock_color_aod"   // follow | white
+    // Layout, one per mode (`layout(key, mode)`: "clock_scale@static"):
     const val CLOCK_SCALE = "clock_scale"           // Float 0.3..1, height as a fraction of the box
     const val CLOCK_DX = "clock_dx"                 // Float, centre offset as a fraction of the box width
     const val CLOCK_DY = "clock_dy"                 // Float, top offset as a fraction of the box height
@@ -32,11 +35,16 @@ object Keys {
     const val PREVIEW_SHIFT = "preview_shift_min"       // Int -1..1, editor only, never committed
     val CLOCK_KEYS = setOf(
         CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_ALPHA, CLOCK_COLOR_AOD,
-        CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_WIDTH, CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM,
+        CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM,
         CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, PREVIEW_SHIFT,
     )
 
-    fun isClock(key: String?) = key in CLOCK_KEYS
+    private val LAYOUT_KEYS = setOf(CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_WIDTH)
+
+    fun layout(key: String, mode: ClockSettings.Mode) = "$key@${mode.key}"
+
+    fun isClock(key: String?) = key in CLOCK_KEYS ||
+        key?.split('@')?.let { it.size == 2 && it[0] in LAYOUT_KEYS && ClockSettings.Mode.entries.any { m -> m.key == it[1] } } == true
 
     const val SHORTCUT_START = "shortcut_start" // affordance id | none; absent = unchanged
     const val SHORTCUT_END = "shortcut_end"
