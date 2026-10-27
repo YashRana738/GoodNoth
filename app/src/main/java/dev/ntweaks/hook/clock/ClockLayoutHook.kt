@@ -10,7 +10,7 @@ import java.lang.ref.WeakReference
 
 /**
  * Size and position for the large lock screen clock, every face: Nothing's faces are scaled as views (pivot
- * top-centre), NTweaks' measure bigger instead (FaceDrawHook) so they stay crisp; both are moved by translation.
+ * top-centre), NTweaks' measure bigger instead (FaceDrawHook) so they stay crisp; both are moved by layout offset.
  */
 object ClockLayoutHook {
     private var large: WeakReference<View>? = null
@@ -18,20 +18,21 @@ object ClockLayoutHook {
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         m.hook(env.baseView.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
-            .intercept { chain -> chain.proceed().also { apply(chain.thisObject as View, prefs) } }
+            .intercept { chain -> chain.proceed().also { apply(chain.thisObject as View, prefs, chain.getArg(1) as Int, chain.getArg(2) as Int) } }
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in Keys.CLOCK_KEYS) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout(); apply(v, prefs) } } // NTweaks faces re-measure
+            if (key in Keys.CLOCK_KEYS) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } } // re-measure (NTweaks faces), then onLayout applies
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
     /** The large clock's bottom edge on screen after scale and offset, or null before one is laid out. */
     fun clockBottom(): Int? {
         val v = large?.get()?.takeIf { it.isAttachedToWindow } ?: return null
-        val loc = IntArray(2).also(v::getLocationOnScreen) // includes translation; scale is about the top edge
+        val loc = IntArray(2).also(v::getLocationOnScreen) // includes the offset; scale is about the top edge
         return loc[1] + (v.height * v.scaleY).toInt()
     }
 
-    private fun apply(v: View, prefs: SharedPreferences) {
+    /** After onLayout: [l], [t] is the frame the parent gave the clock. */
+    private fun apply(v: View, prefs: SharedPreferences, l: Int, t: Int) {
         if (!isLarge(v)) return
         large = WeakReference(v)
         val face = FaceCreateHook.faceOf[v]
@@ -42,8 +43,11 @@ object ClockLayoutHook {
         v.pivotY = 0f
         v.scaleX = scale
         v.scaleY = scale
-        v.translationX = style.dx * screen.widthPixels
-        v.translationY = style.dy * screen.heightPixels
+        // Moved by its layout position, not translation: Nothing slides the clock in with translation (wake,
+        // re-lock), and the warp ignores translation to measure where the clock rests. The parent sets the frame
+        // again on every layout, so the offset doesn't add up.
+        v.offsetLeftAndRight(l + (style.dx * screen.widthPixels).toInt() - v.left)
+        v.offsetTopAndBottom(t + (style.dy * screen.heightPixels).toInt() - v.top)
         // Let a bigger or moved clock draw outside its slot.
         (v.parent as? ViewGroup)?.clipChildren = false
         ((v.parent as? View)?.parent as? ViewGroup)?.clipChildren = false

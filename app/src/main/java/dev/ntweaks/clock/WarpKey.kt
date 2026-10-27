@@ -12,4 +12,12 @@ data class WarpKey(
     val style: Int,
 ) {
     fun needsRecompute(old: WarpKey?, dozing: Boolean, doze: Float): Boolean = !dozing && doze <= 0f && this != old
+
+    /** The clock is now at ([x], [y]), not where it was warped. Moving it (wake, unlock) doesn't redraw it. */
+    fun movedTo(x: Int, y: Int) = x != clockX || y != clockY
+
+    companion object {
+        /** Where a clock at [screen] rests once its own slide ([translation]; Nothing animates wake with it) ends. */
+        fun resting(screen: Int, translation: Float) = screen - Math.round(translation)
+    }
 }

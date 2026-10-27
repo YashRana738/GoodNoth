@@ -37,6 +37,7 @@ object FaceDrawHook {
         var doze: Float? = null
         var warpKey: WarpKey? = null
         var pendingKey: WarpKey? = null
+        var observer: android.view.ViewTreeObserver? = null // where watchMoves listens
     }
 
     /** The Nothing face view currently inside onDraw on this thread; its paints get recoloured. */
@@ -89,7 +90,7 @@ object FaceDrawHook {
 
                 val nothing = if (s.regionDark || s.dozing) -1 else -0x1000000
                 val color = ColorResolver.resolve(colors(), nothing, s.regionDark, s.dozing, monet(v, true), monet(v, false))
-                if (r is DepthRenderer) warpIfSettled(v, st, r, text, cal, asleepNow, style)
+                if (r is DepthRenderer) { watchMoves(v, st); warpIfSettled(v, st, r, text, cal, asleepNow, style) }
                 r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, color)
                 if (progress < 1f) v.postInvalidateOnAnimation()
             }
@@ -144,7 +145,7 @@ object FaceDrawHook {
      * (wake and unlock animations move the clock every frame), and never while dozing.
      */
     private fun warpIfSettled(v: View, st: ViewState, r: DepthRenderer, text: String, cal: Calendar, dozing: Boolean, style: ClockStyle) {
-        val loc = DepthMask.locate(v)
+        val loc = rest(v)
         val mask = DepthMask.maskKey(v)
         val key = WarpKey(
             cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], v.width, v.height,
@@ -157,6 +158,36 @@ object FaceDrawHook {
         Log.d(Keys.TAG, "depth warp at y=${loc[1]} in ${SystemClock.uptimeMillis() - t0} ms")
         st.warpKey = key
         st.pendingKey = null
+    }
+
+    /**
+     * Unlock and re-lock move the clock's parents, which doesn't redraw it: a warp measured mid-move stuck until
+     * the next minute. Check the position on every frame of the window and redraw once it moved.
+     */
+    private fun watchMoves(v: View, st: ViewState) {
+        val vto = v.viewTreeObserver
+        if (st.observer === vto) return
+        st.observer = vto
+        val ref = java.lang.ref.WeakReference(v)
+        vto.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val view = ref.get()
+                if (view == null || states[view]?.observer !== vto) { if (vto.isAlive) vto.removeOnPreDrawListener(this); return true }
+                val key = states[view]?.warpKey ?: return true
+                val loc = rest(view)
+                if (key.movedTo(loc[0], loc[1])) view.invalidate()
+                return true
+            }
+        })
+    }
+
+    /**
+     * Where the clock rests, in the coordinates the subject is measured in (screen, or the editor preview): its own
+     * translation left out, since Nothing slides it in from below with that when the lock screen comes back.
+     */
+    private fun rest(v: View): IntArray = DepthMask.locate(v).also {
+        it[0] = WarpKey.resting(it[0], v.translationX)
+        it[1] = WarpKey.resting(it[1], v.translationY)
     }
 
     private fun monet(v: View, dark: Boolean) =
