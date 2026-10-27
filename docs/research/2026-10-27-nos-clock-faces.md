@@ -59,9 +59,28 @@ abstract with `drawClock(Canvas)`. The faces draw on a canvas; they are not view
 4. Our app can select a face directly by writing `lock_screen_custom_clock_face` over root, even if
    Nothing's picker doesn't show our faces.
 
+## The picker is a separate app with its own copy of the clocks (Frida-verified)
+
+- Picker UI: `com.nothing.wallpaper` 1.8.24, `.picker.lockscreen.ui.LockScreenPreviewActivity`
+  (action `nothing.intent.action.SET_WALLPAPER`). Long-press lock screen → Customise → clock → "Clock face"
+  sheet with Clock Style list, Clock Size (large/small), Alignment. No colour option.
+- While the picker runs, SystemUI only serves `lockscreen_quickaffordance/*` queries on
+  `com.android.systemui.customization`. `NTClockProvider` and `ClockRegistry` in SystemUI are **not** called.
+- The Wallpaper app bundles its own copy of the clock library in `classes2.dex` (272 classes; R8-obfuscated):
+  - `d6.e` = its `NTClockProvider` (keeps the `"NTClockProvider"` log tag; interface methods keep their names:
+    `getClocks()`, `createClock(settings)`, `getClockPickerConfig(settings)`, `initialize`).
+  - `d6.f` = its `NTClockType` enum. `A7.e` maps some IDs to picker layout configs (GENERAL, GRAPHIC, OLD_QUICKLOOK).
+  - The view classes keep their real names (`com.nothing.systemui.shared.clocks.view.*`).
+  - `ClockSnapshotListView` → `H.G` → `S1.c.r` → `Q2.k.r` → `d6.e.createClock` once per listed face to draw
+    the snapshots. Gating differs slightly from SystemUI: on SDK > 35 it lists the 16B variants, Space Age,
+    Polyline, and NSegments behind `NTF_COMMUNITY_KEYGUARD_CLOCK`.
+- **Consequence:** every clock-face hook must run in both `com.android.systemui` (real lock screen and AOD)
+  and `com.nothing.wallpaper` (picker list and preview). Obfuscated names in the Wallpaper app will change
+  between app updates, so its provider class must be found at runtime (by the `"NTClockProvider"` string),
+  not hard-coded as `d6.e`.
+
 ## Open questions
 
-- Does Nothing's lock screen clock picker list every ID in `availableClocks`, and how does it render
-  previews/thumbnails (`getClockPickerConfig` returns one shared default thumbnail)?
+- How the picker saves a choice (not traced: the session was cancelled to avoid changing the user's clock).
 - Where is the clock's tick rate and size set for a face that draws seconds?
 - `NTClockProvider` is constructed in `classes.dex` (Dagger module), which hasn't been decompiled yet.
