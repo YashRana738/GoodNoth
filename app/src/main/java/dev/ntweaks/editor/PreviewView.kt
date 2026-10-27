@@ -28,6 +28,7 @@ import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
 import dev.ntweaks.clock.DateStyle
 import dev.ntweaks.clock.DateText
+import dev.ntweaks.clock.DepthWarp
 import dev.ntweaks.clock.EditorGeometry
 import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.WidgetTiles
@@ -75,6 +76,7 @@ class PreviewView(context: Context) : FrameLayout(context) {
     var shortcutIcons: Map<String, Drawable?> = emptyMap()
         set(v) { field = v; overlay.invalidate() }
     private var selected = false
+    private var subjectTops: IntArray? = null // per display column: the subject's highest opaque y, or MAX_VALUE
     private var snappedX = false
     private var snappedY = false
 
@@ -122,12 +124,47 @@ class PreviewView(context: Context) : FrameLayout(context) {
     fun setSubject(bmp: Bitmap?, visible: Boolean): Rect {
         subject.setImageBitmap(bmp)
         subject.visibility = if (bmp != null && visible) VISIBLE else GONE
+        subjectTops = null
         if (bmp == null) return Rect()
         val r = Rect((displayW - bmp.width) / 2, (displayH - bmp.height) / 2, 0, 0).apply { right = left + bmp.width; bottom = top + bmp.height }
+        if (visible) subjectTops = columnTops(bmp, r)
         subject.layoutParams = LayoutParams(bmp.width, bmp.height)
         subject.translationX = r.left.toFloat()
         subject.translationY = r.top.toFloat()
         return r
+    }
+
+    /** The cut-out's highest opaque pixel per display column (alpha > 64, like DepthMask). */
+    private fun columnTops(bmp: Bitmap, at: Rect): IntArray {
+        val src = if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
+        val tops = IntArray(displayW) { Int.MAX_VALUE }
+        val row = IntArray(src.width)
+        for (y in 0 until src.height) {
+            src.getPixels(row, 0, src.width, 0, y, src.width, 1)
+            for (x in row.indices) {
+                val dx = at.left + x
+                if (dx in tops.indices && tops[dx] == Int.MAX_VALUE && (row[x] ushr 24) > 64) tops[dx] = at.top + y
+            }
+        }
+        return tops
+    }
+
+    /** Depth only: where the subject starts in [rect] as a fraction of its height (DepthWarp.clearance). */
+    private fun clearance(rect: RectF): Float {
+        val tops = subjectTops?.takeIf { face == FaceList.DEPTH } ?: return 1f
+        val from = rect.left.toInt().coerceIn(0, tops.size)
+        val to = rect.right.toInt().coerceIn(from, tops.size)
+        val top = (from until to).minOfOrNull { tops[it] }?.takeIf { it < Int.MAX_VALUE }
+        return DepthWarp.clearance(top, rect.top.toInt(), rect.height().toInt(), (style().gapDp * dp).toInt())
+    }
+
+    /**
+     * Whether the clock may go to [next]: the subject must leave the top [DepthWarp.MIN_FRACTION] of it clear, so
+     * it never covers much of the clock or squeezes the digits. A move that improves things is always allowed.
+     */
+    private fun depthAllows(next: RectF): Boolean {
+        val c = clearance(next)
+        return c >= DepthWarp.MIN_FRACTION || c >= (clockRect()?.let(::clearance) ?: c)
     }
 
     fun setClock(view: View?, faceId: String?) {
@@ -212,7 +249,8 @@ class PreviewView(context: Context) : FrameLayout(context) {
         return RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()).also { v.matrix.mapRect(it); it.offset(v.left.toFloat(), v.top.toFloat()) }
     }
 
-    private fun allowed() = EditorGeometry.Area(0, (displayH * 0.05f).toInt(), displayW, (displayH * 0.85f).toInt())
+    /** Where the clock may go: from the date row down to just above the shortcut buttons. */
+    private fun allowed() = EditorGeometry.Area(0, dateTop(), displayW, (shortcutRect("bottom_start").top - 16 * dp / fit).toInt())
 
     private fun style() = ClockStyle.read(draft?.all ?: emptyMap<String, Any>(), face)
 
@@ -339,6 +377,7 @@ class PreviewView(context: Context) : FrameLayout(context) {
         if ((onX && !snappedX) || (onY && !snappedY)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         snappedX = onX; snappedY = onY
         dx = snapX; dy = snapY
+        if (!depthAllows(RectF(r).apply { offset((dx - startDx) * displayW, (dy - startDy) * displayH) })) return
         write { putFloat(Keys.perFace(Keys.CLOCK_DX, face), dx); putFloat(Keys.perFace(Keys.CLOCK_DY, face), dy) }
     }
 
@@ -348,12 +387,16 @@ class PreviewView(context: Context) : FrameLayout(context) {
         write { putFloat(Keys.perFace(Keys.CLOCK_SCALE, face), scaled(startScale, dist / startDist)) }
     }
 
-    /** [cur] x [factor], kept so the clock's bottom stays in the allowed area (Depth: at most 60% of the screen). */
+    /**
+     * [cur] x [factor], kept so the clock's bottom stays in the allowed area (Depth: at most 60% of the screen) and,
+     * on Depth, clear of the subject ([depthAllows]); the current scale when it wouldn't be.
+     */
     private fun scaled(cur: Float, factor: Float): Float {
         val r = clockRect() ?: return EditorGeometry.scale(cur, factor)
         val base = (r.height() / style().scale).toInt()
         val cap = if (face == FaceList.DEPTH) minOf(3f, displayH * 0.6f / base.coerceAtLeast(1)) else 3f
-        return EditorGeometry.scale(cur, factor, max = EditorGeometry.maxScale(r.top.toInt(), base, allowed().bottom, cap))
+        val s = EditorGeometry.scale(cur, factor, max = EditorGeometry.maxScale(r.top.toInt(), base, allowed().bottom, cap))
+        return if (depthAllows(RectF(r).apply { bottom = top + base * s })) s else style().scale // Depth grows down from its top
     }
 
     private fun corners(r: RectF) = listOf(r.left to r.top, r.right to r.top, r.left to r.bottom, r.right to r.bottom)
@@ -364,6 +407,10 @@ class PreviewView(context: Context) : FrameLayout(context) {
         private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = 0xFFFFFFFF.toInt()
             pathEffect = DashPathEffect(floatArrayOf(6 * dp, 4 * dp), 0f)
+        }
+        private val limits = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1 * dp; color = 0x99FFFFFF.toInt()
+            pathEffect = DashPathEffect(floatArrayOf(4 * dp, 4 * dp), 0f)
         }
         private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
         private val knobEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = 0xFF000000.toInt() }
@@ -391,6 +438,9 @@ class PreviewView(context: Context) : FrameLayout(context) {
                 }
             }
             val r = clockRect() ?: return
+            if (mode != Mode.NONE) allowed().let { a ->
+                canvas.drawRoundRect(px(a.left.toFloat()) + 8 * dp, py(a.top.toFloat()), px(a.right.toFloat()) - 8 * dp, py(a.bottom.toFloat()), 16 * dp, 16 * dp, limits)
+            }
             if (snappedX) canvas.drawLine(px(displayW / 2f), py(0f), px(displayW / 2f), py(displayH.toFloat()), guide)
             if (snappedY) canvas.drawLine(px(0f), py(r.top), px(displayW.toFloat()), py(r.top), guide)
             if (selected) {

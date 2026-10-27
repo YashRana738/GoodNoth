@@ -33,8 +33,8 @@ object ClockLayoutHook {
 
     /** After onLayout: [l], [t] is the frame the parent gave the clock. */
     private fun apply(v: View, prefs: SharedPreferences, l: Int, t: Int) {
-        if (!isLarge(v)) return
-        large = WeakReference(v)
+        if (!isLockClock(v)) return
+        if (v.isShown || large?.get()?.isShown != true) large = WeakReference(v)
         val face = FaceCreateHook.faceOf[v]
         val style = ClockStyle.read(prefs.all, FaceCreateHook.idOf[v] ?: face)
         val screen = v.resources.displayMetrics
@@ -53,6 +53,9 @@ object ClockLayoutHook {
         ((v.parent as? View)?.parent as? ViewGroup)?.clipChildren = false
     }
 
-    private fun isLarge(v: View) = v.id != View.NO_ID &&
-        runCatching { v.resources.getResourceEntryName(v.id) == "lockscreen_clock_view_large" }.getOrDefault(false)
+    /** Both lock screen slots: with notifications showing, the face sits in lockscreen_clock_view, not _large. */
+    private fun isLockClock(v: View) = v.id != View.NO_ID &&
+        runCatching { v.resources.getResourceEntryName(v.id) in SLOTS }.getOrDefault(false)
+
+    private val SLOTS = setOf("lockscreen_clock_view_large", "lockscreen_clock_view")
 }

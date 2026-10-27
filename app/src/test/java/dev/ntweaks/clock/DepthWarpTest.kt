@@ -21,7 +21,13 @@ class DepthWarpTest {
         assertEquals(800f, DepthWarp.morphHeight(300f, 800f, 2f))
     }
 
-    @Test fun minimumIsFifteenPercent() = assertEquals(0.15f, DepthWarp.MIN_FRACTION)
+    @Test fun minimumIsHalf() = assertEquals(0.5f, DepthWarp.MIN_FRACTION)
+
+    @Test fun clearance() {
+        assertEquals(1f, DepthWarp.clearance(null, clockTop = 300, height = 800, gap = 20))
+        assertEquals(0.6f, DepthWarp.clearance(800, clockTop = 300, height = 800, gap = 20))
+        assertEquals(-0.125f, DepthWarp.clearance(200, clockTop = 300, height = 800, gap = 0)) // subject above the clock
+    }
 
     @Test fun timeAlwaysFourDigits() {
         assertEquals("07:05", DepthWarp.timeText(7, 5, true))
