@@ -1,9 +1,35 @@
 package dev.ntweaks.clock
 
+import dev.ntweaks.Keys
 import kotlin.math.roundToInt
 
-/** The clock colour settings: [mode] default|custom|monet, [alpha] 0..100, [aod] follow|white. */
-data class ColorPrefs(val mode: String, val color: Int, val alpha: Int, val aod: String)
+/**
+ * The clock colour settings: [mode] default|custom|monet|gradient|glass, [alpha] 0..100, [aod] follow|white;
+ * gradient runs [color] → [color2]; Monet comes from the wallpaper or from [seed] ([monetSource] accent).
+ */
+data class ColorPrefs(
+    val mode: String, val color: Int, val alpha: Int, val aod: String,
+    val color2: Int = 0xFF7C4DFF.toInt(), val vertical: Boolean = true,
+    val monetSource: String = "wallpaper", val seed: Int = 0xFF4285F4.toInt(),
+) {
+    companion object {
+        private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
+
+        fun read(all: Map<String, *>): ColorPrefs {
+            val def = ColorPrefs("default", -1, 100, "white")
+            return ColorPrefs(
+                mode = (all[Keys.CLOCK_COLOR_MODE] as? String)?.takeIf { it in MODES } ?: def.mode,
+                color = all[Keys.CLOCK_COLOR] as? Int ?: def.color,
+                alpha = (all[Keys.CLOCK_ALPHA] as? Int)?.takeIf { it in 0..100 } ?: def.alpha,
+                aod = (all[Keys.CLOCK_COLOR_AOD] as? String)?.takeIf { it == "follow" || it == "white" } ?: def.aod,
+                color2 = all[Keys.CLOCK_COLOR2] as? Int ?: def.color2,
+                vertical = all[Keys.CLOCK_GRADIENT_DIR] != "horizontal",
+                monetSource = (all[Keys.CLOCK_MONET_SOURCE] as? String)?.takeIf { it == "accent" } ?: def.monetSource,
+                seed = all[Keys.CLOCK_MONET_SEED] as? Int ?: def.seed,
+            )
+        }
+    }
+}
 
 object ColorResolver {
     private const val WHITE = -1

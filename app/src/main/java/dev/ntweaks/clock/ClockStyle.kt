@@ -37,7 +37,7 @@ data class ClockStyle(
     val anim: String, val hideWidgets: String,
 ) {
     companion object {
-        private val ANIMS = setOf("none", "slide", "fade", "roll")
+        private val ANIMS = setOf("none", "slide", "fade", "roll", "blur")
         private val WIDGETS = setOf("auto", "on", "off")
 
         fun read(all: Map<String, *>, face: String?): ClockStyle {

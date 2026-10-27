@@ -58,12 +58,7 @@ object FaceDrawHook {
         fun dark(v: View) = regionDark.get(v) as Boolean? != false // Nothing treats "unknown" as dark
         fun dozing(v: View) = asleep.any { it.getBoolean(v) }
 
-        fun colors() = ColorPrefs(
-            prefs.getString(Keys.CLOCK_COLOR_MODE, "default")!!,
-            prefs.getInt(Keys.CLOCK_COLOR, -1),
-            prefs.getInt(Keys.CLOCK_ALPHA, 100),
-            prefs.getString(Keys.CLOCK_COLOR_AOD, "white")!!,
-        )
+        fun colors() = ColorPrefs.read(prefs.all)
 
         fun recolor(v: View, original: Int) =
             ColorResolver.recolor(colors(), original, dark(v), dozing(v), monet(v, true), monet(v, false))

@@ -57,4 +57,6 @@ class ClockStyleTest {
         assertTrue(hidesWidgets("auto", "NSEGMENTS", 900, 800))
         assertFalse(hidesWidgets("auto", "NSEGMENTS", 700, 800))
     }
+
+    @Test fun blurAnimationAccepted() = assertEquals("blur", ClockStyle.read(mapOf("clock_anim" to "blur"), null).anim)
 }
