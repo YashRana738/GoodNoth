@@ -11,4 +11,11 @@ class DepthWarpTest {
     @Test fun subjectFarBelowUsesFullHeight() = assertEquals(800, h(2000))
     @Test fun digitStopsAboveSubject() = assertEquals(480, h(800))
     @Test fun subjectTooHighKeepsMinimum() = assertEquals(100, h(350))
+
+    @Test fun timeAlwaysFourDigits() {
+        assertEquals("07:05", DepthWarp.timeText(7, 5, true))
+        assertEquals("07:35", DepthWarp.timeText(19, 35, false))
+        assertEquals("12:05", DepthWarp.timeText(0, 5, false))
+        assertEquals("00:05", DepthWarp.timeText(0, 5, true))
+    }
 }
