@@ -10,7 +10,7 @@ stock behaviour is untouched unless the user turns on **Expand clock area**.
 
 ## What the user asked for
 
-- The custom clock is a face in Nothing's Clock Style list. Its tile has a **pencil** in the middle of the clock
+- The custom clock is the first face in Nothing's Clock Style list. Its tile has a **pencil** in the middle of the clock
   preview (Nothing has none; added by us); the pencil opens the custom clock's options page in the Clock face sheet.
 - The options page has an **Expand clock area** switch, mirroring Nothing's "Expand widget area": on, the widgets
   are hidden and the clock gets a bigger box. With it on the user picks a mode:
@@ -63,7 +63,7 @@ The first implementation step verifies the wallpaper app can write new Secure ke
 ## One custom clock
 
 The custom clock is today's Depth clock (font digits with warp). Its face id stays `NTWEAKS_DEPTH`; every other
-NTweaks face and renderer is deleted. It is listed in Nothing's Clock Style like any face and selected the same way.
+NTweaks face and renderer is deleted. It is listed **first** in Nothing's Clock Style and selected like any face.
 
 - GoodNoth's layout (box, widgets hidden, notifications below the clock) applies when `goodnoth_expand_clock` is
   not `0` **and** the face is `NTWEAKS_DEPTH`. Picking another face leaves the expand value saved but unused.

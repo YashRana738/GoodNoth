@@ -13,12 +13,12 @@
 ## Global Constraints
 
 - Systemless only; hooks in `com.android.systemui`, `com.nothing.wallpaper`, `dev.ntweaks` (scope.list unchanged).
-- Secure keys: `goodnoth_expand_clock` (`0`/`1`), `goodnoth_clock` (JSON), `goodnoth_stock_face` (face JSON).
+- Secure keys: `goodnoth_expand_clock` (`0` off, `1` static, `2` dynamic), `goodnoth_clock` (JSON). (`goodnoth_stock_face` dropped with the spec revision of 2026-10-28.)
 - Ruling on the spec's field table: `goodnoth_clock` uses the existing flat `Keys` names (`clock_color_mode`, `clock_color`, `date_pattern`, …) instead of `colorMode`/nested `date`, so the hooks keep reading a `SharedPreferences`. Same values and defaults as the table.
 - Ruling on Box rules: the default layout already fills the box, so `scale` is the clock's height as a fraction of the box (0.3..1) instead of the spec's 0.5..3 multiplier of Nothing's face size; `width` 0.3..1 as in the spec.
-- One custom clock: face id `NTWEAKS_DEPTH`; never listed in Nothing's Clock Style list.
+- One custom clock: face id `NTWEAKS_DEPTH`, listed in Nothing's Clock Style with our pencil centred on its tile.
 - No Glass anywhere. No other NTweaks faces, no unlocked hidden Nothing faces (`FaceList.EXTRA` / `LAYOUT_FOR` go).
-- Box: from under the date row down by the stock clock and widget area, 333dp (`ClockBox.bottom(top, density)`). Valid layout: `scale` 0.3..1 (height fraction of the box), `width` 0.3..1 (fraction of the box width), clock rect inside the box, Depth subject rule `DepthWarp.clearance(...) >= DepthWarp.MIN_FRACTION` (0.5).
+- Modes: `SMALL` (expand off, Depth face), `STATIC`, `DYNAMIC`. Box from under the date row; bottom: SMALL top + 145dp, STATIC top + 333dp, DYNAMIC 50% of the screen. Layout keys per mode: `clock_scale@<mode>` etc. (`small`, `static`, `dynamic`); the look keys are shared. Dynamic collapse floor: clock top + 145dp; gap to notifications 12dp. Valid layout: `scale` 0.3..1 (height fraction of the box), `width` 0.3..1 (fraction of the box width), clock rect inside the box, Depth subject rule `DepthWarp.clearance(...) >= DepthWarp.MIN_FRACTION` (0.5).
 - Changes in Nothing's editor are staged; written only on Done; Cancel discards.
 - Expand clock area and Nothing's Expand widget area (`lock_screen_expand_widget_enable`) are mutually exclusive.
 - New UI in Nothing's editor uses Nothing's resources (`widget_list_head`, `NTClockEditTextStyle`, `bg_clock_edit_settings_item`, `NtSwitch`), English strings in code.
@@ -28,10 +28,10 @@
 ## Review Focus
 
 1. `goodnoth_clock` missing, empty or corrupt → every hook uses defaults, no crash (Task 1 test `corruptJsonGivesEmptyMap`).
-2. Face changed elsewhere (Settings, adb) to a stock face while `goodnoth_expand_clock=1` → SystemUI treats the custom layout as off unless the face is `NTWEAKS_DEPTH` (Task 1 test `customActiveNeedsDepthFace`).
-3. Expand toggled then Cancel → face, expand flag and JSON unchanged (Task 5 device step).
-4. Turning on Nothing's Expand widget area while expand clock is on → expand clock off and the stock face restored on Done (Task 1 test `widgetExpandTurnsClockOff`).
-5. Saved stock face is one GoodNoth no longer provides (e.g. `NSEGMENTS`) → restore falls back to `DEFAULT` (Task 1 test `removedStockFaceFallsBack`).
+2. Face changed elsewhere to a stock face while `goodnoth_expand_clock` ≠ 0 → no GoodNoth layout, widgets shown (Task 5 test `modeNeedsDepthFace`).
+3. Expand or mode changed then Cancel → expand value and JSON unchanged (Task 7 device step).
+4. Turning on Nothing's Expand widget area while expand clock is on → expand clock off on Done, and the reverse (Task 7 device step).
+5. Dynamic with notifications that fit below the saved clock → clock unchanged; never collapses past the floor (Task 6 tests `fittingNotificationsLeaveClock`, `collapseStopsAtFloor`).
 
 ---
 
@@ -150,59 +150,91 @@
 - [ ] **Step 4:** Device (expand set by adb: `settings put secure goodnoth_expand_clock 1`, face already Depth): uiautomator shows `lockscreen_clock_view` inside y 239..844 and the first notification row's top ≥ the clock bottom; widgets hidden. `goodnoth_expand_clock 0` → stock widget area back. Restore the user's value afterwards.
 - [ ] **Step 5:** Run tests; commit `feat: custom clock fills the expanded box; notifications below it`.
 
-### Task 5: Nothing's editor — staging, Expand clock area row, Done/Cancel
+### Task 5: Modes — small, static, dynamic boxes and per-mode layouts
 
 **Files:**
-- Create: `app/src/main/java/dev/ntweaks/hook/stock/StockEditor.kt` (draft + Done/Cancel + expand semantics), `hook/stock/ClockSheet.kt` (row + section swap shell), `hook/stock/NtViews.kt` (builders for Nothing-styled rows/headers/option buttons from the wallpaper app's resources)
-- Modify: `hook/ModuleMain.kt` (`com.nothing.wallpaper` branch installs `StockEditor` and passes its draft to `clockFeatures` instead of the remote prefs)
+- Modify: `clock/ClockSettings.kt` (drop `STOCK_FACE`, `Plan`, `onDone`, `restore*`, `GONE`; add `Mode`), `clock/ClockBox.kt`, `Keys.kt` (`isClock` accepts `@mode` layout keys), `hook/SecurePrefs.kt` (EXPAND as Int), `hook/clock/ClockLayoutHook.kt`, `hook/clock/WidgetAreaHook.kt`, `hook/DateHook.kt`
+- Test: `ClockSettingsTest.kt`, `ClockBoxTest.kt`
 
 **Interfaces:**
-- Consumes: `DraftPrefs`, `FlatJson`, `ClockSettings.onDone/Plan`, Nothing classes found in the spec's hook table (`ClockPickerBottomSheet`, `ClockPickerPage`, `J7.i` Done `C0()` / Cancel `z0()`, `U5.e` widget-expand pending flow, `LockScreenFragment`).
 - Produces:
-  - `object StockEditor { val draft: DraftPrefs; var expand: Boolean /* staged */; fun install(m: XposedModule, cl: ClassLoader); fun onChanged(): Unit /* refresh preview + boxes */ }`
-  - `object NtViews { fun switchRow(ctx: Context, title: String, tips: String, checked: Boolean, onChange: (Boolean) -> Unit): View; fun header(ctx: Context, text: String): TextView; fun options(ctx: Context, labels: List<String>, selected: Int, onPick: (Int) -> Unit): View; fun swatches(ctx: Context, colors: List<List<Int>>, labels: List<String>, selected: Int, onPick: (Int) -> Unit): View; fun slider(ctx: Context, from: Int, to: Int, value: Int, onSet: (Int) -> Unit): View }` — inflate/resolve by name with `res.getIdentifier(name, "layout"/"style"/"drawable", "com.nothing.wallpaper")`.
-  - `ClockSheet.customContainer: (Context) -> ViewGroup?` hook point Task 6 fills.
+  - `enum class ClockSettings.Mode(val key: String) { SMALL("small"), STATIC("static"), DYNAMIC("dynamic") }`
+  - `fun ClockSettings.mode(expand: Int, faceJson: String?): Mode?` — null unless the face is `NTWEAKS_DEPTH`; 1 → STATIC, 2 → DYNAMIC, else SMALL.
+  - `val Mode.expanded get() = this != SMALL` (widgets hidden, notifications follow the clock).
+  - `fun ClockBox.bottom(mode: Mode, top: Float, density: Float, screenH: Int): Float`
+  - `fun ClockBox.read(all: Map<String, *>, mode: Mode): Layout` (keys `clock_scale@small` …)
+  - `fun SharedPreferences.clockMode(): Mode?` (replaces `customClockActive`)
 
-- [ ] **Step 1:** Verify Secure writes: `adb shell dumpsys package com.nothing.wallpaper | grep WRITE_SECURE_SETTINGS` shows `granted=true`. If not, switch the store to the face JSON's `metadata` per the spec's fallback and note it in the ledger.
-- [ ] **Step 2:** `StockEditor.install`: when `LockScreenPreviewActivity` starts, seed `draft` from `FlatJson.decode(Secure goodnoth_clock)` and `expand` from `goodnoth_expand_clock`; hook Done (`J7.i.C0()`) to compute `ClockSettings.onDone(before, expand, widgetWanted)` (widgetWanted = Nothing's staged widget-expand value from `U5.e`) and write `goodnoth_clock` (`FlatJson.encode(draft.all)`), `goodnoth_expand_clock`, `goodnoth_stock_face`, `lock_screen_custom_clock_face` and `lock_screen_expand_widget_enable` with `Settings.Secure.putString/putInt` after Nothing's own save; hook Cancel (`J7.i.z0()`) to drop the draft.
-- [ ] **Step 3:** `ClockSheet`: after `ClockPickerPage.onAttachedToWindow`, insert `NtViews.switchRow("Expand clock area", "Turn on to make the clock area bigger and hide widgets.", StockEditor.expand)` at the top; on: hide `clock_style_text`, `clockListView`, `clock_size_text`, `clockSize`, `clock_align_text`, `clockAlign`, `unlock_animation` and show the custom container (empty `ScrollView` for now); off: the reverse. Turning it on also stages Nothing's widget expand off (call the `J7.i.D(false)` path); Nothing turning widget expand on stages ours off.
-- [ ] **Step 4:** Hide `NTWEAKS_DEPTH` from the Clock Style list (filter the list passed to `ClockSnapshotListView.i`).
-- [ ] **Step 5:** Device: toggle on → Done → `settings get secure` shows expand 1, face Depth, stock face saved; toggle off → Done → original face back; toggle → Cancel → nothing changed (Review Focus 3); widget expand on → clock expand off (Review Focus 4). Restore the user's face and expand afterwards.
-- [ ] **Step 6:** Run tests; commit `feat: Expand clock area switch in Nothing's clock sheet`.
+- [ ] **Step 1: Failing tests** — `modeNeedsDepthFace` (Depth + 1 → STATIC, + 2 → DYNAMIC, + 0 → SMALL, stock face + 1 → null); `smallBoxIsStockSlot` (`bottom(SMALL, 251f, 2.625f, 2412)` ≈ 632); `staticBoxIsStockArea` (≈ 1125); `dynamicBoxIsHalfScreen` (1206); `layoutIsPerMode` (`read(mapOf("clock_scale@static" to .5f), STATIC).scale == .5f`, same map for DYNAMIC → 1f); `isClockAcceptsModeKeys`.
+- [ ] **Step 2:** Run; expect compile failures / FAIL.
+- [ ] **Step 3:** Implement. SystemUI: the custom clock is placed in its mode's box whenever `clockMode() != null`. SMALL keeps the widgets where stock puts them (after layout, offset the widget container so its top is the SMALL box bottom, since Nothing pins it to the clock's bottom). Widgets hidden, date styling and notification-top only when `expanded`.
+- [ ] **Step 4:** Tests pass; device: each of 0/1/2 with Depth → clock bounds as the tests predict, widgets at stock place in SMALL; stock face → stock bounds; restore settings.
+- [ ] **Step 5:** Commit `feat: small, static and dynamic clock modes`.
 
-### Task 6: The custom clock's sections (Nothing style)
+### Task 6: Dynamic collapse
+
+**Files:**
+- Modify: `clock/ClockBox.kt`, `hook/clock/ClockLayoutHook.kt`
+- Test: `ClockBoxTest.kt`
+
+**Interfaces:**
+- Produces: `fun ClockBox.collapse(f: Frame, limit: Float, notifications: Float, gap: Float, floor: Float): Frame` — bottom = `min(f.b, limit − notifications − gap)` but not above `f.t + floor`; keeps top and horizontal centre, width scaled by the same factor as height; `notifications == 0` → `f`.
+
+- [ ] **Step 1: Spike (device, read-only):** find the keyguard notification stack's content height and its bottom limit in SystemUI (candidates: `NotificationStackScrollLayout` intrinsic/content height, `KeyguardRootViewModel.onNotificationContainerBoundsChanged` bottom, the keyguard max-notifications calculator). Ledger what was found. If no usable height exists, stop and ask the user.
+- [ ] **Step 2: Failing tests** — `fittingNotificationsLeaveClock`; `collapseShrinksToFit`; `collapseStopsAtFloor`; `collapseKeepsCentreAndAspect`.
+- [ ] **Step 3:** Implement `collapse`; in DYNAMIC, place the clock at `collapse(...)` and re-place when the stack's content height changes (animate with the stack, no jumps).
+- [ ] **Step 4:** Tests pass; device: one notification that fits → clock bounds unchanged; several → clock shrinks so the stack fits, notifications 12dp below; clearing them grows it back; floor holds.
+- [ ] **Step 5:** Commit `feat: dynamic clock collapses only when notifications need the room`.
+
+### Task 7: Nothing's editor — custom clock first with a pencil, options page, Expand switch, Static/Dynamic, Done/Cancel
+
+**Files:**
+- Create/finish: `hook/stock/StockEditor.kt` (staging), `hook/stock/ClockSheet.kt` (list order, pencil, options page), `hook/stock/NtViews.kt`
+- Modify: `hook/ModuleMain.kt` (wallpaper branch: `Feature(Keys.F_STOCK_EDITOR) { StockEditor.install; ClockSheet.install }`, `clockFeatures(StockEditor.draft)`), `Keys.kt` (`F_STOCK_EDITOR`)
+
+**Interfaces:**
+- Consumes: `J7.i` (ctor; `C0` Done; `z0` discard; `o0` "changed"; `D(Boolean)` widget expand; `W0(String)` select), `ClockSnapshotListView.i(List, S1.a)` (clock list), its view holder bind (`ClockSnapshotListView$a$a.e(T1.a)`, item id `T1.a.a()`), `ClockPickerPage` (3-arg ctor), `widget_list_head`, `ic_edit`, `nt_ic_arrow_back`, `bg_clock_edit_settings_item`, `NTClockEditTextStyle`.
+- Produces: `object StockEditor { val draft: DraftPrefs; var expand: Int /* staged 0/1/2 */; fun setExpand(v: Int); var onChanged: (() -> Unit)? }`; `object ClockSheet { fun install(m, cl); val sections: ViewGroup? /* Task 8 fills */ }`.
+
+- [ ] **Step 1:** StockEditor: seed draft and `expand` from Secure on the view model's creation and on discard; `o0` also true when staged ≠ saved; Done writes `goodnoth_clock` and `goodnoth_expand_clock` before Nothing's save; `setExpand(≠0)` stages Nothing's widget expand off (`D(false)`), Nothing's `D(true)` stages ours to 0. No face switching (the user picks the custom clock in Clock Style).
+- [ ] **Step 2:** Clock Style list: the custom clock moves to the front of the list passed to `ClockSnapshotListView.i`. Pencil: on each tile bind, the tile whose id is `NTWEAKS_DEPTH` gets an `ic_edit` ImageView centred over the clock preview (40dp round `bg_clock_edit_settings_item` backing), others lose it (recycled tiles). Tapping it selects the custom clock (`W0`) and opens the options page.
+- [ ] **Step 3:** Options page inside `ClockPickerPage` over the stock sections (those go INVISIBLE, sheet size unchanged): back arrow + "Custom clock" title row; `NtViews.switchRow("Expand clock area", "Turn on to expand the clock area and hide widgets.")`; while on, Static / Dynamic option buttons; below, a `ScrollView` `sections` container. Back arrow and system back return to the stock sections.
+- [ ] **Step 4:** Device: custom clock first in Clock Style; pencil on its tile only, also after scrolling the list; options page opens/closes; expand on → Static → Done → `goodnoth_expand_clock=1`; Dynamic → Done → 2; off → 0; change then Cancel → unchanged (Review Focus 3); widget expand on ↔ clock expand off (Review Focus 4). Restore settings.
+- [ ] **Step 5:** Run tests; commit `feat: custom clock first in Clock Style; its pencil opens the options`.
+
+### Task 8: The custom clock's sections (Nothing style)
 
 **Files:**
 - Create: `hook/stock/CustomSections.kt`, `hook/stock/ColourPicker.kt`
-- Modify: `hook/stock/ClockSheet.kt` (fill the container)
+- Modify: `hook/stock/ClockSheet.kt` (fill `sections`)
 
 **Interfaces:**
-- Consumes: `NtViews`, `StockEditor.draft/onChanged`, `ColorPresets.all/selected`, `DateText`/`ClockPattern.isValid`, `FontLoader` (typefaces for samples), the module's remote files list for imported fonts.
+- Consumes: `NtViews`, `StockEditor.draft/onChanged`, `ColorPresets.all/selected`, `DateText`/`ClockPattern.isValid`, `FontLoader`, the module's remote files list for imported fonts.
 - Produces: `object CustomSections { fun build(ctx: Context): View }`; `object ColourPicker { fun show(ctx: Context, initial: Int, onPick: (Int) -> Unit) }` — AlertDialog in the app's theme with hue/saturation/brightness `SeekBar`s, a swatch and a `#RRGGBB` field (same validation as `ColorResolver.parseHex`).
 
-- [ ] **Step 1:** Sections, top to bottom, each a `NtViews.header` + controls, every control writing `StockEditor.draft` then `onChanged()`:
+- [ ] **Step 1:** Sections, top to bottom, each a `NtViews.header` + controls, every control writing `StockEditor.draft` then `onChanged()` (shared by all modes):
   - **Colour:** `swatches` from `ColorPresets.all(monetA1, monetA3)`; options Solid / Monet / Gradient with their controls (colour rows → `ColourPicker`; Monet source wallpaper/accent; gradient from/to/swap/direction); Opacity `slider(0, 100)`; AOD colour options.
-  - **Font:** weight `slider(100, 900)` stepping 100; font list (default, bundled, imported, phone) with samples; "Import font…" (Task 9).
+  - **Font:** weight `slider(100, 900)` stepping 100; font list (default, bundled, imported, phone) with samples; "Import font…" (Task 11).
   - **Effects:** animation options None / Slide / Fade / Roll / Blur (Blur writes `PREVIEW_SHIFT` 1 then 0 after 1200 ms); Gap `slider(0, 48)`.
   - **Date:** Show switch row; format options (`""`, `EEEE d MMMM`, `d MMM`, `EEE d`, `dd/MM`, `EEEE`) + Custom pattern dialog validated with `ClockPattern.isValid`; Caps switch row; font Stock/Clock; size `slider(80, 160)`; colour Stock/Clock/Custom.
-- [ ] **Step 2:** Device: open Nothing's editor, expand on, each section visible and scrolls; changing a preset recolours the preview clock live; Blur ticks the minute; date pattern updates the preview date; Done → lock screen matches; restore the user's values.
+- [ ] **Step 2:** Device: each section visible and scrolls; a preset recolours the preview clock live; Blur ticks; date pattern updates the preview date; Done → lock screen matches in every mode; restore the user's values.
 - [ ] **Step 3:** Run tests; commit `feat: custom clock settings in Nothing's clock sheet`.
 
-### Task 7: The expanded box in Nothing's editor
+### Task 9: The mode's box in Nothing's editor
 
 **Files:**
 - Create: `hook/stock/EditorBox.kt`
 
 **Interfaces:**
-- Consumes: `StockEditor.expand`, Nothing's `ClockHostEditPreview` (border height `I()`), `ClockHostEditBorderView.d(int)`, the widget `CellLayout`, its empty view and `accessibility_layout`, `com.android.launcher3.f` (DeviceProfile) heights, `ClockBox.bottom`.
-- Produces: `object EditorBox { fun frame(): Frame? /* box in the preview's coordinates */; fun animate(expand: Boolean) }`.
+- Consumes: `StockEditor.expand`, the staged face, Nothing's `ClockHostEditPreview` (border height `I()`), `ClockHostEditBorderView.d(int)`, the widget `CellLayout`, its empty view and `accessibility_layout`, `com.android.launcher3.f` (DeviceProfile), `ClockBox.bottom(mode, …)` at the preview's scale.
+- Produces: `object EditorBox { fun frame(): Frame? /* current mode's box in the preview's coordinates */; fun animate(mode: Mode) }`.
 
-- [ ] **Step 1:** When `expand` changes (and on attach): animate the clock border height from Nothing's to the box bottom (`ClockBox.bottom` at the preview's scale) and the widget box's alpha/visibility to 0 (and back), 400 ms, `PathInterpolator(0.4f, 0f, 0f, 1f)`; widget box not tappable while expanded.
-- [ ] **Step 2:** The preview clock is laid out with `ClockBox.frame(EditorBox.frame(), ClockBox.read(draft.all))` (same hook path as Task 4 Step 1–2, using `EditorBox.frame()` in this process).
-- [ ] **Step 3:** Device: toggling the switch animates both boxes like Nothing's widget expand; the clock fills the box; turning it off restores Nothing's boxes exactly (compare screenshots).
-- [ ] **Step 4:** Commit `feat: expanded clock box in Nothing's editor`.
+- [ ] **Step 1:** When the staged mode changes (and on attach): animate the clock border to the mode's box and, for STATIC/DYNAMIC, the widget box's alpha/visibility to 0 (and back), 400 ms, `PathInterpolator(0.4f, 0f, 0f, 1f)`; widget box not tappable while expanded.
+- [ ] **Step 2:** The preview clock is laid out with `ClockBox.frame(EditorBox.frame(), ClockBox.read(draft.all, mode))`.
+- [ ] **Step 3:** Device: switching small/static/dynamic animates the boxes like Nothing's widget expand; the clock sits at that mode's layout; a stock face restores Nothing's boxes exactly.
+- [ ] **Step 4:** Commit `feat: the custom clock's box in Nothing's editor`.
 
-### Task 8: Drag and resize inside the box
+### Task 10: Drag and resize inside the mode's box
 
 **Files:**
 - Create: `hook/stock/BoxGestures.kt`
@@ -210,32 +242,32 @@
 
 **Interfaces:**
 - Consumes: `EditorBox.frame()`, `ClockBox.Layout/frame/valid`, `EditorGeometry.rubber/edge/snap`, `DepthMask` (subject top in the editor: Nothing's `wallpaper_depth_image`), `DepthWarp.clearance`.
-- Produces: touch handling on `ClockHostEditPreview` while expanded; writes `clock_dx/dy/scale/width` to the draft.
+- Produces: touch handling on `ClockHostEditPreview` while the custom clock is staged; writes `clock_dx/dy/scale/width@<mode>` to the draft.
 
 - [ ] **Step 1: Failing test** — `@Test fun edgeKeepsInsideBox()`: from `Layout()` towards `Layout(dy = 0.4f)` with `scale = 1` the `EditorGeometry.edge` result has `dy == 0f` (± 0.01) under `ClockBox.valid` with `clearance = { 1f }`.
-- [ ] **Step 2:** Implement: tap still opens Nothing's sheet; a drag moves; a touch within 28dp of a corner of the selected clock resizes (width about the centre, height from the opposite edge, a top corner moves the top); per gesture: wanted → per-axis `edge` against `ClockBox.valid` (`dx`; `dy+scale`; `width`) → shown = good + `rubber` (120 dp for offsets, 0.3 for scale/width); release → 280 ms `DecelerateInterpolator(1.5f)` back to good; dashed box outline while dragging; corner handles in `systemGestureExclusionRects`; if the starting layout is already invalid, don't enforce until it's valid.
-- [ ] **Step 3:** Tests pass; device: drag and resize stay inside the box, overshoot springs back, Depth subject rule blocks covering more than half; Done → lock screen matches.
-- [ ] **Step 4:** Commit `feat: drag and resize the custom clock inside the box`.
+- [ ] **Step 2:** Implement: tap still opens Nothing's sheet; a drag moves; a touch within 28dp of a corner resizes (width about the centre, height from the opposite edge, a top corner moves the top); per gesture: wanted → per-axis `edge` against `ClockBox.valid` → shown = good + `rubber` (120 dp offsets, 0.3 scale/width); release → 280 ms `DecelerateInterpolator(1.5f)` back to good; dashed box outline while dragging; corner handles in `systemGestureExclusionRects`; an already invalid start isn't enforced until valid.
+- [ ] **Step 3:** Tests pass; device: in each mode drag and resize stay inside that box, overshoot springs back, Depth subject rule holds, each mode keeps its own layout; Done → lock screen matches.
+- [ ] **Step 4:** Commit `feat: drag and resize the custom clock inside its box`.
 
-### Task 9: Warp in the Effect popup; font import
+### Task 11: Warp in the Effect popup; font import
 
 **Files:**
 - Create: `hook/stock/EffectWarp.kt`, `app/src/main/java/dev/ntweaks/ui/FontImportActivity.kt`
 - Modify: `AndroidManifest.xml` (exported, translucent `FontImportActivity`), `ui/FontImport.kt`
-- Test: `ClockSettingsTest` add `warpOnlyWithDepthAndExpand`
+- Test: `ClockSettingsTest` add `warpOnlyWithDepthAndCustomClock`
 
 **Interfaces:**
-- Produces: `fun ClockSettings.warpEnabled(expand: Boolean, depthOn: Boolean): Boolean = expand && depthOn`; `FontImportActivity` — opens `ACTION_OPEN_DOCUMENT` (fonts), `FontImport.import(...)`, returns `RESULT_OK` with extra `"font"` = `FontSpec.encode()`, finishes.
+- Produces: `fun ClockSettings.warpEnabled(custom: Boolean, depthOn: Boolean): Boolean = custom && depthOn`; `FontImportActivity` — opens `ACTION_OPEN_DOCUMENT` (fonts), `FontImport.import(...)`, returns `RESULT_OK` with extra `"font"` = `FontSpec.encode()`, finishes.
 
-- [ ] **Step 1: Failing test** `warpOnlyWithDepthAndExpand` (true only for `(true, true)`).
-- [ ] **Step 2:** `EffectWarp`: after `C0773e.c()`, append a "Warp digits" item (Nothing's `item_popup_effect_menu` row; tick = `clock_warp`), enabled per `warpEnabled(StockEditor.expand, depth item selected)`; intercept its click before `LSF.Y3` and toggle `clock_warp` in the draft, keeping the popup open.
-- [ ] **Step 3:** "Import font…" in Task 6's font list starts `FontImportActivity` for result from the wallpaper activity; on result, write `clock_font` and rebuild the list.
+- [ ] **Step 1: Failing test** `warpOnlyWithDepthAndCustomClock` (true only for `(true, true)`).
+- [ ] **Step 2:** `EffectWarp`: after `C0773e.c()`, append a "Warp digits" item (Nothing's `item_popup_effect_menu` row; tick = `clock_warp`), enabled per `warpEnabled(custom clock staged, depth item selected)`; intercept its click before `LSF.Y3` and toggle `clock_warp` in the draft, keeping the popup open.
+- [ ] **Step 3:** "Import font…" in Task 8's font list starts `FontImportActivity` for result; on result, write `clock_font` and rebuild the list.
 - [ ] **Step 4:** Device: Warp row shows under Depth/No Effect, toggles the preview warp, disabled with No Effect; importing a .ttf selects it and the lock screen uses it after Done.
 - [ ] **Step 5:** Run tests; commit `feat: warp in the Effect popup; font import from Nothing's editor`.
 
-### Task 10: Device acceptance
+### Task 12: Device acceptance
 
-- [ ] Snapshot `settings get secure` for the five keys and the remote prefs first.
+- [ ] Snapshot `settings get secure` for `goodnoth_expand_clock`, `goodnoth_clock`, `lock_screen_custom_clock_face`, `lock_screen_expand_widget_enable`, `clock_text_size` and the remote prefs first.
 - [ ] Run every spec "Device acceptance" line; no crash/ANR in `logcat` for SystemUI and `com.nothing.wallpaper`.
 - [ ] Restore the user's settings exactly (compare with the snapshot); stop frida-server if anything started it; remove `ntweaks_adb_keeper` only when the user says the work is done.
 - [ ] Ledger the results; commit any fixes.
