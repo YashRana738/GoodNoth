@@ -18,9 +18,11 @@ stock behaviour is untouched unless the user turns on **Expand clock area**.
   - **Dynamic:** the box can reach 50% of the screen. When the notifications no longer fit below the clock, the
     clock collapses just enough to make room, and grows back as they're cleared. A notification that fits leaves
     it alone.
-- Expand off: the custom clock sits in Nothing's normal clock slot, widgets shown.
+- Expand off: the custom clock sits in Nothing's normal clock slot (the **small** clock), widgets shown.
+- All three (small, static, dynamic) are customisable. The look (colour, font, effects, date) is shared; size and
+  position are kept per mode, each inside its own box.
 - A **Warp** option under the floating Effect button.
-- Manual drag and resize, **only inside the box**, with the same percentage rules as before.
+- Manual drag and resize in every mode, **only inside that mode's box**, with the same percentage rules as before.
 - Follow Nothing's design language (their sheet rows, headers, option buttons), not Material.
 - Drop: the GoodNoth editor, Glass colour mode, and every other custom face ("hidden clocks").
 
@@ -48,7 +50,7 @@ Stored where Nothing stores its editor settings: `Settings.Secure`, written by t
 | `anim` | `slide` | `none`, `slide`, `fade`, `roll`, `blur` |
 | `warp` | true | boolean |
 | `gap` | 0 | 0..48 dp |
-| `scale`, `width`, `dx`, `dy` | 1, 1, 0, 0 | the clock's size and offset inside the box (see Box rules) |
+| `scale`, `width`, `dx`, `dy` + `@small` / `@static` / `@dynamic` | 1, 1, 0, 0 | the clock's size and offset inside that mode's box (see Box rules) |
 | `date` | stock | `show`, `pattern`, `caps`, `font`, `size`, `colorMode`, `color` as today |
 
 The first implementation step verifies the wallpaper app can write new Secure keys (it already writes
@@ -90,7 +92,7 @@ Hook points from the decompiled app (names as jadx shows them; resolve by struct
   clock border (`ClockHostEditBorderView`, height from `ClockHostEditPreview.I()`) down by the stock clock and widget area (333dp).
   Animate with Nothing's widget-expand motion (400 ms, `PathInterpolator(0.4, 0, 0, 1)`). Clock taps open the
   Clock face sheet as usual.
-- **Drag and resize (expand on only):** on the clock in `ClockHostEditPreview`:
+- **Drag and resize (every mode, the current mode's layout):** on the clock in `ClockHostEditPreview`:
   - drag moves; any corner resizes, width about the centre and height from the opposite edge;
   - past a limit the clock follows with a rubber band and springs back on release;
   - corner handles are excluded from the system back gesture.
@@ -106,6 +108,7 @@ Hook points from the decompiled app (names as jadx shows them; resolve by struct
 
 The box runs from under the date row. Its bottom:
 
+- **Small** (expand off): Nothing's stock clock slot, 145dp.
 - **Static:** down by the area Nothing's clock and widgets take in stock (333dp on the Phone 2: default face slot
   145dp + widgets 187dp; the same for the Big and small clock sizes).
 - **Dynamic:** 50% of the screen height.
@@ -128,13 +131,13 @@ floor, notifications overflow as in stock.
 
 - Read `goodnoth_expand_clock` and `goodnoth_clock` (ContentObserver; redraw on change) instead of the clock keys
   in remote prefs.
-- Expand on: hide Nothing's widget area (existing widget-area hook, driven by the switch); measure and place the
-  custom clock to fill the box at the saved `scale` / `width` / `dx` / `dy` (both `lockscreen_clock_view` slots);
-  warp as today.
+- Custom clock selected: measure and place it in the current mode's box at that mode's saved `scale` / `width` /
+  `dx` / `dy` (both `lockscreen_clock_view` slots); warp as today. Expand on also hides Nothing's widget area
+  (existing widget-area hook).
 - **Notifications:** the keyguard notification stack starts 12dp below the clock's bottom
   (`KeyguardRootViewModel.onNotificationContainerBoundsChanged`). Dynamic mode also reads the stack's content height
   to collapse the clock (Box rules).
-- Expand off: no GoodNoth layout or styling on Nothing's faces. The per-face size/position code is removed.
+- Nothing's own faces: no GoodNoth layout or styling. The per-face size/position code is removed.
 - Kept, reading the new source: colour modes (no Glass), digit animations including Blur, AOD colour, the date
   hooks.
 
@@ -154,7 +157,8 @@ floor, notifications overflow as in stock.
 - Device acceptance (Phone 2, NOS 4.1):
   - pencil on the custom clock's tile; options page and back; expand off/static/dynamic; Done and Cancel;
   - dynamic: one notification that fits leaves the clock alone; more notifications collapse it to the floor;
-  - every custom setting on the real lock screen; drag and resize inside the box with spring-back;
+  - every custom setting on the real lock screen; drag and resize in each mode's box with spring-back, each mode
+    keeping its own layout;
   - Warp in the Effect popup; notifications below the box;
   - expand clock and expand widgets switching each other off;
   - no crash or ANR in SystemUI or the wallpaper app.
