@@ -105,3 +105,21 @@ abstract with `drawClock(Canvas)`. The faces draw on a canvas; they are not view
 - How the picker saves a choice (not traced: the session was cancelled to avoid changing the user's clock).
 - Where is the clock's tick rate and size set for a face that draws seconds?
 - `NTClockProvider` is constructed in `classes.dex` (Dagger module), which hasn't been decompiled yet.
+
+## Dev loop (verified 2026-10-27)
+
+```
+./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell su <<'X'
+/data/adb/lspd/cli modules enable dev.ntweaks
+/data/adb/lspd/cli scope set dev.ntweaks com.android.systemui/0 com.nothing.wallpaper/0
+killall com.android.systemui
+X
+adb logcat -s NTweaks
+```
+
+- The Vector CLI has no `--help` flag. Run a subcommand bare to see its usage.
+- In SystemUI's process, `onPackageLoaded` also fires for other packages loaded into it (`android`,
+  `com.franco.kernel`), and `onPackageReady` can fire twice. Install hooks only in `onPackageLoaded` when
+  `param.isFirstPackage`.
+- compileSdk must be 37: libxposed `service`/`interface` 102.0.0 require it. min/target SDK stay 36.

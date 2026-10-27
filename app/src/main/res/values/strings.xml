@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">NTweaks</string>
+    <string name="xposed_description">Systemless UI tweaks for Nothing OS: clock faces, colours, status bar.</string>
+</resources>
