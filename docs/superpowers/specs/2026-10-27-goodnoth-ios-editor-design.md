@@ -16,12 +16,18 @@ Out of scope here: GoodNoth's own lock screen widgets, glass on home screen widg
 3. **Tap the clock** → a floating frosted capsule under it: **Font · Colour · Style**. Each opens a frosted half-sheet
    (blurred window behind, grabber, rounded top); the preview stays visible above and updates live.
    - **Font:** weight slider; font list with a `12:45` sample per row; "Import font…". Hidden for Dot.
-   - **Colour:** segmented control **Default · Custom · Monet · Gradient · Glass**, then per mode:
-     - Custom: colour row → the existing colour dialog.
-     - Monet: **Wallpaper colour** / **Accent** choice; Accent shows a row of 8 seed swatches plus "Custom…".
-     - Gradient: two colour rows, **Vertical / Horizontal**, and a "Use Monet colours" shortcut.
-     - Glass: no options (blur and tint fixed).
-     - Always: transparency slider; AOD **White / Same colour**.
+   - **Colour:** presets first, as a grid of round swatches (one tap applies; the selected one has a ring):
+     - **Default** (Nothing's white/black), **Monet** (wallpaper colour), **Glass**;
+     - 8 solid colours: white, red `#FF3B30`, orange `#FF9500`, yellow `#FFCC00`, green `#34C759`, teal `#30B0C7`,
+       blue `#007AFF`, purple `#AF52DE`;
+     - 6 gradients (top→bottom): Sunset `#FF5F6D→#FFC371`, Ocean `#00C6FF→#0072FF`, Aurora `#43E97B→#38F9D7`,
+       Candy `#F857A6→#FF5858`, Violet `#A18CD1→#FBC2EB`, Monet (wallpaper accent1 → accent3).
+     - Then transparency slider and AOD **White / Same colour**.
+     - Last, a **Custom…** button opening the advanced colour sheet: segmented **Solid · Monet · Gradient · Glass**,
+       then per mode: Solid → hue/saturation/brightness sliders and hex field (the existing colour dialog's controls,
+       inline); Monet → **Wallpaper colour** / **Accent** with a seed picker; Gradient → two colour rows (each opens
+       the same picker), **Vertical / Horizontal**, **Swap**, and "Use Monet colours"; Glass → no options. A swatch of
+       the result sits at the top. Changes apply live; the sheet's back returns to the presets.
    - **Style:** Warp switch and Gap slider (Depth only); digit animation **None · Slide · Fade · Roll · Blur**
      (GoodNoth faces only). Picking an animation plays it once in the preview: the minute ticks up, then back.
 4. **Widgets area** under the clock. Shows Nothing's stock lock widgets as frosted placeholder tiles at their grid
