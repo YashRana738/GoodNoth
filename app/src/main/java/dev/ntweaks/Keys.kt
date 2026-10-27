@@ -59,6 +59,7 @@ object Keys {
     const val F_CLOCK_DEPTH = "clock_depth"
     const val F_WIDGET_AREA = "widget_area"
     const val F_CLOCK_LAYOUT = "clock_layout"
+    const val F_NOTIF_TOP = "notif_top"
     const val F_SHORTCUTS = "shortcuts"
     const val F_DATE = "date"
 }

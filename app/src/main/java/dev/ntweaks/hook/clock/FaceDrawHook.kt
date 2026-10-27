@@ -2,9 +2,6 @@ package dev.ntweaks.hook.clock
 
 import android.content.SharedPreferences
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
@@ -21,7 +18,7 @@ import io.github.libxposed.api.XposedModule
 import java.util.Calendar
 import java.util.WeakHashMap
 
-/** Draws the custom clock (animated, warped around the subject and morphing on AOD) and recolours Nothing's faces. */
+/** Draws the custom clock: animated, warped around the subject and morphing on AOD. */
 object FaceDrawHook {
     /** Per clock view: its renderer, the minute animation, Nothing's doze amount and the Depth warp cache. */
     private class ViewState {
@@ -36,8 +33,6 @@ object FaceDrawHook {
         var observer: android.view.ViewTreeObserver? = null // where watchMoves listens
     }
 
-    /** The Nothing face view currently inside onDraw on this thread; its paints get recoloured. */
-    private val drawing = ThreadLocal<View?>()
     private val states = WeakHashMap<View, ViewState>()
     private var fonts: FontLoader? = null
     private var loggedFailure = false
@@ -55,16 +50,10 @@ object FaceDrawHook {
 
         fun colors() = ColorPrefs.read(prefs.all)
 
-        fun recolor(v: View, original: Int) =
-            ColorResolver.recolor(colors(), original, dark(v), dozing(v), monet(v, true), monet(v, false))
 
         m.hook(base.getDeclaredMethod("onDraw", Canvas::class.java)).intercept { chain ->
             val v = chain.thisObject as View
-            val face = FaceCreateHook.faceOf[v]
-            if (face == null) {
-                drawing.set(v)
-                return@intercept try { chain.proceed() } finally { drawing.remove() }
-            }
+            val face = FaceCreateHook.faceOf[v] ?: return@intercept chain.proceed()
             val st = states.getOrPut(v) { ViewState() }
             val asleepNow = dozing(v)
             val drawn = runCatching {
@@ -104,15 +93,6 @@ object FaceDrawHook {
             }
         }
 
-        // Nothing's faces build a white/black PorterDuffColorFilter inside drawClock; some use Paint.setColor.
-        m.hook(PorterDuffColorFilter::class.java.getConstructor(Int::class.java, PorterDuff.Mode::class.java)).intercept { chain ->
-            val v = drawing.get() ?: return@intercept chain.proceed()
-            chain.proceed(arrayOf(recolor(v, chain.getArg(0) as Int), chain.getArg(1)))
-        }
-        m.hook(Paint::class.java.getMethod("setColor", Int::class.java)).intercept { chain ->
-            val v = drawing.get() ?: return@intercept chain.proceed()
-            chain.proceed(arrayOf(recolor(v, chain.getArg(0) as Int)))
-        }
 
 
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->

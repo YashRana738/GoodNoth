@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
 import dev.ntweaks.Keys
+import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
@@ -38,7 +39,7 @@ object DateHook {
 
         m.hook(provider.getDeclaredMethod("getFormattedDateLocked")).intercept { chain ->
             val original = chain.proceed() as String
-            DateText.text(DateStyle.read(prefs.all), original, Date(), Locale.getDefault()).toString().also { lastDate = it }
+            DateText.text(DateStyle.read(settings(prefs)), original, Date(), Locale.getDefault()).toString().also { lastDate = it }
         }
 
         val setText = TextView::class.java.getDeclaredMethod(
@@ -59,13 +60,16 @@ object DateHook {
 
         val main = Handler(Looper.getMainLooper())
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key !in Keys.DATE_KEYS && !Keys.isClock(key)) return@OnSharedPreferenceChangeListener
+            if (key !in Keys.DATE_KEYS && !Keys.isClock(key) && key != ClockSettings.EXPAND && key != ClockSettings.FACE) return@OnSharedPreferenceChangeListener
             main.post {
                 runCatching { attached.invoke(null)?.let { p -> synchronized(p) { update.invoke(p) } } } // new text → rebind
                 views.keys.toList().forEach { style(m, it, prefs) } // same text: restyle in place
             }
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
+
+    /** The custom clock's settings while it's on; otherwise none, which reads as Nothing's stock date. */
+    private fun settings(prefs: SharedPreferences): Map<String, *> = if (prefs.customClockActive()) prefs.all else emptyMap<String, Any>()
 
     /** The date TextView: inside keyguard_slice_view > row, showing the text we last formatted. */
     private fun isDate(tv: TextView): Boolean {
@@ -80,11 +84,11 @@ object DateHook {
 
     private fun style(m: XposedModule, tv: TextView, prefs: SharedPreferences) {
         val o = views.getOrPut(tv) { Original(tv.textSize, tv.currentTextColor, tv.typeface) }
-        val s = DateStyle.read(prefs.all)
+        val s = DateStyle.read(settings(prefs))
         tv.visibility = if (s.show) View.VISIBLE else View.GONE
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, o.size * s.sizePct / 100f)
         tv.typeface = if (s.font == "clock") {
-            val c = ClockStyle.read(prefs.all)
+            val c = ClockStyle.read(settings(prefs))
             (fonts ?: FontLoader(m, tv.context).also { fonts = it }).typeface(c.font, c.weight)
         } else o.typeface
         tv.setTextColor(o.color ?: tv.currentTextColor) // goes through the setTextColor hook
@@ -92,10 +96,10 @@ object DateHook {
 
     private fun color(tv: TextView, o: Original, prefs: SharedPreferences): Int {
         val nothing = o.color ?: Color.WHITE
-        val s = DateStyle.read(prefs.all)
+        val s = DateStyle.read(settings(prefs))
         return when (s.colorMode) {
             "custom" -> s.color
-            "clock" -> ColorResolver.ink(ColorPrefs.read(prefs.all), nothing, Color.luminance(nothing) > 0.5f, false) { dark ->
+            "clock" -> ColorResolver.ink(ColorPrefs.read(settings(prefs)), nothing, Color.luminance(nothing) > 0.5f, false) { dark ->
                 tv.context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
             }.color
             else -> nothing

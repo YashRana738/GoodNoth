@@ -71,3 +71,7 @@ class SecurePrefs : SharedPreferences {
         listeners -= l
     }
 }
+
+/** Expand clock area is on and the custom clock is the face: GoodNoth's layout and styling apply. */
+fun SharedPreferences.customClockActive() =
+    ClockSettings.customActive(getBoolean(ClockSettings.EXPAND, false), getString(ClockSettings.FACE, null))
