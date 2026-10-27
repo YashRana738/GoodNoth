@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FaceListTest {
-    @Test fun missingFaces() = assertEquals(
-        listOf("LONDON_UG", "NTWEAKS_NTYPE_CLASSIC", "QUICKLOOK", "NTWEAKS_DOT_SECONDS", "NTWEAKS_DEPTH", "NSEGMENTS"),
-        FaceList.missing(listOf("DEFAULT", "NDOT", "OLD_QUICKLOOK")),
-    )
+    @Test fun onlyDepthIsAdded() {
+        assertEquals(listOf("NTWEAKS_DEPTH"), FaceList.missing(listOf("DEFAULT", "NDOT")))
+        assertEquals(emptyList<String>(), FaceList.missing(listOf("DEFAULT", "NTWEAKS_DEPTH")))
+    }
 
 }

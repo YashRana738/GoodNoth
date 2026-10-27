@@ -1,4 +1,4 @@
-package dev.ntweaks.editor
+package dev.ntweaks.ui
 
 import android.content.Context
 import android.graphics.Typeface

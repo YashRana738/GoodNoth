@@ -18,6 +18,5 @@ class FaceState(
 interface FaceRenderer {
     /** The time text this face shows for [s]; a change starts the digit animation. */
     fun text(s: FaceState): String
-    /** [glass] is the wallpaper behind the clock, only when [ink] is glass and a frame exists. */
-    fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlassFill?)
+    fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink)
 }

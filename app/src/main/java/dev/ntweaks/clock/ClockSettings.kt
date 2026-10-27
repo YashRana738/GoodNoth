@@ -1,7 +1,5 @@
 package dev.ntweaks.clock
 
-import dev.ntweaks.Keys
-
 /** The custom clock's settings in Settings.Secure, shared by Nothing's editor (writes on Done) and SystemUI (reads). */
 object ClockSettings {
     const val EXPAND = "goodnoth_expand_clock"
@@ -18,8 +16,9 @@ object ClockSettings {
     private const val DEFAULT_FACE = """{"clockId":"DEFAULT"}"""
 
     /** The remote prefs keys the lock screen clock used before it moved to [CLOCK]; cleared once on the reset. */
-    fun staleKeys(remote: Set<String>): Set<String> =
-        remote.filterTo(mutableSetOf()) { Keys.isClock(it) || it in Keys.DATE_KEYS || it.startsWith("depth_") }
+    fun staleKeys(remote: Set<String>): Set<String> = remote.filterTo(mutableSetOf()) {
+        listOf("clock_", "date_", "depth_", "hide_widgets", "glass_version", "preview_shift").any(it::startsWith)
+    }
 
     fun faceId(faceJson: String?): String? =
         faceJson?.let { Regex("\"clockId\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) }

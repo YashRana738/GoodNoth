@@ -9,7 +9,7 @@ class ColorPresetsTest {
     private val presets = ColorPresets.all(0xFF112233.toInt(), 0xFF445566.toInt())
 
     @Test fun presetsInSpecOrder() = assertEquals(
-        listOf("default", "monet", "glass", "white", "red", "orange", "yellow", "green", "teal", "blue", "purple",
+        listOf("default", "monet", "white", "red", "orange", "yellow", "green", "teal", "blue", "purple",
             "sunset", "ocean", "aurora", "candy", "violet", "monet_gradient"),
         presets.map { it.id },
     )

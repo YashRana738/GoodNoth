@@ -21,7 +21,6 @@ object ColorPresets {
     fun all(monetA1: Int, monetA3: Int): List<Preset> = listOf(
         Preset("default", "Default", listOf(0xFFFFFFFF.toInt()), mapOf(Keys.CLOCK_COLOR_MODE to "default")),
         Preset("monet", "Monet", listOf(monetA1), mapOf(Keys.CLOCK_COLOR_MODE to "monet", Keys.CLOCK_MONET_SOURCE to "wallpaper")),
-        Preset("glass", "Glass", listOf(0x59FFFFFF), mapOf(Keys.CLOCK_COLOR_MODE to "glass")),
         solid("white", "White", 0xFFFFFFFF),
         solid("red", "Red", 0xFFFF3B30),
         solid("orange", "Orange", 0xFFFF9500),

@@ -4,7 +4,7 @@ import dev.ntweaks.Keys
 import kotlin.math.roundToInt
 
 /**
- * The clock colour settings: [mode] default|custom|monet|gradient|glass, [alpha] 0..100, [aod] follow|white;
+ * The clock colour settings: [mode] default|custom|monet|gradient, [alpha] 0..100, [aod] follow|white;
  * gradient runs [color] → [color2]; Monet comes from the wallpaper or from [seed] ([monetSource] accent).
  */
 data class ColorPrefs(
@@ -13,7 +13,7 @@ data class ColorPrefs(
     val monetSource: String = "wallpaper", val seed: Int = 0xFF4285F4.toInt(),
 ) {
     companion object {
-        private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
+        private val MODES = setOf("default", "custom", "monet", "gradient")
 
         fun read(all: Map<String, *>): ColorPrefs {
             val def = ColorPrefs("default", -1, 100, "white")
@@ -37,7 +37,7 @@ object ColorResolver {
 
     /**
      * What a face draws with, given Nothing's own colour ([nothingColor]) and the context; [wallpaperMonet] gives the
-     * system accent for a dark (true) or light region. On AOD, "white" wins and gradient/glass flatten.
+     * system accent for a dark (true) or light region. On AOD, "white" wins and a gradient flattens.
      */
     fun ink(p: ColorPrefs, nothingColor: Int, regionDark: Boolean, dozing: Boolean, wallpaperMonet: (dark: Boolean) -> Int): Ink {
         fun a(c: Int, factor: Float = 1f) = (c and 0xFFFFFF) or ((255 * factor * p.alpha / 100f).roundToInt() shl 24)
@@ -46,12 +46,10 @@ object ColorResolver {
             "custom" -> Ink.Solid(a(p.color))
             "monet" -> Ink.Solid(a(if (p.monetSource == "accent") MonetTones.tone(p.seed, if (regionDark) 80 else 40) else wallpaperMonet(regionDark)))
             "gradient" -> Ink.Gradient(a(p.color), a(p.color2), p.vertical)
-            "glass" -> Ink.Glass(a(WHITE, 0.35f), (255 * p.alpha / 100f).roundToInt())
             else -> Ink.Solid(a(nothingColor))
         }
         return if (!dozing) ink else when (ink) {
             is Ink.Gradient -> Ink.Solid(ink.color)
-            is Ink.Glass -> Ink.Solid(a(WHITE))
             is Ink.Solid -> ink
         }
     }

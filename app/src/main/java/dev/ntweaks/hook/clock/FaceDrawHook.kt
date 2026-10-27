@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
-import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
@@ -15,23 +14,19 @@ import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
 import dev.ntweaks.clock.DigitAnim
-import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.WarpKey
 import dev.ntweaks.render.DepthRenderer
-import dev.ntweaks.render.DotSecondsRenderer
-import dev.ntweaks.render.FaceRenderer
 import dev.ntweaks.render.FaceState
-import dev.ntweaks.render.GlassFill
 import io.github.libxposed.api.XposedModule
 import java.util.Calendar
 import java.util.WeakHashMap
 
-/** Draws NTweaks' faces (animated, Depth warped and morphing on AOD), recolours Nothing's, sizes NTweaks' faces. */
+/** Draws the custom clock (animated, warped around the subject and morphing on AOD) and recolours Nothing's faces. */
 object FaceDrawHook {
     /** Per clock view: its renderer, the minute animation, Nothing's doze amount and the Depth warp cache. */
     private class ViewState {
         var style: ClockStyle? = null
-        var renderer: FaceRenderer? = null
+        var renderer: DepthRenderer? = null
         var shown: String? = null
         var prev: String? = null
         var animStart = 0L
@@ -44,7 +39,6 @@ object FaceDrawHook {
     /** The Nothing face view currently inside onDraw on this thread; its paints get recoloured. */
     private val drawing = ThreadLocal<View?>()
     private val states = WeakHashMap<View, ViewState>()
-    private val ndot by lazy { Typeface.createFromFile("/system/fonts/Ndot-57.otf") }
     private var fonts: FontLoader? = null
     private var loggedFailure = false
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
@@ -74,8 +68,8 @@ object FaceDrawHook {
             val st = states.getOrPut(v) { ViewState() }
             val asleepNow = dozing(v)
             val drawn = runCatching {
-                val style = ClockStyle.read(prefs.all, face)
-                val r = renderer(m, v, st, face, style)
+                val style = ClockStyle.read(prefs.all)
+                val r = renderer(m, v, st, style)
                 val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, prefs.getInt(Keys.PREVIEW_SHIFT, 0).coerceIn(-1, 1)) }
                 val is24 = DateFormat.is24HourFormat(v.context)
                 val text = r.text(FaceState(cal, is24, asleepNow, dark(v)))
@@ -86,15 +80,15 @@ object FaceDrawHook {
 
                 val nothing = if (s.regionDark || s.dozing) -1 else -0x1000000
                 val ink = ColorResolver.ink(colors(), nothing, s.regionDark, s.dozing) { monet(v, it) }
-                if (r is DepthRenderer) { watchMoves(v, st); warpIfSettled(v, st, r, text, cal, asleepNow, style) }
-                r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, ink, glass(m, prefs, v, ink))
+                watchMoves(v, st)
+                warpIfSettled(v, st, r, text, cal, asleepNow, style)
+                r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, ink)
                 if (progress < 1f) v.postInvalidateOnAnimation()
             }
             drawn.exceptionOrNull()?.let {
                 if (!loggedFailure) { loggedFailure = true; m.log(Log.ERROR, Keys.TAG, "renderer $face failed", it) }
                 return@intercept chain.proceed()
             }
-            if (face == FaceList.DOT && !asleepNow) v.postInvalidateDelayed(1000 - System.currentTimeMillis() % 1000)
             null
         }
 
@@ -120,18 +114,6 @@ object FaceDrawHook {
             chain.proceed(arrayOf(recolor(v, chain.getArg(0) as Int)))
         }
 
-        val setMeasured = View::class.java.getDeclaredMethod("setMeasuredDimension", Int::class.java, Int::class.java).apply { isAccessible = true }
-        m.hook(base.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
-            val result = chain.proceed()
-            val v = chain.thisObject as View
-            // NTweaks' faces resize by measuring (crisp text), taller and narrower apart; Nothing's are scaled as
-            // views by ClockLayoutHook.
-            FaceCreateHook.faceOf[v]?.let { face ->
-                val st = ClockStyle.read(prefs.all, face)
-                setMeasured.invoke(v, (v.measuredWidth * st.width).toInt(), (v.measuredHeight * st.scale).toInt())
-            }
-            result
-        }
 
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (Keys.isClock(key)) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.invalidate() } }
@@ -188,22 +170,13 @@ object FaceDrawHook {
         it[1] = WarpKey.resting(it[1], v.translationY)
     }
 
-    /** The wallpaper behind [v] for glass ink, or null (no glass, or no frame yet: the plain fallback draws). */
-    private fun glass(m: XposedModule, prefs: SharedPreferences, v: View, ink: dev.ntweaks.clock.Ink): GlassFill? {
-        if (ink !is dev.ntweaks.clock.Ink.Glass) return null
-        val small = GlassSource.frame(m, prefs.getLong(Keys.GLASS_VERSION, 0L)) ?: return null
-        val at = DepthMask.locate(v)
-        return GlassFill(small, v.resources.displayMetrics.widthPixels / small.width.toFloat(), at[0], at[1])
-    }
-
     private fun monet(v: View, dark: Boolean) =
         v.context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
 
-    private fun renderer(m: XposedModule, v: View, st: ViewState, face: String, style: ClockStyle): FaceRenderer {
+    private fun renderer(m: XposedModule, v: View, st: ViewState, style: ClockStyle): DepthRenderer {
         st.renderer?.takeIf { st.style == style }?.let { return it }
         val loader = fonts ?: FontLoader(m, v.context).also { fonts = it }
-        val r = if (face == FaceList.DOT) DotSecondsRenderer(ndot)
-        else DepthRenderer(loader.typeface(style.font, style.weight), style, v.resources.displayMetrics.density)
+        val r = DepthRenderer(loader.typeface(style.font, style.weight), style, v.resources.displayMetrics.density)
         st.renderer = r
         st.style = style
         st.warpKey = null

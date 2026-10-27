@@ -84,7 +84,7 @@ object DateHook {
         tv.visibility = if (s.show) View.VISIBLE else View.GONE
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, o.size * s.sizePct / 100f)
         tv.typeface = if (s.font == "clock") {
-            val c = ClockStyle.read(prefs.all, null)
+            val c = ClockStyle.read(prefs.all)
             (fonts ?: FontLoader(m, tv.context).also { fonts = it }).typeface(c.font, c.weight)
         } else o.typeface
         tv.setTextColor(o.color ?: tv.currentTextColor) // goes through the setTextColor hook

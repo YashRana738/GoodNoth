@@ -1,4 +1,4 @@
-package dev.ntweaks.editor
+package dev.ntweaks.clock
 
 import android.content.SharedPreferences
 import org.junit.Assert.assertEquals

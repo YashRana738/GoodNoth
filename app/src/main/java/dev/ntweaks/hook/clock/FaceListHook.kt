@@ -5,7 +5,7 @@ import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
 
-/** Adds hidden Nothing faces and NTweaks faces to the provider's list (lock screen registry and picker). */
+/** Adds the custom clock to the provider's list (lock screen registry and picker). */
 object FaceListHook {
     fun install(m: XposedModule, env: ClockEnv) {
         val getClocks = env.provider.getDeclaredMethod("getClocks")

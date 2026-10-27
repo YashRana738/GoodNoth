@@ -28,7 +28,6 @@ import dev.ntweaks.R
 import dev.ntweaks.Root
 import dev.ntweaks.clock.ClockPattern
 import dev.ntweaks.clock.ClockSettings
-import dev.ntweaks.editor.LockEditorActivity
 import io.github.libxposed.service.XposedService
 import com.google.android.material.R as MR
 
@@ -108,7 +107,7 @@ class MainActivity : AppCompatActivity() {
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = M3.dp(context, 8) }
     }
 
-    /** The lock screen editor, front and centre. */
+    /** Nothing's lock screen editor, where the custom clock lives, front and centre. */
     private fun hero(active: Boolean) = MaterialCardView(this, null, MR.attr.materialCardViewFilledStyle).apply {
         setCardBackgroundColor(M3.color(this, MR.attr.colorPrimaryContainer))
         radius = M3.dp(context, 32).toFloat()
@@ -134,7 +133,7 @@ class MainActivity : AppCompatActivity() {
             addView(MaterialButton(context).apply {
                 setText(R.string.customise)
                 isEnabled = active
-                setOnClickListener { startActivity(Intent(context, LockEditorActivity::class.java)) }
+                setOnClickListener { runCatching { startActivity(Intent().setClassName(NOTHING_WALLPAPER, LOCK_EDITOR)) } }
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = M3.dp(context, 20); gravity = Gravity.END })
         })
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = M3.dp(context, 8) }
@@ -209,6 +208,8 @@ class MainActivity : AppCompatActivity() {
     }.start()
 
     private companion object {
+        const val NOTHING_WALLPAPER = "com.nothing.wallpaper"
+        const val LOCK_EDITOR = "com.nothing.wallpaper.picker.lockscreen.ui.LockScreenPreviewActivity"
         const val TEST_OVERLAY = "dev.ntweaks.overlay.test"
         const val QS_COLUMNS = "ntweaks_qs_split_columns"
     }

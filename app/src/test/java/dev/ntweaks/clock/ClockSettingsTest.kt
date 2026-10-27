@@ -8,8 +8,8 @@ import org.junit.Test
 
 class ClockSettingsTest {
     @Test fun staleKeysAreClockDateAndDepth() = assertEquals(
-        setOf("clock_color", "clock_scale@DEFAULT", "date_pattern", "depth_weight", "hide_widgets"),
-        ClockSettings.staleKeys(setOf("clock_color", "clock_scale@DEFAULT", "date_pattern", "depth_weight", "hide_widgets",
+        setOf("clock_color", "clock_scale@DEFAULT", "date_pattern", "depth_weight", "hide_widgets", "glass_version"),
+        ClockSettings.staleKeys(setOf("clock_color", "clock_scale@DEFAULT", "date_pattern", "depth_weight", "hide_widgets", "glass_version",
             "sb_clock_pattern", "shortcut_start")),
     )
 

@@ -1,4 +1,4 @@
-package dev.ntweaks.editor
+package dev.ntweaks.ui
 
 import dev.ntweaks.clock.FontSpec
 import org.junit.Assert.assertEquals
