@@ -32,14 +32,13 @@ import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.hidesWidgets
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
  * The lock screen at full display size, fitted to the window: wallpaper, date, clock and subject cut-out with
- * SystemUI's layering and geometry, plus a selection box and page dots. Drag moves the clock, a corner handle or a
- * pinch resizes it, double-tap resets, a horizontal fling elsewhere changes face. Edits go to [draft]; the in-app
- * clock hooks apply them to the clock view.
+ * SystemUI's layering and geometry, plus a selection box. Drag moves the clock, a corner handle or a pinch resizes
+ * it, double-tap resets; tapping the clock or the date reports it. Edits go to [draft]; the in-app clock hooks
+ * apply them to the clock view.
  */
 class PreviewView(context: Context) : FrameLayout(context) {
     /** Display-sized; the root the in-app Depth hook measures the subject in. */
@@ -60,10 +59,8 @@ class PreviewView(context: Context) : FrameLayout(context) {
         private set
     /** Whether the clock region is dark (light text); the date's "same as clock" colour follows it. */
     var dark = true
-    var onSwipe: (dir: Int) -> Unit = {}
     var onClockTap: () -> Unit = {}
     var onDateTap: () -> Unit = {}
-    var onBackgroundTap: () -> Unit = {}
     private var selected = false
     private var snappedX = false
     private var snappedY = false
@@ -101,6 +98,13 @@ class PreviewView(context: Context) : FrameLayout(context) {
         wallpaper.setImageBitmap(bmp)
     }
 
+    /** The wallpaper as the lock screen shows it, at display size. */
+    fun wallpaperFrame(): Bitmap = Bitmap.createBitmap(displayW, displayH, Bitmap.Config.ARGB_8888).also { b ->
+        wallpaper.measure(MeasureSpec.makeMeasureSpec(displayW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(displayH, MeasureSpec.EXACTLY))
+        wallpaper.layout(0, 0, displayW, displayH)
+        wallpaper.draw(Canvas(b))
+    }
+
     /** Shows the cut-out where SystemUI puts it (bitmap size, centred, FIT_XY) and returns that rect in display px. */
     fun setSubject(bmp: Bitmap?, visible: Boolean): Rect {
         subject.setImageBitmap(bmp)
@@ -127,11 +131,6 @@ class PreviewView(context: Context) : FrameLayout(context) {
     // SystemUI if other devices differ.
     private fun clockTop() = (displayH * 0.104f).toInt()
     private fun dateTop() = (displayH * 0.0717f).toInt()
-
-    /** The clock's rect in this view's coordinates, for placing the capsule under it. */
-    fun clockBounds(): RectF? = clockRect()?.let {
-        RectF(screen.translationX + it.left * fit, screen.translationY + it.top * fit, screen.translationX + it.right * fit, screen.translationY + it.bottom * fit)
-    }
 
     private var dateFont: Pair<Any, Typeface?>? = null
 
@@ -203,21 +202,18 @@ class PreviewView(context: Context) : FrameLayout(context) {
             when {
                 selected -> onClockTap()
                 dateRect().contains(sx(e.x), sy(e.y)) -> onDateTap()
-                else -> onBackgroundTap()
             }
-            return true
-        }
-
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-            val from = e1 ?: return false
-            if (clockRect()?.contains(sx(from.x), sy(from.y)) == true || abs(vx) < 600 * dp || abs(vx) < abs(vy)) return false
-            onSwipe(if (vx < 0) 1 else -1)
             return true
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (clockRect()?.contains(sx(e.x), sy(e.y)) != true) return false
-            write { remove(Keys.CLOCK_SCALE); remove(Keys.CLOCK_DX); remove(Keys.CLOCK_DY) }
+            write {
+                listOf(Keys.CLOCK_SCALE, Keys.CLOCK_DX, Keys.CLOCK_DY).forEach { k ->
+                    remove(Keys.perFace(k, face))
+                    if (face == FaceList.DEPTH) remove(k) // Depth's size from before per-face layout
+                }
+            }
             performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             return true
         }
@@ -233,7 +229,7 @@ class PreviewView(context: Context) : FrameLayout(context) {
 
         override fun onScale(d: ScaleGestureDetector): Boolean {
             val s = scaled(style().scale, d.scaleFactor)
-            write { putFloat(Keys.CLOCK_SCALE, s) }
+            write { putFloat(Keys.perFace(Keys.CLOCK_SCALE, face), s) }
             return true
         }
     })
@@ -290,13 +286,13 @@ class PreviewView(context: Context) : FrameLayout(context) {
         if ((onX && !snappedX) || (onY && !snappedY)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         snappedX = onX; snappedY = onY
         dx = snapX; dy = snapY
-        write { putFloat(Keys.CLOCK_DX, dx); putFloat(Keys.CLOCK_DY, dy) }
+        write { putFloat(Keys.perFace(Keys.CLOCK_DX, face), dx); putFloat(Keys.perFace(Keys.CLOCK_DY, face), dy) }
     }
 
     private fun resize(e: MotionEvent) {
         val r = clockRect() ?: return
         val dist = hypot(sx(e.x) - r.centerX(), sy(e.y) - r.top)
-        write { putFloat(Keys.CLOCK_SCALE, scaled(startScale, dist / startDist)) }
+        write { putFloat(Keys.perFace(Keys.CLOCK_SCALE, face), scaled(startScale, dist / startDist)) }
     }
 
     /** [cur] x [factor], kept so the clock's bottom stays in the allowed area (Depth: at most 60% of the screen). */
@@ -320,7 +316,6 @@ class PreviewView(context: Context) : FrameLayout(context) {
         private val knobEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = 0xFF000000.toInt() }
         private val guide = Paint().apply { color = 0xFFD71921.toInt(); strokeWidth = 1 * dp }
         private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt(); textSize = 11 * dp; textAlign = Paint.Align.CENTER }
-        private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun onDraw(canvas: Canvas) {
             val r = clockRect() ?: return
@@ -330,7 +325,6 @@ class PreviewView(context: Context) : FrameLayout(context) {
             fun py(y: Float) = oy + y * fit
             if (snappedX) canvas.drawLine(px(displayW / 2f), py(0f), px(displayW / 2f), py(displayH.toFloat()), guide)
             if (snappedY) canvas.drawLine(px(0f), py(r.top), px(displayW.toFloat()), py(r.top), guide)
-            dots(canvas, py(r.bottom) + 20 * dp)
             if (selected) {
                 canvas.drawRect(px(r.left) + dp, py(r.top), px(r.right) - dp, py(r.bottom), box)
                 corners(RectF(px(r.left) + dp, py(r.top), px(r.right) - dp, py(r.bottom))).forEach { (x, y) ->
@@ -343,19 +337,7 @@ class PreviewView(context: Context) : FrameLayout(context) {
             val st = style()
             val widgetsTop = v.top + v.height / (if (face?.startsWith("NTWEAKS_") == true) st.scale else 1f)
             if (hidesWidgets(st.hideWidgets, face, r.bottom.toInt(), widgetsTop.toInt())) {
-                canvas.drawText("Widgets hidden", px(displayW / 2f), py(r.bottom) + 40 * dp, hint)
-            }
-        }
-
-        /** One dot per face, the current one filled, centred at [y]. */
-        private fun dots(canvas: Canvas, y: Float) {
-            val ids = FaceList.NAMES.keys.toList()
-            val gap = 10 * dp
-            var x = width / 2f - gap * (ids.size - 1) / 2
-            ids.forEach { id ->
-                dot.color = if (id == face) Color.WHITE else 0x66FFFFFF
-                canvas.drawCircle(x, y, 3 * dp, dot)
-                x += gap
+                canvas.drawText("Widgets hidden", px(displayW / 2f), py(r.bottom) + 18 * dp, hint)
             }
         }
     }

@@ -24,5 +24,9 @@ object EditorBridge {
             DepthMask.setPreview(chain.getArg(0) as Bitmap?, chain.getArg(1) as Rect)
             chain.proceed()
         }
+        m.hook(host.getDeclaredMethod("setGlassFrame", Bitmap::class.java)).intercept { chain ->
+            GlassSource.override = chain.getArg(0) as Bitmap?
+            chain.proceed()
+        }
     }
 }

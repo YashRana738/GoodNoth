@@ -36,6 +36,12 @@ object ClockHost {
         Log.v(Keys.TAG, "editor subject ${cutout?.width}x${cutout?.height} at $at")
     }
 
+    /** Hooked by the module: the frame Glass digits show in the preview (the wallpaper at display size). */
+    @JvmStatic
+    fun setGlassFrame(frame: Bitmap?) {
+        Log.v(Keys.TAG, "editor glass ${frame?.width}x${frame?.height}")
+    }
+
     fun load(context: Context, prefs: SharedPreferences, root: View): Boolean = runCatching {
         // SystemUI's clocks call hidden framework methods (e.g. Nothing's Utils.isSupportNdot) that an app may not.
         HiddenApiBypass.addHiddenApiExemptions("L")

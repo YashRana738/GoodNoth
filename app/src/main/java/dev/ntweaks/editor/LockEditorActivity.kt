@@ -10,13 +10,9 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,14 +25,12 @@ import dev.ntweaks.App
 import dev.ntweaks.Keys
 import dev.ntweaks.R
 import dev.ntweaks.Root
-import dev.ntweaks.clock.FaceList
-import dev.ntweaks.ui.Ios
 import dev.ntweaks.ui.M3
 import io.github.libxposed.service.XposedService
 
 /**
- * iOS-style lock screen editor: the user's wallpaper, date, the real clock and the subject cut-out, full screen.
- * Swipe changes face, tapping the clock offers Font · Colour · Style. Everything is edited in a [DraftPrefs];
+ * Lock screen editor: the user's wallpaper, date, the real clock and the subject cut-out, full screen. Tapping the
+ * clock or the date opens the [EditorSheet] (Face · Font · Colour · Style · Date). Everything is edited in a [DraftPrefs];
  * Done writes it, Cancel/back drops it.
  */
 class LockEditorActivity : AppCompatActivity() {
@@ -46,9 +40,7 @@ class LockEditorActivity : AppCompatActivity() {
     private var face: String? = null
     private var dark = true
     private var cutout: Bitmap? = null
-    private val main = Handler(Looper.getMainLooper())
-    private lateinit var capsule: LinearLayout
-    private lateinit var faceName: TextView
+    private lateinit var sheet: EditorSheet
 
     private val pickFont = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
@@ -58,6 +50,7 @@ class LockEditorActivity : AppCompatActivity() {
                 if (spec == null) return@runOnUiThread toast(getString(R.string.font_invalid))
                 draft.edit().putString(Keys.CLOCK_FONT, spec.encode()).apply()
                 preview.refresh()
+                sheet.open("font")
             }
         }.start()
     }
@@ -91,17 +84,11 @@ class LockEditorActivity : AppCompatActivity() {
             addView(preview)
             addView(loading, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
-        top.addView(Ios.pill(this, getString(R.string.cancel), false) { finish() },
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START))
-        top.addView(Ios.pill(this, getString(R.string.done), true) { done() },
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END))
-        faceName = (Ios.pill(this, "", false) {} as TextView).apply { alpha = 0f; isClickable = false }
-        top.addView(faceName, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        capsule = capsule()
-        findViewById<FrameLayout>(R.id.root).addView(capsule, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-        preview.onSwipe = { dir -> swipe(dir) }
-        preview.onClockTap = ::showCapsule
-        preview.onBackgroundTap = ::hideCapsule
+        findViewById<View>(R.id.cancel).setOnClickListener { finish() }
+        findViewById<View>(R.id.done).setOnClickListener { done() }
+        sheet = EditorSheet(this, draft, { appliedFace }, { face }, { dark }, preview::refresh) { pickFont.launch(FONT_TYPES) }
+        preview.onClockTap = { sheet.open("colour") }
+        preview.onDateTap = { sheet.open("date") }
         App.addServiceListener(onService)
     }
 
@@ -119,8 +106,8 @@ class LockEditorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         App.removeServiceListener(onService)
-        main.removeCallbacksAndMessages(null)
         ClockHost.setSubject(null, Rect())
+        ClockHost.setGlassFrame(null)
         super.onDestroy()
     }
 
@@ -143,77 +130,22 @@ class LockEditorActivity : AppCompatActivity() {
                 cutout = src.cutout?.takeIf { src.depth } // the file outlives a switched-off depth effect
                 preview.setWallpaper(src.wallpaper)
                 ClockHost.setSubject(cutout, preview.setSubject(cutout, true))
+                ClockHost.setGlassFrame(preview.wallpaperFrame()) // Glass in the preview shows this wallpaper
                 show(current ?: FALLBACK_FACE)
             }
         }.start()
     }
 
-    /** Puts face [id] in the preview; Done applies it. Returns false when SystemUI can't build it. */
-    fun show(id: String): Boolean {
+    /** Puts face [id] in the preview; Done applies it. The Face tab calls this. */
+    fun show(id: String) {
         face = id
-        hideCapsule()
         val v = ClockHost.create(id)
         v?.let { ClockHost.setDark(it, dark) }
         preview.setClock(v, id)
         preview.refresh()
+        sheet.onFace(id)
         if (v == null) toast(getString(R.string.editor_face_failed, id))
-        return v != null
     }
-
-    /** The next face in [dir] that loads, its name shown for a second. */
-    private fun swipe(dir: Int) {
-        var id = face
-        repeat(FaceList.NAMES.size) {
-            id = FaceList.next(id, dir)
-            if (show(id!!)) {
-                faceName.text = FaceList.NAMES[id]
-                faceName.animate().cancel()
-                faceName.alpha = 1f
-                faceName.animate().alpha(0f).setStartDelay(1000).setDuration(250).start()
-                return
-            }
-        }
-    }
-
-    // ---- capsule ----------------------------------------------------------------------------------------------
-
-    private val hideRunnable = Runnable { hideCapsule() }
-
-    /** Font · Colour · Style, floating under the clock. */
-    private fun capsule() = LinearLayout(this).apply {
-        background = Ios.frost(context)
-        setPadding(M3.dp(context, 6), M3.dp(context, 4), M3.dp(context, 6), M3.dp(context, 4))
-        visibility = View.GONE
-        listOf(R.string.font to ::openFont, R.string.colour to ::openColour, R.string.style to ::openStyle).forEach { (label, open) ->
-            addView(Ios.text(context, getString(label), 15f, bold = true).apply {
-                setPadding(M3.dp(context, 14), M3.dp(context, 8), M3.dp(context, 14), M3.dp(context, 8))
-                setOnClickListener { hideCapsule(); open() }
-            })
-        }
-    }
-
-    private fun showCapsule() {
-        val r = preview.clockBounds() ?: return
-        capsule.getChildAt(0).visibility = if (face == FaceList.DEPTH) View.VISIBLE else View.GONE // only Depth draws with the chosen font
-        capsule.visibility = View.VISIBLE
-        capsule.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        capsule.x = r.centerX() - capsule.measuredWidth / 2f
-        capsule.y = r.bottom + M3.dp(this, 36)
-        capsule.alpha = 0f
-        capsule.animate().alpha(1f).setStartDelay(0).setDuration(150).start()
-        main.removeCallbacks(hideRunnable)
-        main.postDelayed(hideRunnable, 4000)
-    }
-
-    private fun hideCapsule() {
-        main.removeCallbacks(hideRunnable)
-        capsule.visibility = View.GONE
-    }
-
-    // Filled in by the sheets (Task 11).
-    private fun openFont() = Unit
-    private fun openColour() = Unit
-    private fun openStyle() = Unit
 
     private fun done() {
         val r = remote ?: return finish()

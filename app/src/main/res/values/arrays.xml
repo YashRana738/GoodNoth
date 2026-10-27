@@ -1,13 +1,15 @@
 <resources>
     <string-array name="color_mode_names">
-        <item>Default</item>
-        <item>Custom</item>
+        <item>Solid</item>
         <item>Monet</item>
+        <item>Gradient</item>
+        <item>Glass</item>
     </string-array>
     <string-array name="color_mode_values">
-        <item>default</item>
         <item>custom</item>
         <item>monet</item>
+        <item>gradient</item>
+        <item>glass</item>
     </string-array>
     <string-array name="aod_names">
         <item>White</item>
@@ -22,12 +24,14 @@
         <item>Slide</item>
         <item>Fade</item>
         <item>Roll</item>
+        <item>Blur</item>
     </string-array>
     <string-array name="anim_values">
         <item>none</item>
         <item>slide</item>
         <item>fade</item>
         <item>roll</item>
+        <item>blur</item>
     </string-array>
     <string-array name="widgets_names">
         <item>Auto</item>
@@ -44,5 +48,40 @@
         <item>Font</item>
         <item>Colour</item>
         <item>Style</item>
+        <item>Date</item>
+    </string-array>
+    <string-array name="monet_source_names">
+        <item>Wallpaper</item>
+        <item>Accent</item>
+    </string-array>
+    <string-array name="monet_source_values">
+        <item>wallpaper</item>
+        <item>accent</item>
+    </string-array>
+    <string-array name="direction_names">
+        <item>Vertical</item>
+        <item>Horizontal</item>
+    </string-array>
+    <string-array name="direction_values">
+        <item>vertical</item>
+        <item>horizontal</item>
+    </string-array>
+    <string-array name="date_font_names">
+        <item>Stock</item>
+        <item>Same as clock</item>
+    </string-array>
+    <string-array name="date_font_values">
+        <item>stock</item>
+        <item>clock</item>
+    </string-array>
+    <string-array name="date_color_names">
+        <item>Stock</item>
+        <item>Same as clock</item>
+        <item>Custom</item>
+    </string-array>
+    <string-array name="date_color_values">
+        <item>stock</item>
+        <item>clock</item>
+        <item>custom</item>
     </string-array>
 </resources>
