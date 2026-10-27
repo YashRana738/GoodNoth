@@ -30,8 +30,9 @@ import io.github.libxposed.service.XposedService
 
 /**
  * Lock screen editor: the user's wallpaper, date, the real clock and the subject cut-out, full screen. Tapping the
- * clock or the date opens the [EditorSheet] (Face · Font · Colour · Style · Date). Everything is edited in a [DraftPrefs];
- * Done writes it, Cancel/back drops it.
+ * clock, date, widgets, a shortcut or anywhere else opens the [EditorSheet] on that tab. Everything is edited in a
+ * [DraftPrefs] (plus Depth on/off); Done applies it, Cancel/back drops it. A new wallpaper is the exception: Nothing's
+ * crop screen sets it right away.
  */
 class LockEditorActivity : AppCompatActivity() {
     private lateinit var preview: PreviewView
@@ -41,6 +42,28 @@ class LockEditorActivity : AppCompatActivity() {
     private var dark = true
     private var cutout: Bitmap? = null
     private lateinit var sheet: EditorSheet
+    private var depthWas = false
+
+    /** SystemUI's lock screen shortcuts and its package context (for their icons). */
+    var affordances: List<Affordance> = emptyList()
+        private set
+    var sysui: Context? = null
+        private set
+    private var selections: Map<String, String> = emptyMap()
+
+    /** Depth effect: whether there is a subject cut-out at all, and the edited on/off. */
+    val hasCutout get() = cutout != null
+    var depthOn = false
+        private set
+
+    private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri ?: return@registerForActivityResult
+        runCatching {
+            cropWallpaper.launch(WallpaperManager.getInstance(this).getCropAndSetWallpaperIntent(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure { toast(getString(R.string.no_wallpaper_editor)) }
+    }
+
+    private val cropWallpaper = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { loadWallpaper() }
 
     private val pickFont = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
@@ -87,8 +110,11 @@ class LockEditorActivity : AppCompatActivity() {
         findViewById<View>(R.id.cancel).setOnClickListener { finish() }
         findViewById<View>(R.id.done).setOnClickListener { done() }
         sheet = EditorSheet(this, draft, { appliedFace }, { face }, { dark }, preview::refresh) { pickFont.launch(FONT_TYPES) }
-        preview.onClockTap = { sheet.open("colour") }
+        preview.onClockTap = { sheet.open("clock") }
         preview.onDateTap = { sheet.open("date") }
+        preview.onWidgetsTap = { sheet.open("widgets") }
+        preview.onShortcutTap = { slot -> sheet.open("shortcuts", slot) }
+        preview.onBackgroundTap = { sheet.open("wallpaper") }
         App.addServiceListener(onService)
     }
 
@@ -97,6 +123,11 @@ class LockEditorActivity : AppCompatActivity() {
         val f = IntentFilter().apply { addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) }
         registerReceiver(ticker, f, RECEIVER_NOT_EXPORTED)
         preview.clock?.let(ClockHost::tick)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (remote != null) loadWidgets() // back from Nothing's widget editor
     }
 
     override fun onStop() {
@@ -117,23 +148,97 @@ class LockEditorActivity : AppCompatActivity() {
         preview.draft = draft
         if (!ClockHost.load(this, draft, preview.screen)) return toast(getString(R.string.editor_load_failed))
         Thread {
-            val src = WallpaperSource.copy(this)
             val current = currentFace()
             val isDark = regionDark()
+            val all = runCatching { Shortcuts.affordances() }.getOrDefault(emptyList())
+            val selected = runCatching { Shortcuts.selections() }.getOrDefault(emptyMap())
+            forgetAppliedShortcuts(prefs, selected)
+            val ctx = runCatching { createPackageContext("com.android.systemui", 0) }.getOrNull()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                loading.visibility = View.GONE
-                src.error?.let(::toast)
                 appliedFace = current
                 dark = isDark
                 preview.dark = isDark
-                cutout = src.cutout?.takeIf { src.depth } // the file outlives a switched-off depth effect
-                preview.setWallpaper(src.wallpaper)
-                ClockHost.setSubject(cutout, preview.setSubject(cutout, true))
-                ClockHost.setGlassFrame(preview.wallpaperFrame()) // Glass in the preview shows this wallpaper
+                affordances = all
+                selections = selected
+                sysui = ctx
+                draft.reset(prefs.all) // after forgetAppliedShortcuts
+                showShortcuts()
                 show(current ?: FALLBACK_FACE)
             }
         }.start()
+        loadWallpaper(first = true)
+        loadWidgets()
+    }
+
+    /**
+     * A shortcut choice SystemUI already shows is dropped from the prefs, so a later change in Nothing's own editor
+     * isn't undone when SystemUI restarts and re-applies GoodNoth's choice.
+     */
+    private fun forgetAppliedShortcuts(prefs: SharedPreferences, selected: Map<String, String>) {
+        val e = prefs.edit()
+        SLOTS.forEach { (slot, key) ->
+            val pref = prefs.getString(key, null) ?: return@forEach
+            if (pref == selected[slot] || (pref == "none" && selected[slot] == null)) e.remove(key)
+        }
+        e.apply()
+    }
+
+    /** The lock wallpaper, cut-out and Depth state, again after Nothing's crop screen set a new wallpaper. */
+    private fun loadWallpaper(first: Boolean = false) = Thread {
+        val src = WallpaperSource.copy(this)
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            loading.visibility = View.GONE
+            src.error?.let(::toast)
+            cutout = src.cutout
+            if (first) { depthWas = src.depth; depthOn = src.depth }
+            preview.setWallpaper(src.wallpaper)
+            showDepth()
+            ClockHost.setGlassFrame(preview.wallpaperFrame()) // Glass in the preview shows this wallpaper
+        }
+    }.start()
+
+    private fun loadWidgets() = Thread {
+        val infos = Root.run("settings get secure systemui_widget_infos").out.trim()
+        runOnUiThread { if (!isDestroyed) preview.widgetInfos = infos }
+    }.start()
+
+    private fun showDepth() {
+        val shown = cutout?.takeIf { depthOn }
+        ClockHost.setSubject(shown, preview.setSubject(shown, true))
+    }
+
+    fun setDepth(on: Boolean) {
+        depthOn = on && hasCutout
+        showDepth()
+        preview.refresh()
+    }
+
+    fun pickWallpaper() = pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    fun editWidgets() {
+        runCatching {
+            startActivity(Intent().setClassName("com.nothing.wallpaper", "com.nothing.wallpaper.picker.lockscreen.ui.LockScreenPreviewActivity"))
+        }.onFailure { toast(getString(R.string.no_widget_editor)) }
+    }
+
+    /** The shortcut [slot] shows once Done is pressed: the draft's choice, else SystemUI's; null = none. */
+    fun shortcut(slot: String): String? = when (val pref = draft.getString(SLOTS.getValue(slot), null)) {
+        null -> selections[slot]
+        "none" -> null
+        else -> pref
+    }
+
+    fun setShortcut(slot: String, id: String?) {
+        draft.edit().putString(SLOTS.getValue(slot), id ?: "none").apply()
+        showShortcuts()
+    }
+
+    private fun showShortcuts() {
+        preview.shortcutIcons = SLOTS.keys.associateWith { slot ->
+            shortcut(slot)?.let { id -> affordances.find { it.id == id } }?.let { a -> sysui?.let { Shortcuts.icon(it, a.icon) } }
+        }
     }
 
     /** Puts face [id] in the preview; Done applies it. The Face tab calls this. */
@@ -147,13 +252,24 @@ class LockEditorActivity : AppCompatActivity() {
         if (v == null) toast(getString(R.string.editor_face_failed, id))
     }
 
+    /** Applies, in order: settings (shortcuts go with them), the glass frame, the face, Depth. Failures are toasted. */
     private fun done() {
         val r = remote ?: return finish()
         draft.commitTo(r)
-        val f = face
-        if (f != null && f != appliedFace) Thread {
-            val res = applyFace(f)
-            if (res.code != 0) runOnUiThread { Toast.makeText(applicationContext, "su failed (${res.code}): ${res.out}", Toast.LENGTH_LONG).show() }
+        val glass = draft.getString(Keys.CLOCK_COLOR_MODE, null) == "glass"
+        val frame = if (glass) preview.wallpaperFrame() else null
+        val f = face?.takeIf { it != appliedFace }
+        val depth = depthOn.takeIf { it != depthWas }
+        val service = App.service
+        Thread {
+            val failed = mutableListOf<String>()
+            if (frame != null) runCatching { GlassFrame.write(service!!, frame); r.edit().putLong(Keys.GLASS_VERSION, System.currentTimeMillis()).apply() }
+                .onFailure { failed += getString(R.string.glass) }
+            if (f != null && applyFace(f).code != 0) failed += getString(R.string.face)
+            if (depth != null && Root.run("settings put secure depth_effect_state ${if (depth) 1 else 0}").code != 0) failed += getString(R.string.depth_effect)
+            if (failed.isNotEmpty()) runOnUiThread {
+                Toast.makeText(applicationContext, getString(R.string.not_applied, failed.joinToString()), Toast.LENGTH_LONG).show()
+            }
         }.start()
         finish()
     }
@@ -172,6 +288,7 @@ class LockEditorActivity : AppCompatActivity() {
         // Font files often come as octet-stream from file managers; FontImport rejects anything that isn't a font.
         private val FONT_TYPES = arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")
         private const val SETTING = "lock_screen_custom_clock_face"
+        private val SLOTS = linkedMapOf("bottom_start" to Keys.SHORTCUT_START, "bottom_end" to Keys.SHORTCUT_END)
 
         /** One per process: SystemUI's class loader is cached, so the clock hooks keep the first prefs they get. */
         private val draft = DraftPrefs(emptyMap<String, Any>())

@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
@@ -29,6 +30,7 @@ import dev.ntweaks.clock.DateStyle
 import dev.ntweaks.clock.DateText
 import dev.ntweaks.clock.EditorGeometry
 import dev.ntweaks.clock.FaceList
+import dev.ntweaks.clock.WidgetTiles
 import dev.ntweaks.clock.hidesWidgets
 import java.util.Date
 import java.util.Locale
@@ -61,6 +63,17 @@ class PreviewView(context: Context) : FrameLayout(context) {
     var dark = true
     var onClockTap: () -> Unit = {}
     var onDateTap: () -> Unit = {}
+    var onWidgetsTap: () -> Unit = {}
+    var onShortcutTap: (slot: String) -> Unit = {}
+    var onBackgroundTap: () -> Unit = {}
+
+    /** Settings.Secure `systemui_widget_infos`: Nothing's stock lock widgets, drawn as placeholder tiles. */
+    var widgetInfos: String? = null
+        set(v) { field = v; overlay.invalidate() }
+
+    /** Slot (bottom_start / bottom_end) → the shortcut's icon; a missing slot draws no circle. */
+    var shortcutIcons: Map<String, Drawable?> = emptyMap()
+        set(v) { field = v; overlay.invalidate() }
     private var selected = false
     private var snappedX = false
     private var snappedY = false
@@ -159,6 +172,40 @@ class PreviewView(context: Context) : FrameLayout(context) {
 
     private fun dateRect() = RectF(0f, dateTop().toFloat(), displayW.toFloat(), clockTop().toFloat())
 
+    // ponytail: Nothing's shortcut buttons and widget grid, measured on the Phone (2) (start button 84,2181 147 px;
+    // 246 px cells from x 48); read them from SystemUI if other devices differ.
+    private fun shortcutRect(slot: String): RectF {
+        val size = displayW * 147f / 1080
+        val left = if (slot == "bottom_start") displayW * 84f / 1080 else displayW - displayW * 84f / 1080 - size
+        val top = displayH * 2181f / 2412
+        return RectF(left, top, left + size, top + size)
+    }
+
+    /** Where Nothing's widgets start: right under the clock at its default size; null while they're hidden. */
+    private fun widgetsTop(): Float? {
+        val v = clock ?: return null
+        val r = clockRect() ?: return null
+        val st = style()
+        val top = v.top + v.height / (if (face?.startsWith("NTWEAKS_") == true) st.scale else 1f)
+        return top.takeUnless { hidesWidgets(st.hideWidgets, face, r.bottom.toInt(), top.toInt()) }
+    }
+
+    /** The widget tiles (inset like Nothing's), or one "+ Widgets" pill when there are none. */
+    private fun widgetRects(top: Float): List<RectF> {
+        val cell = displayW * 246f / 1080
+        val inset = displayW * 29f / 1080
+        val tiles = WidgetTiles.parse(widgetInfos, cell.toInt(), (displayW * 48f / 1080).toInt(), top.toInt(), false)
+        if (tiles.isNotEmpty()) return tiles.map { RectF(it.left + inset, it.top + inset, it.right - inset, it.bottom - inset) }
+        val w = 160 * dp / fit
+        return listOf(RectF(displayW / 2f - w / 2, top + inset, displayW / 2f + w / 2, top + inset + 44 * dp / fit))
+    }
+
+    private fun widgetsHit(x: Float, y: Float): Boolean {
+        val top = widgetsTop()
+        val rects = if (top != null) widgetRects(top) else clockRect()?.let { listOf(RectF(0f, it.bottom, displayW.toFloat(), it.bottom + 36 * dp / fit)) }.orEmpty()
+        return rects.any { it.contains(x, y) }
+    }
+
     /** The clock's rect in display px, after the hooks' scale and offset. */
     private fun clockRect(): RectF? {
         val v = clock?.takeIf { it.width > 0 } ?: return null
@@ -199,9 +246,15 @@ class PreviewView(context: Context) : FrameLayout(context) {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             selected = clockRect()?.contains(sx(e.x), sy(e.y)) == true
             overlay.invalidate()
+            val x = sx(e.x)
+            val y = sy(e.y)
+            val slot = shortcutIcons.keys.firstOrNull { shortcutRect(it).contains(x, y) }
             when {
+                slot != null -> onShortcutTap(slot)
                 selected -> onClockTap()
-                dateRect().contains(sx(e.x), sy(e.y)) -> onDateTap()
+                dateRect().contains(x, y) -> onDateTap()
+                widgetsHit(x, y) -> onWidgetsTap()
+                else -> onBackgroundTap()
             }
             return true
         }
@@ -316,13 +369,28 @@ class PreviewView(context: Context) : FrameLayout(context) {
         private val knobEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = 0xFF000000.toInt() }
         private val guide = Paint().apply { color = 0xFFD71921.toInt(); strokeWidth = 1 * dp }
         private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt(); textSize = 11 * dp; textAlign = Paint.Align.CENTER }
+        private val frost = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF }
+        private val frostEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1 * dp; color = 0x59FFFFFF }
+        private val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x59000000 }
+        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 14 * dp; textAlign = Paint.Align.CENTER }
 
         override fun onDraw(canvas: Canvas) {
-            val r = clockRect() ?: return
             val ox = screen.translationX
             val oy = screen.translationY
             fun px(x: Float) = ox + x * fit
             fun py(y: Float) = oy + y * fit
+            fun view(rect: RectF) = RectF(px(rect.left), py(rect.top), px(rect.right), py(rect.bottom))
+            shortcutIcons.forEach { (slot, icon) ->
+                val c = view(shortcutRect(slot))
+                canvas.drawCircle(c.centerX(), c.centerY(), c.width() / 2, circle)
+                icon?.let {
+                    val half = (c.width() * 0.22f).toInt()
+                    it.setBounds(c.centerX().toInt() - half, c.centerY().toInt() - half, c.centerX().toInt() + half, c.centerY().toInt() + half)
+                    it.setTint(0xFFFFFFFF.toInt())
+                    it.draw(canvas)
+                }
+            }
+            val r = clockRect() ?: return
             if (snappedX) canvas.drawLine(px(displayW / 2f), py(0f), px(displayW / 2f), py(displayH.toFloat()), guide)
             if (snappedY) canvas.drawLine(px(0f), py(r.top), px(displayW.toFloat()), py(r.top), guide)
             if (selected) {
@@ -332,12 +400,15 @@ class PreviewView(context: Context) : FrameLayout(context) {
                     canvas.drawCircle(x, y, 6 * dp, knobEdge)
                 }
             }
-            // Where Nothing's widgets would start: right under the default-size clock.
-            val v = clock ?: return
-            val st = style()
-            val widgetsTop = v.top + v.height / (if (face?.startsWith("NTWEAKS_") == true) st.scale else 1f)
-            if (hidesWidgets(st.hideWidgets, face, r.bottom.toInt(), widgetsTop.toInt())) {
-                canvas.drawText("Widgets hidden", px(displayW / 2f), py(r.bottom) + 18 * dp, hint)
+            val top = widgetsTop() ?: return canvas.drawText("Widgets hidden", px(displayW / 2f), py(r.bottom) + 18 * dp, hint)
+            val rects = widgetRects(top)
+            val tiles = WidgetTiles.parse(widgetInfos, 1, 0, 0, false).isNotEmpty() // else the one "+ Widgets" pill
+            rects.forEach { t ->
+                val v = view(t)
+                val radius = if (tiles) 24 * dp * fit else v.height() / 2
+                canvas.drawRoundRect(v, radius, radius, frost)
+                canvas.drawRoundRect(v, radius, radius, frostEdge)
+                if (!tiles) canvas.drawText("+  Widgets", v.centerX(), v.centerY() - (label.ascent() + label.descent()) / 2, label)
             }
         }
     }

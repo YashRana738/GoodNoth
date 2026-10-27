@@ -54,8 +54,9 @@ import java.util.Locale
 import com.google.android.material.R as MR
 
 /**
- * The editor's one bottom sheet: Face · Font · Colour · Style · Date tabs, Material 3 Expressive. Tapping the clock or
- * the date opens it on that tab. Every control writes to [draft] and calls [refresh]; the preview above stays visible.
+ * The editor's one bottom sheet, Material 3 Expressive. It shows only what was tapped: the clock gets Face · Colour ·
+ * Font · Effects tabs, everything else one titled page. Every control writes to [draft] and calls [refresh]; the
+ * preview above stays visible.
  */
 class EditorSheet(
     private val a: LockEditorActivity,
@@ -69,9 +70,14 @@ class EditorSheet(
     private val night = a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private var dialog: BottomSheetDialog? = null
     private val tabs = TabLayout(a)
+    private val title = TextView(a).apply {
+        setTextAppearance(MR.style.TextAppearance_Material3_TitleLarge)
+        setPadding(M3.dp(a, 24), 0, M3.dp(a, 24), 0)
+    }
     private val content = FrameLayout(a)
     private var shown = emptyList<String>()
-    private var tab = "colour"
+    private var tab = "colour" // the clock tab last used
+    private var page = "colour"
     private var faceRow: View? = null // built once: every card is a real clock
     private val faceCards = HashMap<String, MaterialCardView>()
     private val samples = HashMap<FontSpec, Typeface?>()
@@ -86,15 +92,18 @@ class EditorSheet(
         })
     }
 
-    /** Opens the sheet on [tab] (face, font, colour, style, date). */
-    fun open(tab: String) {
-        this.tab = tab
+    private var slot = "bottom_start"
+
+    /** Opens what was tapped: "clock" (on its last tab), one of [PAGES], or shortcuts for [slot]. */
+    fun open(what: String, slot: String? = null) {
+        page = if (what == "clock") tab else what
+        slot?.let { this.slot = it }
         val d = dialog ?: build().also { dialog = it }
         syncTabs()
         if (!d.isShowing) d.show()
     }
 
-    /** The face on screen changed: the Font and Style tabs only exist where they do something. */
+    /** The face on screen changed: the Font and Effects tabs only exist where they do something. */
     fun onFace(id: String) {
         faceCards.forEach { (fid, card) -> card.isChecked = fid == id }
         if (dialog?.isShowing == true) syncTabs()
@@ -104,6 +113,7 @@ class EditorSheet(
         val root = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             addView(BottomSheetDragHandleView(a))
+            addView(title)
             addView(tabs, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(content, LinearLayout.LayoutParams(MATCH_PARENT, px(400)).apply { topMargin = px(8) })
         }
@@ -117,27 +127,37 @@ class EditorSheet(
     private fun syncTabs() {
         val id = face()
         val names = a.resources.getStringArray(R.array.editor_tabs)
-        val all = listOf("face", "font", "colour", "style", "date")
-        val now = all.filter { t -> t != "font" || id == FaceList.DEPTH }.filter { t -> t != "style" || id in FaceList.CUSTOM }
+        val clock = page in CLOCK_TABS || page == "advanced"
+        tabs.visibility = if (clock) View.VISIBLE else View.GONE
+        title.visibility = if (clock) View.GONE else View.VISIBLE
+        if (!clock) {
+            title.text = names[PAGES.indexOf(page)]
+            return show(page)
+        }
+        val now = CLOCK_TABS.filter { t -> t != "font" || id == FaceList.DEPTH }.filter { t -> t != "effects" || id in FaceList.CUSTOM }
         if (now != shown) {
             shown = now
             tabs.removeAllTabs()
-            now.forEach { t -> tabs.addTab(tabs.newTab().setText(names[all.indexOf(t)]), false) }
+            now.forEach { t -> tabs.addTab(tabs.newTab().setText(names[PAGES.indexOf(t)]), false) }
         }
-        if (tab !in shown) tab = "colour"
-        tabs.getTabAt(shown.indexOf(tab))?.select()
-        show(tab)
+        val target = page.takeIf { it == "advanced" || it in shown } ?: "colour"
+        tabs.getTabAt(shown.indexOf(if (target == "advanced") "colour" else target))?.select() // may show() the tab…
+        show(target) // …so the page wins
     }
 
     private fun show(t: String) {
-        tab = t
+        page = t
+        if (t in CLOCK_TABS) tab = t
         content.removeAllViews()
         content.addView(when (t) {
             "face" -> faceRow ?: faces().also { faceRow = it }
             "font" -> fonts()
-            "style" -> scroll(style())
+            "effects" -> scroll(effects())
             "date" -> scroll(date())
             "advanced" -> scroll(advanced())
+            "widgets" -> scroll(widgets())
+            "shortcuts" -> scroll(shortcuts())
+            "wallpaper" -> scroll(wallpaper())
             else -> scroll(colour())
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
@@ -290,7 +310,7 @@ class EditorSheet(
         else -> android.R.color.system_accent3_600
     })
 
-    /** Presets first, then Custom (the advanced page), transparency and AOD. */
+    /** Presets first, then Custom (the advanced page); opacity and AOD under More. */
     private fun colour(): View {
         val presets = ColorPresets.all(monet(1), monet(3))
         val selected = ColorPresets.selected(draft.all, presets)
@@ -305,6 +325,7 @@ class EditorSheet(
             grid,
             M3.group(a, listOf(M3.Row(R.drawable.ic_palette, a.getString(R.string.custom_colour),
                 if (selected == null) a.getString(R.string.custom_in_use) else null) { show("advanced") })),
+            M3.header(a, a.getString(R.string.more)),
             M3.labelled(a, a.getString(R.string.clock_alpha), slider(0f, 100f, 5f, draft.getInt(Keys.CLOCK_ALPHA, 100).toFloat()) { write { putInt(Keys.CLOCK_ALPHA, it.toInt()) } }),
             M3.labelled(a, a.getString(R.string.clock_color_aod), choices(R.array.aod_names, R.array.aod_values, draft.getString(Keys.CLOCK_COLOR_AOD, "white")!!) {
                 write { putString(Keys.CLOCK_COLOR_AOD, it) }
@@ -359,27 +380,29 @@ class EditorSheet(
         )
     }
 
-    // ---- Style --------------------------------------------------------------------------------------------------
+    // ---- Effects ------------------------------------------------------------------------------------------------
 
-    private fun style(): View {
+    /** Digit animation, then the Depth face's own warp and gap. */
+    private fun effects(): View {
         val id = face()
         val st = ClockStyle.read(draft.all, id)
-        val rows = mutableListOf<View>()
-        if (id == FaceList.DEPTH) {
-            val warp = MaterialSwitch(a).apply { isChecked = st.warp; setOnCheckedChangeListener { _, on -> write { putBoolean(Keys.CLOCK_WARP, on) } } }
-            rows += M3.group(a, listOf(M3.Row(R.drawable.ic_tune, a.getString(R.string.warp), a.getString(R.string.warp_summary), warp) { warp.toggle() }))
-            rows += M3.labelled(a, a.getString(R.string.gap), slider(0f, 48f, 1f, st.gapDp.toFloat(), " dp") { write { putInt(Keys.CLOCK_GAP, it.toInt()) } })
-        }
-        rows += M3.labelled(a, a.getString(R.string.digit_anim), chips(R.array.anim_names, R.array.anim_values, st.anim) {
+        val rows = mutableListOf<View>(M3.labelled(a, a.getString(R.string.digit_anim), chips(R.array.anim_names, R.array.anim_values, st.anim) {
             write { putString(Keys.CLOCK_ANIM, it); putInt(Keys.PREVIEW_SHIFT, 1) } // plays the minute up…
             a.window.decorView.removeCallbacks(endPreview)
             a.window.decorView.postDelayed(endPreview, 1200) // …and back
-        })
+        }))
+        if (id == FaceList.DEPTH) {
+            val warp = MaterialSwitch(a).apply { isChecked = st.warp; setOnCheckedChangeListener { _, on -> write { putBoolean(Keys.CLOCK_WARP, on) } } }
+            rows += M3.header(a, a.getString(R.string.depth_face))
+            rows += M3.group(a, listOf(M3.Row(R.drawable.ic_tune, a.getString(R.string.warp), a.getString(R.string.warp_summary), warp) { warp.toggle() }))
+            rows += M3.labelled(a, a.getString(R.string.gap), slider(0f, 48f, 1f, st.gapDp.toFloat(), " dp") { write { putInt(Keys.CLOCK_GAP, it.toInt()) } })
+        }
         return column(*rows.toTypedArray())
     }
 
     // ---- Date ---------------------------------------------------------------------------------------------------
 
+    /** Show · Format · Style · Colour, in the order you'd decide them. */
     private fun date(): View {
         val all = draft.all
         val pattern = (all[Keys.DATE_PATTERN] as? String).orEmpty()
@@ -396,19 +419,19 @@ class EditorSheet(
         val colorMode = all[Keys.DATE_COLOR_MODE] as? String ?: "stock"
         val dateColor = all[Keys.DATE_COLOR] as? Int ?: -1
         return column(
-            M3.group(a, listOf(
-                M3.Row(R.drawable.ic_schedule, a.getString(R.string.date_show), trailing = show) { show.toggle() },
-                M3.Row(R.drawable.ic_text_fields, a.getString(R.string.date_caps), trailing = caps) { caps.toggle() },
-            )),
+            M3.group(a, listOf(M3.Row(R.drawable.ic_schedule, a.getString(R.string.date_show), trailing = show) { show.toggle() })),
             M3.header(a, a.getString(R.string.date_format)),
             M3.group(a, formats),
+            M3.header(a, a.getString(R.string.style)),
+            M3.group(a, listOf(M3.Row(R.drawable.ic_text_fields, a.getString(R.string.date_caps), trailing = caps) { caps.toggle() })),
             M3.labelled(a, a.getString(R.string.font), choices(R.array.date_font_names, R.array.date_font_values, all[Keys.DATE_FONT] as? String ?: "stock") {
                 write { putString(Keys.DATE_FONT, it) }
             }),
             M3.labelled(a, a.getString(R.string.date_size), slider(80f, 160f, 5f, (all[Keys.DATE_SIZE] as? Int ?: 100).toFloat(), "%") { write { putInt(Keys.DATE_SIZE, it.toInt()) } }),
-            M3.labelled(a, a.getString(R.string.colour), choices(R.array.date_color_names, R.array.date_color_values, colorMode) {
+            M3.header(a, a.getString(R.string.colour)),
+            choices(R.array.date_color_names, R.array.date_color_values, colorMode) {
                 write { putString(Keys.DATE_COLOR_MODE, it) }; show("date")
-            }),
+            },
             *(if (colorMode == "custom") arrayOf(M3.group(a, listOf(M3.Row(R.drawable.ic_palette, a.getString(R.string.clock_color),
                 "#%06X".format(dateColor and 0xFFFFFF), swatch(listOf(dateColor))) {
                 ColorDialog.show(a, dateColor) { c -> write { putInt(Keys.DATE_COLOR, c) }; show("date") }
@@ -436,6 +459,51 @@ class EditorSheet(
         }
         field.doAfterTextChanged { check() }
         check()
+    }
+
+    // ---- Widgets, Shortcuts, Wallpaper ------------------------------------------------------------------------------
+
+    private fun widgets(): View = column(
+        M3.labelled(a, a.getString(R.string.hide_widgets), choices(R.array.widgets_names, R.array.widgets_values,
+            ClockStyle.read(draft.all, face()).hideWidgets) { write { putString(Keys.HIDE_WIDGETS, it) } }),
+        M3.group(a, listOf(M3.Row(R.drawable.ic_grid, a.getString(R.string.edit_nothing_widgets), a.getString(R.string.edit_nothing_widgets_summary)) {
+            dialog?.dismiss()
+            a.editWidgets()
+        })),
+    )
+
+    /** Left/right, then SystemUI's shortcuts for that side; disabled ones show Nothing's reason and can't be picked. */
+    private fun shortcuts(): View {
+        val current = a.shortcut(slot)
+        val rows = listOf(M3.Row(if (current == null) R.drawable.ic_check else null, a.getString(R.string.shortcut_none)) {
+            a.setShortcut(slot, null); show("shortcuts")
+        }) + a.affordances.map { af ->
+            M3.Row(if (af.id == current) R.drawable.ic_check else null, af.name, if (af.enabled) null else af.explanation ?: a.getString(R.string.shortcut_unavailable),
+                a.sysui?.let { Shortcuts.icon(it, af.icon) }?.let { d ->
+                    ImageView(a).apply { setImageDrawable(d); imageTintList = ColorStateList.valueOf(M3.color(this, MR.attr.colorOnSurface)); layoutParams = LinearLayout.LayoutParams(px(24), px(24)) }
+                }, if (af.enabled) ({ a.setShortcut(slot, af.id); show("shortcuts") }) else null)
+        }
+        return column(
+            choices(R.array.shortcut_slot_names, R.array.shortcut_slot_values, slot) { slot = it; show("shortcuts") },
+            M3.group(a, rows),
+        )
+    }
+
+    private fun wallpaper(): View {
+        val depth = MaterialSwitch(a).apply {
+            isChecked = a.depthOn
+            isEnabled = a.hasCutout
+            setOnCheckedChangeListener { _, on -> a.setDepth(on) }
+        }
+        return column(M3.group(a, listOf(
+            M3.Row(R.drawable.ic_palette, a.getString(R.string.change_wallpaper), a.getString(R.string.change_wallpaper_summary)) {
+                dialog?.dismiss()
+                a.pickWallpaper()
+            },
+            M3.Row(R.drawable.ic_layers, a.getString(R.string.depth_effect),
+                if (a.hasCutout) a.getString(R.string.depth_effect_summary) else a.getString(R.string.depth_unavailable), depth,
+                if (a.hasCutout) ({ depth.toggle() }) else null),
+        )))
     }
 
     // ---- building blocks ----------------------------------------------------------------------------------------
@@ -526,6 +594,10 @@ class EditorSheet(
     }
 
     private companion object {
+        /** Every page, in R.array.editor_tabs order; the first four are the clock's tabs. */
+        val PAGES = listOf("face", "colour", "font", "effects", "date", "widgets", "shortcuts", "wallpaper")
+        val CLOCK_TABS = PAGES.take(4)
+
         /** Spec's presets; "" is Nothing's own text ("Tue, 27 Oct"). */
         val DATE_FORMATS = listOf("", "EEEE d MMMM", "d MMM", "EEE d", "dd/MM", "EEEE")
     }

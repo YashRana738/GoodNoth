@@ -63,4 +63,21 @@
     <string name="gradient_direction">Direction</string>
     <string name="monet_source">Colour from</string>
     <string name="presets">Presets</string>
+    <string name="edit_nothing_widgets">Edit Nothing widgets…</string>
+    <string name="edit_nothing_widgets_summary">Add and arrange stock lock screen widgets</string>
+    <string name="shortcut_none">None</string>
+    <string name="shortcut_unavailable">Unavailable</string>
+    <string name="change_wallpaper">Change wallpaper</string>
+    <string name="change_wallpaper_summary">Pick a photo, then crop it in Nothing\'s editor. Applies right away.</string>
+    <string name="depth_effect">Depth effect</string>
+    <string name="depth_effect_summary">The subject stands in front of the clock</string>
+    <string name="depth_unavailable">This wallpaper has no subject cut-out</string>
+    <string name="no_wallpaper_editor">Can\'t open the wallpaper editor</string>
+    <string name="no_widget_editor">Can\'t open Nothing\'s widget editor</string>
+    <string name="glass">Glass</string>
+    <string name="face">Face</string>
+    <string name="not_applied">Not applied: %1$s</string>
+    <string name="more">More</string>
+    <string name="depth_face">Depth face</string>
+    <string name="style">Style</string>
 </resources>
