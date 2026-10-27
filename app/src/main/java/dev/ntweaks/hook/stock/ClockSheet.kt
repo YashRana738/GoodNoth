@@ -41,6 +41,8 @@ object ClockSheet {
     private var stockTitle: CharSequence? = null
     private var onBack: OnBackInvokedCallback? = null
     private val pencils = WeakHashMap<View, Pencil>()
+    private var nothingOrder: List<String?> = emptyList() // clock ids as Nothing lists them
+    private var shownOrder: List<String?> = emptyList() // as shown, the custom clock first
 
     /** The custom clock's settings, below Expand clock area. */
     var sections: LinearLayout? = null
@@ -50,8 +52,16 @@ object ClockSheet {
         val list = cl.loadClass("$VIEWS.ClockSnapshotListView")
         val setClocks = list.declaredMethods.first { it.name == "i" && it.parameterCount == 2 && it.parameterTypes[0] == List::class.java }
         m.hook(setClocks).intercept { chain ->
-            val (custom, stock) = (chain.getArg(0) as List<*>).partition { idOf(it) == FaceList.DEPTH }
+            val clocks = chain.getArg(0) as List<*>
+            val (custom, stock) = clocks.partition { idOf(it) == FaceList.DEPTH }
+            nothingOrder = clocks.map(::idOf)
+            shownOrder = (custom + stock).map(::idOf)
             chain.proceed(arrayOf(custom + stock, chain.getArg(1)))
+        }
+        // Nothing selects (and scrolls to) a tile by its index in its own order.
+        m.hook(list.getDeclaredMethod("l", Int::class.java, Boolean::class.java)).intercept { chain ->
+            val i = nothingOrder.getOrNull(chain.getArg(0) as Int)?.let(shownOrder::indexOf) ?: -1
+            if (i < 0) chain.proceed() else chain.proceed(arrayOf(i, chain.getArg(1)))
         }
 
         // Tiles are recycled: every bind decides whether this one carries the pencil.
