@@ -21,4 +21,14 @@ class DigitAnimTest {
     }
 
     @Test fun midwayIsDecelerated() = assertEquals(0.75f, DigitAnim.progress(225, false, "fade"), 1e-6f)
+
+    @Test fun blurStartsSharpOld() = assertEquals(BlurStep(false, 0f, 1f), DigitAnim.blur(0f))
+    @Test fun blurMidpointFullyBlurredAndGone() {
+        val s = DigitAnim.blur(0.5f)
+        assertEquals(0.35f, s.radius, 1e-4f)
+        assertEquals(0f, s.alpha, 1e-4f)
+    }
+    @Test fun blurQuarterIsHalfway() = assertEquals(BlurStep(false, 0.175f, 0.5f), DigitAnim.blur(0.25f))
+    @Test fun blurThreeQuartersNewArriving() = assertEquals(BlurStep(true, 0.175f, 0.5f), DigitAnim.blur(0.75f))
+    @Test fun blurEndsSharpNew() = assertEquals(BlurStep(true, 0f, 1f), DigitAnim.blur(1f))
 }
