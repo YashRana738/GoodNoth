@@ -26,6 +26,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDragHandleView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.listitem.ListItemCardView
 import com.google.android.material.listitem.ListItemLayout
@@ -347,11 +349,12 @@ class EditorSheet(
         val back = MaterialButton(a, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = a.getString(R.string.presets)
             setIconResource(R.drawable.ic_arrow_back)
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
             setOnClickListener { show("colour") }
         }
         return column(
             back,
-            choices(R.array.color_mode_names, R.array.color_mode_values, mode) { write { putString(Keys.CLOCK_COLOR_MODE, it) }; show("advanced") },
+            chips(R.array.color_mode_names, R.array.color_mode_values, mode) { write { putString(Keys.CLOCK_COLOR_MODE, it) }; show("advanced") },
             *controls.toTypedArray(),
         )
     }
@@ -367,7 +370,7 @@ class EditorSheet(
             rows += M3.group(a, listOf(M3.Row(R.drawable.ic_tune, a.getString(R.string.warp), a.getString(R.string.warp_summary), warp) { warp.toggle() }))
             rows += M3.labelled(a, a.getString(R.string.gap), slider(0f, 48f, 1f, st.gapDp.toFloat(), " dp") { write { putInt(Keys.CLOCK_GAP, it.toInt()) } })
         }
-        rows += M3.labelled(a, a.getString(R.string.digit_anim), choices(R.array.anim_names, R.array.anim_values, st.anim) {
+        rows += M3.labelled(a, a.getString(R.string.digit_anim), chips(R.array.anim_names, R.array.anim_values, st.anim) {
             write { putString(Keys.CLOCK_ANIM, it); putInt(Keys.PREVIEW_SHIFT, 1) } // plays the minute up…
             a.window.decorView.removeCallbacks(endPreview)
             a.window.decorView.postDelayed(endPreview, 1200) // …and back
@@ -445,11 +448,30 @@ class EditorSheet(
     private fun column(vararg rows: View) = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(px(16), 0, px(16), px(24))
-        rows.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = px(8) }) }
+        rows.forEachIndexed { i, v ->
+            val lp = v.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            addView(v, lp.apply { if (i > 0) topMargin = px(8) })
+        }
     }
 
     private fun choices(names: Int, values: Int, current: String, onPick: (String) -> Unit) =
         M3.choices(a, a.resources.getStringArray(names), a.resources.getStringArray(values), current, onPick = onPick)
+
+    /** Filter chips, one always selected; wraps where a connected group would truncate (5+ options). */
+    private fun chips(names: Int, values: Int, current: String, onPick: (String) -> Unit) = ChipGroup(a).apply {
+        isSingleSelection = true
+        isSelectionRequired = true
+        val labels = a.resources.getStringArray(names)
+        val ids = a.resources.getStringArray(values)
+        ids.forEachIndexed { i, v ->
+            val chip = android.view.LayoutInflater.from(a).inflate(R.layout.m3_filter_chip, this, false) as Chip
+            chip.id = View.generateViewId()
+            chip.text = labels[i]
+            addView(chip)
+            if (v == current) check(chip.id)
+        }
+        setOnCheckedStateChangeListener { g, checked -> checked.firstOrNull()?.let { onPick(ids[g.indexOfChild(g.findViewById(it))]) } }
+    }
 
     private fun note(text: String) = TextView(a).apply {
         this.text = text
