@@ -28,7 +28,6 @@ import dev.ntweaks.R
 import dev.ntweaks.Root
 import dev.ntweaks.clock.ClockPattern
 import dev.ntweaks.clock.ClockSettings
-import dev.ntweaks.clock.FlatJson
 import dev.ntweaks.editor.LockEditorActivity
 import io.github.libxposed.service.XposedService
 import com.google.android.material.R as MR
@@ -57,7 +56,7 @@ class MainActivity : AppCompatActivity() {
     private fun build() {
         content.removeAllViews()
         val prefs = App.service?.getRemotePreferences(Keys.PREFS_GROUP)
-        if (prefs == null) content.addView(banner()) else migrateClock(prefs)
+        if (prefs == null) content.addView(banner()) else resetClock(prefs)
         content.addView(hero(prefs != null))
 
         content.addView(M3.header(this, getString(R.string.status_bar)))
@@ -189,11 +188,15 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Once: the lock screen clock's settings move from the remote prefs to Secure, where Nothing's editor keeps them. */
-    private fun migrateClock(prefs: android.content.SharedPreferences) {
+    /**
+     * Once: the lock screen clock starts over at its defaults in Secure, where Nothing's editor keeps it, and its
+     * old keys leave the remote prefs.
+     */
+    private fun resetClock(prefs: android.content.SharedPreferences) {
         if (Settings.Secure.getString(contentResolver, ClockSettings.CLOCK) != null) return
-        val json = FlatJson.encode(ClockSettings.migrate(prefs.all)).replace("'", "'\\''")
-        root("settings put secure ${ClockSettings.CLOCK} '$json'") {}
+        root("settings put secure ${ClockSettings.CLOCK} '{}'") {
+            prefs.edit().apply { ClockSettings.staleKeys(prefs.all.keys).forEach(::remove) }.apply()
+        }
     }
 
     /** Runs [cmd] as root off the main thread; [ok] runs on the main thread, failures show a toast. */

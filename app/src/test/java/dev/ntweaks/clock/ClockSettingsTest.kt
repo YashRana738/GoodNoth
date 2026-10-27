@@ -7,13 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClockSettingsTest {
-    @Test fun migrateKeepsClockAndDate() = assertEquals(
-        mapOf("clock_color" to -1, "date_pattern" to "EEEE"),
-        ClockSettings.migrate(mapOf("clock_color" to -1, "date_pattern" to "EEEE", "sb_clock_pattern" to "",
-            "clock_scale@NSEGMENTS" to 2f, "clock_dy" to 0.1f, "hide_widgets" to "on", "glass_version" to 5L)),
+    @Test fun staleKeysAreClockDateAndDepth() = assertEquals(
+        setOf("clock_color", "clock_scale@DEFAULT", "date_pattern", "depth_weight", "hide_widgets"),
+        ClockSettings.staleKeys(setOf("clock_color", "clock_scale@DEFAULT", "date_pattern", "depth_weight", "hide_widgets",
+            "sb_clock_pattern", "shortcut_start")),
     )
-
-    @Test fun migrateDropsGlass() = assertEquals("default", ClockSettings.migrate(mapOf("clock_color_mode" to "glass"))["clock_color_mode"])
 
     @Test fun customActiveNeedsDepthFace() {
         assertTrue(ClockSettings.customActive(true, """{"clockId":"NTWEAKS_DEPTH","axes":[]}"""))
