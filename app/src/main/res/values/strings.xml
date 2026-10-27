@@ -26,4 +26,11 @@
     <string name="saturation">Saturation</string>
     <string name="brightness">Brightness</string>
     <string name="invalid_hex">Use #RRGGBB or #AARRGGBB</string>
+    <string name="lock_screen">Lock screen</string>
+    <string name="lock_screen_summary">Clock face, size and position on your wallpaper</string>
+    <string name="lock_screen_title">LOCK SCREEN</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="editor_load_failed">Can\'t load SystemUI\'s clocks</string>
+    <string name="editor_face_failed">Can\'t show %1$s</string>
 </resources>

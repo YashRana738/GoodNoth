@@ -20,7 +20,7 @@ object ClockLayoutHook {
         m.hook(env.baseView.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
             .intercept { chain -> chain.proceed().also { apply(chain.thisObject as View, prefs) } }
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in Keys.CLOCK_KEYS) FaceCreateHook.liveViews.toList().forEach { v -> v.post { apply(v, prefs) } }
+            if (key in Keys.CLOCK_KEYS) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout(); apply(v, prefs) } } // NTweaks faces re-measure
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 

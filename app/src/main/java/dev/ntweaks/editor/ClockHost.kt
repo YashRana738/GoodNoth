@@ -59,6 +59,18 @@ object ClockHost {
         (face.javaClass.getMethod("getView").invoke(face) as View).also(::tick)
     }.getOrElse { Log.e(Keys.TAG, "editor: can't create $id", it); null }
 
+    /** Nothing's faces pick white or black digits from isRegionDark, which SystemUI sets; the only boxed Boolean field. */
+    fun setDark(view: View, dark: Boolean) {
+        runCatching {
+            generateSequence<Class<*>>(view.javaClass) { it.superclass }
+                .flatMap { it.declaredFields.asSequence() }
+                .first { it.type == java.lang.Boolean::class.java }
+                .apply { isAccessible = true }
+                .set(view, dark)
+        }.onFailure { Log.w(Keys.TAG, "editor: can't set region darkness", it) }
+        view.invalidate()
+    }
+
     /** Moves a clock from [create] to the current time. */
     fun tick(view: View) {
         runCatching {

@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
         app:key="sb_clock_pattern"
         app:title="@string/sb_clock_pattern"
         app:dialogMessage="@string/sb_clock_pattern_hint"
         app:useSimpleSummaryProvider="true" />
+
+    <Preference
+        app:key="lock_screen"
+        app:title="@string/lock_screen"
+        app:summary="@string/lock_screen_summary">
+        <intent
+            android:targetClass="dev.ntweaks.editor.LockEditorActivity"
+            android:targetPackage="dev.ntweaks" />
+    </Preference>
 
     <Preference
         app:key="clock_faces"
