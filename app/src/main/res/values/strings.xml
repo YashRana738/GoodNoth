@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">NTweaks</string>
+    <string name="app_name">GoodNoth</string>
     <string name="xposed_description">Systemless UI tweaks for Nothing OS: clock faces, colours, status bar.</string>
-    <string name="not_active">NTweaks isn\'t active in Vector — enable it and scope SystemUI + Nothing Wallpaper</string>
+    <string name="not_active">GoodNoth isn\'t active in Vector — enable it and scope SystemUI + Nothing Wallpaper</string>
     <string name="restart_systemui">Restart SystemUI</string>
     <string name="feature_status">Feature status</string>
     <string name="all_active">All features active</string>
@@ -29,7 +29,7 @@
     <string name="editor_face_failed">Can\'t show %1$s</string>
     <string name="font_weight">Weight</string>
     <string name="import_font">Import font…</string>
-    <string name="font_invalid">That file isn\'t a font NTweaks can use</string>
+    <string name="font_invalid">That file isn\'t a font GoodNoth can use</string>
     <string name="warp">Warp digits</string>
     <string name="gap">Gap to subject</string>
     <string name="digit_anim">Digit animation</string>
