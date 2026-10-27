@@ -30,6 +30,14 @@ Out of scope here: GoodNoth's own lock screen widgets, glass on home screen widg
        the result sits at the top. Changes apply live; the sheet's back returns to the presets.
    - **Style:** Warp switch and Gap slider (Depth only); digit animation **None · Slide · Fade · Roll · Blur**
      (GoodNoth faces only). Picking an animation plays it once in the preview: the minute ticks up, then back.
+   - **Date** (tapping the date line above the clock opens this sheet directly):
+     - **Show date** switch.
+     - **Format** presets, each row showing today's date in it: `EEE, d MMM` (stock, "Tue, 27 Oct"),
+       `EEEE d MMMM` ("Tuesday 27 October"), `d MMM` ("27 Oct"), `EEE d` ("Tue 27"), `dd/MM` ("27/10"),
+       `EEEE` ("Tuesday"); then **Custom…** (a pattern field validated like the status bar clock pattern).
+     - **All caps** switch.
+     - **Font:** Stock / Same as clock; **Size** slider 80–160 %.
+     - **Colour:** Stock / Same as clock / Custom (the colour picker).
 4. **Widgets area** under the clock. Shows Nothing's stock lock widgets as frosted placeholder tiles at their grid
    positions, or "+ Widgets" when there are none. Tapping it opens a sheet: **Show widgets** (Auto / On / Off = the
    existing `hide_widgets`) and **Edit Nothing widgets…** (opens Nothing's editor, where stock widgets are added and
@@ -80,6 +88,20 @@ API 28). AOD and `none` skip it as today.
 The editor writes a transient `preview_shift_min` = 1 to the draft, then 0 after 1.2 s; the clock hook adds it to the
 current time. Draft keys starting with `preview_` are never committed.
 
+## Date line
+
+SystemUI builds the lock screen date with `LockscreenSmartspaceController.buildAndConnectDateView` (view id
+`date_smartspace_view`), separate from the clock face. A new SystemUI hook (feature `date`) finds the date
+`TextView`(s) inside that view after it's built and re-applies the date prefs whenever the view sets its text, colour or
+text size (the smartspace view refreshes them itself):
+- text: `DateFormat.format(pattern, now)` (uppercased with All caps); stock pattern leaves Nothing's text untouched;
+- typeface: the clock's (`FontLoader`, clock weight) when Font = Same as clock;
+- size: Nothing's size × `date_size` / 100;
+- colour: the clock's resolved solid colour (gradient/glass → first colour / white), or `date_color`.
+Hidden → `View.GONE` on the date view. The exact child view holding the text is confirmed on the device first (the
+plugin providing the view isn't in the decompiled sources); if it can't be found, feature `date` reports unsupported.
+The editor preview draws the date itself, above the clock, with the same prefs.
+
 ## Shortcuts
 
 Draft keys `shortcut_start` / `shortcut_end` hold an affordance id or `none`; absent means unchanged. On Done the app
@@ -114,6 +136,14 @@ rows unless `lock_screen_expand_widget_enable` = 1. Malformed JSON → no tiles.
 | `clock_anim` | + `blur` | `slide` |
 | `shortcut_start`, `shortcut_end` | affordance id / `none` | absent |
 | `preview_shift_min` | Int, editor-only | 0 |
+| `glass_version` | Long, set on Done when the glass frame is rewritten (hook reloads it) | 0 |
+| `date_show` | Boolean | true |
+| `date_pattern` | String, `""` = stock | `""` |
+| `date_caps` | Boolean | false |
+| `date_font` | `stock` / `clock` | `stock` |
+| `date_size` | Int 80..160 (%) | 100 |
+| `date_color_mode` | `stock` / `clock` / `custom` | `stock` |
+| `date_color` | ARGB Int | white |
 
 Unknown values fall back to defaults, as today.
 
