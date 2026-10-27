@@ -124,7 +124,7 @@ If the saved layout is already invalid (wallpaper changed), the gesture isn't fo
 
 **Dynamic collapse:** with notifications of total height `n` and the stack's bottom limit `limit` (where SystemUI
 stops the keyguard stack), the clock's bottom is `min(saved bottom, limit − n − 12dp)`, never above the clock's top
-+ 145dp (Nothing's stock clock slot). The clock keeps its top and centre and shrinks with its aspect ratio. Past the
++ 145dp (Nothing's stock clock slot). Only the clock's height shrinks; its top and width stay. Past the
 floor, notifications overflow as in stock.
 
 ## SystemUI

@@ -178,10 +178,10 @@
 - Test: `ClockBoxTest.kt`
 
 **Interfaces:**
-- Produces: `fun ClockBox.collapse(f: Frame, limit: Float, notifications: Float, gap: Float, floor: Float): Frame` — bottom = `min(f.b, limit − notifications − gap)` but not above `f.t + floor`; keeps top and horizontal centre, width scaled by the same factor as height; `notifications == 0` → `f`.
+- Produces: `fun ClockBox.collapse(f: Frame, limit: Float, notifications: Float, gap: Float, floor: Float): Frame` — bottom = `min(f.b, limit − notifications − gap)` but not above `f.t + floor`; keeps top and width (only the height shrinks); `notifications == 0` → `f`.
 
 - [ ] **Step 1: Spike (device, read-only):** find the keyguard notification stack's content height and its bottom limit in SystemUI (candidates: `NotificationStackScrollLayout` intrinsic/content height, `KeyguardRootViewModel.onNotificationContainerBoundsChanged` bottom, the keyguard max-notifications calculator). Ledger what was found. If no usable height exists, stop and ask the user.
-- [ ] **Step 2: Failing tests** — `fittingNotificationsLeaveClock`; `collapseShrinksToFit`; `collapseStopsAtFloor`; `collapseKeepsCentreAndAspect`.
+- [ ] **Step 2: Failing tests** — `fittingNotificationsLeaveClock`; `collapseShrinksToFit`; `collapseStopsAtFloor`; `collapseShrinksOnlyHeight`.
 - [ ] **Step 3:** Implement `collapse`; in DYNAMIC, place the clock at `collapse(...)` and re-place when the stack's content height changes (animate with the stack, no jumps).
 - [ ] **Step 4:** Tests pass; device: one notification that fits → clock bounds unchanged; several → clock shrinks so the stack fits, notifications 12dp below; clearing them grows it back; floor holds.
 - [ ] **Step 5:** Commit `feat: dynamic clock collapses only when notifications need the room`.

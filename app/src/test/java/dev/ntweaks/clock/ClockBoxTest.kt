@@ -55,10 +55,6 @@ class ClockBoxTest {
     @Test fun floorAboveSavedHeightKeepsClock() =
         assertEquals(Frame(0f, 100f, 1000f, 200f), ClockBox.collapse(Frame(0f, 100f, 1000f, 200f), 1000f, 900f, 10f, 150f))
 
-    @Test fun collapseKeepsCentreAndAspect() {
-        val f = ClockBox.collapse(Frame(200f, 100f, 800f, 500f), 1000f, 600f, 10f, 150f)
-        assertEquals(100f, f.t, 0.01f)
-        assertEquals(500f, (f.l + f.r) / 2, 0.01f)
-        assertEquals(600f / 400f, f.w / f.h, 0.001f)
-    }
+    @Test fun collapseShrinksOnlyHeight() =
+        assertEquals(Frame(200f, 100f, 800f, 390f), ClockBox.collapse(Frame(200f, 100f, 800f, 500f), 1000f, 600f, 10f, 150f))
 }
