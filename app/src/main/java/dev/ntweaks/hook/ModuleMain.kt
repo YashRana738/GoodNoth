@@ -8,6 +8,7 @@ import android.util.Log
 import dev.ntweaks.BuildConfig
 import dev.ntweaks.Keys
 import dev.ntweaks.hook.clock.ClockEnv
+import dev.ntweaks.hook.clock.ClockLayoutHook
 import dev.ntweaks.hook.clock.ClockEnvLocator
 import dev.ntweaks.hook.clock.DepthMask
 import dev.ntweaks.hook.clock.DepthOverlapHook
@@ -15,6 +16,7 @@ import dev.ntweaks.hook.clock.EditorBridge
 import dev.ntweaks.hook.clock.FaceCreateHook
 import dev.ntweaks.hook.clock.FaceDrawHook
 import dev.ntweaks.hook.clock.FaceListHook
+import dev.ntweaks.hook.clock.WidgetAreaHook
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
 
@@ -32,6 +34,7 @@ class ModuleMain : XposedModule() {
             "com.android.systemui" -> listOf(
                 Feature(Keys.F_SB_CLOCK) { StatusBarClock.install(this, cl, prefs) },
                 Feature(Keys.F_CLOCK_DEPTH) { DepthMask.install(this, cl) },
+                Feature(Keys.F_WIDGET_AREA) { WidgetAreaHook.install(this, cl, prefs) },
             ) + clockFeatures(prefs) { ClockEnvLocator.systemUi(cl) }
             "com.nothing.wallpaper" -> listOf(
                 Feature(Keys.F_CLOCK_WALLPAPER) {
@@ -57,6 +60,7 @@ class ModuleMain : XposedModule() {
         Feature(Keys.F_CLOCK_LIST) { FaceListHook.install(this, env()) },
         Feature(Keys.F_CLOCK_CREATE) { FaceCreateHook.install(this, env()) },
         Feature(Keys.F_CLOCK_DRAW) { FaceDrawHook.install(this, env(), prefs) },
+        Feature(Keys.F_CLOCK_LAYOUT) { ClockLayoutHook.install(this, env(), prefs) },
     )
 
     private fun install(features: List<Feature>) {

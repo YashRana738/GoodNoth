@@ -25,7 +25,7 @@ import io.github.libxposed.api.XposedModule
 import java.util.Calendar
 import java.util.WeakHashMap
 
-/** Draws NTweaks' faces (animated, Depth warped and morphing on AOD), recolours Nothing's, makes Depth tall. */
+/** Draws NTweaks' faces (animated, Depth warped and morphing on AOD), recolours Nothing's, sizes NTweaks' faces. */
 object FaceDrawHook {
     /** Per clock view: its renderer, the minute animation, Nothing's doze amount and the Depth warp cache. */
     private class ViewState {
@@ -127,7 +127,10 @@ object FaceDrawHook {
         m.hook(base.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
             val result = chain.proceed()
             val v = chain.thisObject as View
-            if (FaceCreateHook.faceOf[v] == FaceList.DEPTH) setMeasured.invoke(v, v.measuredWidth, (v.measuredHeight * 1.8f).toInt())
+            // NTweaks' faces grow by measuring taller (crisp text); Nothing's are scaled as views by ClockLayoutHook.
+            FaceCreateHook.faceOf[v]?.let { face ->
+                setMeasured.invoke(v, v.measuredWidth, (v.measuredHeight * ClockStyle.read(prefs.all, face).scale).toInt())
+            }
             result
         }
 
