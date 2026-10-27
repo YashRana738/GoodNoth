@@ -82,7 +82,7 @@ Hook points from the decompiled app (names as jadx shows them; resolve by struct
     - **Effects:** digit animation (Blur plays a preview tick); gap.
     - **Date:** show, format (presets + custom pattern), caps, font, size, colour.
 - **Boxes:** with expand on, hide the widget `CellLayout`, its empty view and `accessibility_layout`; grow the
-  clock border (`ClockHostEditBorderView`, height from `ClockHostEditPreview.I()`) down to 35% of the screen.
+  clock border (`ClockHostEditBorderView`, height from `ClockHostEditPreview.I()`) down by the stock clock and widget area (333dp).
   Animate with Nothing's widget-expand motion (400 ms, `PathInterpolator(0.4, 0, 0, 1)`). Clock taps open the
   Clock face sheet as usual.
 - **Drag and resize (expand on only):** on the clock in `ClockHostEditPreview`:
@@ -99,7 +99,7 @@ Hook points from the decompiled app (names as jadx shows them; resolve by struct
 
 ## Box rules
 
-The box runs from under the date row to 35% of the screen height. A layout is valid when:
+The box runs from under the date row down by the area Nothing's clock and widgets take in stock (333dp on the Phone 2: default face slot 145dp + widgets 187dp; the same for the Big and small clock sizes). A layout is valid when:
 
 - `scale` 0.5..3 and `width` 0.3..1;
 - the clock's rect stays inside the box, with its centre in the box's middle half horizontally;
@@ -134,7 +134,7 @@ If the saved layout is already invalid (wallpaper changed), the gesture isn't fo
 ## Testing
 
 - JVM unit tests: `goodnoth_clock` parse/serialise (defaults, garbage, round trip); migration from the remote
-  prefs map; box validity (35%, size limits, subject rule); rubber band; stock-face save/restore.
+  prefs map; box validity (stock area, size limits, subject rule); rubber band; stock-face save/restore.
 - Device acceptance (Phone 2, NOS 4.1):
   - expand on/off, including restoring the stock face; Done and Cancel;
   - every custom setting on the real lock screen; drag and resize inside the box with spring-back;

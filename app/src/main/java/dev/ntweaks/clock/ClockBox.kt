@@ -7,7 +7,7 @@ data class Frame(val l: Float, val t: Float, val r: Float, val b: Float) {
     val h get() = b - t
 }
 
-/** The custom clock inside the expanded box: from under the date row to 35% of the screen. */
+/** The custom clock inside the expanded box: the area Nothing's clock and widgets take in stock, from under the date row. */
 object ClockBox {
     /** Size as fractions of the box; dx moves the centre by a fraction of the box width, dy the top by a fraction of its height. */
     data class Layout(val dx: Float = 0f, val dy: Float = 0f, val scale: Float = 1f, val width: Float = 1f)
@@ -41,5 +41,9 @@ object ClockBox {
             clearance(f) >= DepthWarp.MIN_FRACTION
     }
 
-    fun bottom(screenH: Int) = (screenH * 0.35f).toInt()
+    /** The box's bottom for a box starting at [top]; the same for Nothing's Big and small clock sizes. */
+    fun bottom(top: Float, density: Float) = top + STOCK_AREA_DP * density
+
+    // ponytail: measured on the Phone 2 (default face slot 145dp + widgets 187dp), read Nothing's sizes if other devices differ
+    private const val STOCK_AREA_DP = 333
 }

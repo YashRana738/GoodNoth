@@ -26,5 +26,7 @@ class ClockBoxTest {
 
     @Test fun readIgnoresOutOfRange() = assertEquals(ClockBox.Layout(), ClockBox.read(mapOf("clock_scale" to 3f, "clock_width" to 0.1f, "clock_dx" to "x")))
 
-    @Test fun boxEndsAt35Percent() = assertEquals(844, ClockBox.bottom(2412))
+
+    /** Phone 2 (420dpi): date row ends at 251, stock clock and widgets end at 1124. */
+    @Test fun boxCoversStockClockAndWidgets() = assertEquals(1125f, ClockBox.bottom(251f, 2.625f), 1f)
 }

@@ -11,7 +11,8 @@ import dev.ntweaks.hook.customClockActive
 import io.github.libxposed.api.XposedModule
 
 /**
- * While the custom clock is on, it fills the box on the lock screen (from under the date row to 35% of the screen)
+ * While the custom clock is on, it fills the box on the lock screen (the area Nothing's clock and widgets take in stock,
+ * from under the date row)
  * at its saved size and position, and the notifications start just below the clock. Nothing's own faces are left alone.
  */
 object ClockLayoutHook {
@@ -51,15 +52,14 @@ object ClockLayoutHook {
         return box(v)?.let { ClockBox.frame(it, ClockBox.read(prefs.all)) }
     }
 
-    /** The box in resting screen coordinates: full width, from the date row's bottom to 35% of the window. */
+    /** The box in resting screen coordinates: full width, from the date row's bottom down by the stock clock and widget area. */
     private fun box(v: View): Frame? {
         val root = v.rootView
         density = v.resources.displayMetrics.density
         val sliceId = v.resources.getIdentifier("keyguard_slice_view", "id", v.context.packageName)
         val slice = root.findViewById<View>(sliceId)?.takeIf { it.isLaidOut } ?: return null
-        val top = resting(slice)[1] + slice.height
-        val bottom = ClockBox.bottom(root.height)
-        return if (bottom > top) Frame(0f, top.toFloat(), root.width.toFloat(), bottom.toFloat()) else null
+        val top = (resting(slice)[1] + slice.height).toFloat()
+        return Frame(0f, top, root.width.toFloat(), ClockBox.bottom(top, density))
     }
 
     /** After onLayout: moved by layout position, not translation, which Nothing animates (wake, re-lock). */

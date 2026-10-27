@@ -18,7 +18,7 @@
 - Ruling on Box rules: the default layout already fills the box, so `scale` is the clock's height as a fraction of the box (0.3..1) instead of the spec's 0.5..3 multiplier of Nothing's face size; `width` 0.3..1 as in the spec.
 - One custom clock: face id `NTWEAKS_DEPTH`; never listed in Nothing's Clock Style list.
 - No Glass anywhere. No other NTweaks faces, no unlocked hidden Nothing faces (`FaceList.EXTRA` / `LAYOUT_FOR` go).
-- Box: from under the date row to 35% of the screen height. Valid layout: `scale` 0.3..1 (height fraction of the box), `width` 0.3..1 (fraction of the box width), clock rect inside the box, Depth subject rule `DepthWarp.clearance(...) >= DepthWarp.MIN_FRACTION` (0.5).
+- Box: from under the date row down by the stock clock and widget area, 333dp (`ClockBox.bottom(top, density)`). Valid layout: `scale` 0.3..1 (height fraction of the box), `width` 0.3..1 (fraction of the box width), clock rect inside the box, Depth subject rule `DepthWarp.clearance(...) >= DepthWarp.MIN_FRACTION` (0.5).
 - Changes in Nothing's editor are staged; written only on Done; Cancel discards.
 - Expand clock area and Nothing's Expand widget area (`lock_screen_expand_widget_enable`) are mutually exclusive.
 - New UI in Nothing's editor uses Nothing's resources (`widget_list_head`, `NTClockEditTextStyle`, `bg_clock_edit_settings_item`, `NtSwitch`), English strings in code.
@@ -56,7 +56,7 @@
     - `fun read(all: Map<String, *>): Layout` from `clock_dx`, `clock_dy`, `clock_scale`, `clock_width` (out-of-range → default; read ranges widened to 0.15..1.25 for the rubber band).
     - `fun frame(box: Frame, l: Layout): Frame` — `w = boxW*width`, `h = boxH*scale`, `left = box.l + (boxW - w)/2 + dx*boxW`, `top = box.t + dy*boxH`.
     - `fun valid(box: Frame, l: Layout, clearance: (Frame) -> Float): Boolean` — scale 0.3..1, width 0.3..1, frame inside box (±1 px), frame centre x within the box's middle half (`box.l + boxW/4 .. box.r - boxW/4`), `clearance(frame) >= DepthWarp.MIN_FRACTION`.
-    - `fun bottom(screenH: Int) = (screenH * 0.35f).toInt()`
+    - `fun bottom(top: Float, density: Float) = top + 333 * density` (stock clock + widget area)
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -197,7 +197,7 @@
 - Consumes: `StockEditor.expand`, Nothing's `ClockHostEditPreview` (border height `I()`), `ClockHostEditBorderView.d(int)`, the widget `CellLayout`, its empty view and `accessibility_layout`, `com.android.launcher3.f` (DeviceProfile) heights, `ClockBox.bottom`.
 - Produces: `object EditorBox { fun frame(): Frame? /* box in the preview's coordinates */; fun animate(expand: Boolean) }`.
 
-- [ ] **Step 1:** When `expand` changes (and on attach): animate the clock border height from Nothing's to the box bottom (35% of the preview's screen height) and the widget box's alpha/visibility to 0 (and back), 400 ms, `PathInterpolator(0.4f, 0f, 0f, 1f)`; widget box not tappable while expanded.
+- [ ] **Step 1:** When `expand` changes (and on attach): animate the clock border height from Nothing's to the box bottom (`ClockBox.bottom` at the preview's scale) and the widget box's alpha/visibility to 0 (and back), 400 ms, `PathInterpolator(0.4f, 0f, 0f, 1f)`; widget box not tappable while expanded.
 - [ ] **Step 2:** The preview clock is laid out with `ClockBox.frame(EditorBox.frame(), ClockBox.read(draft.all))` (same hook path as Task 4 Step 1–2, using `EditorBox.frame()` in this process).
 - [ ] **Step 3:** Device: toggling the switch animates both boxes like Nothing's widget expand; the clock fills the box; turning it off restores Nothing's boxes exactly (compare screenshots).
 - [ ] **Step 4:** Commit `feat: expanded clock box in Nothing's editor`.
