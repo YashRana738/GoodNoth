@@ -12,5 +12,5 @@
     <string name="clock_faces">Clock faces</string>
     <string name="overlays">Overlays</string>
     <string name="overlay_test">Test overlay (tall QS tiles)</string>
-    <string name="fabricate_qs_corner">Fabricate: QS corner radius 8dp</string>
+    <string name="fabricate_qs_columns">Fabricate: split-shade QS columns = 6</string>
 </resources>

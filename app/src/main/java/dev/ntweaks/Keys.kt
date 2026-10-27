@@ -14,4 +14,9 @@ object Keys {
 
     const val F_SB_CLOCK = "sb_clock"
     const val F_DEBUG_BOGUS = "debug_bogus"
+    const val F_CLOCK_WALLPAPER = "clock_wallpaper"
+    const val F_CLOCK_LIST = "clock_list"
+    const val F_CLOCK_CREATE = "clock_create"
+    const val F_CLOCK_DRAW = "clock_draw"
+    const val F_CLOCK_DEPTH = "clock_depth"
 }

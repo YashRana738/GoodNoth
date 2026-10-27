@@ -19,7 +19,7 @@
             app:title="@string/overlay_test" />
 
         <Preference
-            app:key="fabricate_qs_corner"
-            app:title="@string/fabricate_qs_corner" />
+            app:key="fabricate_qs_columns"
+            app:title="@string/fabricate_qs_columns" />
     </PreferenceCategory>
 </PreferenceScreen>

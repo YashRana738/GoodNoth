@@ -43,12 +43,12 @@ class SettingsFragment : RemotePrefsFragment() {
             root("cmd overlay ${if (on as Boolean) "enable" else "disable"} --user 0 $TEST_OVERLAY") {}
             true
         }
-        findPreference<Preference>("fabricate_qs_corner")!!.setOnPreferenceClickListener {
-            // 0x05 = TYPE_DIMENSION; 0x801 = 8 << 8 | COMPLEX_UNIT_DIP
+        findPreference<Preference>("fabricate_qs_columns")!!.setOnPreferenceClickListener {
+            // The shell only fabricates int-like types (0x10..0x1f) and strings; dimens need an overlay APK.
             root(
-                "cmd overlay fabricate --target com.android.systemui --name $QS_CORNER " +
-                    "com.android.systemui:dimen/qs_corner_radius 0x05 0x801 && " +
-                    "cmd overlay enable --user 0 com.android.shell:$QS_CORNER",
+                "cmd overlay fabricate --target com.android.systemui --name $QS_COLUMNS " +
+                    "com.android.systemui:integer/quick_settings_split_shade_num_columns 0x10 6 && " +
+                    "cmd overlay enable --user 0 com.android.shell:$QS_COLUMNS",
             ) { Toast.makeText(requireContext(), "Applied", Toast.LENGTH_SHORT).show() }
             true
         }
@@ -65,7 +65,7 @@ class SettingsFragment : RemotePrefsFragment() {
 
     private companion object {
         const val TEST_OVERLAY = "dev.ntweaks.overlay.test"
-        const val QS_CORNER = "ntweaks_qs_corner_radius"
+        const val QS_COLUMNS = "ntweaks_qs_split_columns"
     }
 }
 

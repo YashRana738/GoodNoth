@@ -123,3 +123,14 @@ adb logcat -s NTweaks
   `com.franco.kernel`), and `onPackageReady` can fire twice. Install hooks only in `onPackageLoaded` when
   `param.isFirstPackage`.
 - compileSdk must be 37: libxposed `service`/`interface` 102.0.0 require it. min/target SDK stay 36.
+
+## Fabricated overlays (verified 2026-10-27)
+
+- `cmd overlay fabricate` only takes int-like types (`0x10`–`0x1f`, e.g. `0x10` int, `0x12` bool, `0x1c` color) or the
+  names `color`/`string`/`drawable`. Dimens (`0x05`) are rejected ("dataType is out of range of [16, 31]"), so
+  dimens, fonts and layouts go in overlay APKs in the KSU module.
+- Created through `su` (app or adb) they are owned by `com.android.shell`: enable `com.android.shell:<name>`.
+- Stored as `/data/resource-cache/com.android.shell-<name>-XXXX.frro` (+ idmap), the same place as Nothing's
+  Monet overlays, so they persist across reboots. There is no shell command to delete one; remove the `.frro`
+  and idmap files as root (OverlayManager forgets it at next boot). Re-fabricating the same name leaves the old
+  file behind.
