@@ -35,16 +35,30 @@ object ColorResolver {
     private const val WHITE = -1
     private const val BLACK = -0x1000000
 
-    /** The colour a face should draw with, given Nothing's own choice ([nothingColor]) and the context. */
-    fun resolve(p: ColorPrefs, nothingColor: Int, regionDark: Boolean, dozing: Boolean, monetDark: Int, monetLight: Int): Int {
-        val base = when {
-            dozing && p.aod == "white" -> WHITE
-            p.mode == "custom" -> p.color
-            p.mode == "monet" -> if (regionDark) monetDark else monetLight
-            else -> nothingColor
+    /**
+     * What a face draws with, given Nothing's own colour ([nothingColor]) and the context; [wallpaperMonet] gives the
+     * system accent for a dark (true) or light region. On AOD, "white" wins and gradient/glass flatten.
+     */
+    fun ink(p: ColorPrefs, nothingColor: Int, regionDark: Boolean, dozing: Boolean, wallpaperMonet: (dark: Boolean) -> Int): Ink {
+        fun a(c: Int, factor: Float = 1f) = (c and 0xFFFFFF) or ((255 * factor * p.alpha / 100f).roundToInt() shl 24)
+        if (dozing && p.aod == "white") return Ink.Solid(a(WHITE))
+        val ink = when (p.mode) {
+            "custom" -> Ink.Solid(a(p.color))
+            "monet" -> Ink.Solid(a(if (p.monetSource == "accent") MonetTones.tone(p.seed, if (regionDark) 80 else 40) else wallpaperMonet(regionDark)))
+            "gradient" -> Ink.Gradient(a(p.color), a(p.color2), p.vertical)
+            "glass" -> Ink.Glass(a(WHITE, 0.35f))
+            else -> Ink.Solid(a(nothingColor))
         }
-        return (base and 0xFFFFFF) or ((255 * p.alpha / 100f).roundToInt() shl 24)
+        return if (!dozing) ink else when (ink) {
+            is Ink.Gradient -> Ink.Solid(ink.color)
+            is Ink.Glass -> Ink.Solid(a(WHITE))
+            is Ink.Solid -> ink
+        }
     }
+
+    /** The flat colour a face should draw with; see [ink]. */
+    fun resolve(p: ColorPrefs, nothingColor: Int, regionDark: Boolean, dozing: Boolean, monetDark: Int, monetLight: Int): Int =
+        ink(p, nothingColor, regionDark, dozing) { if (it) monetDark else monetLight }.color
 
     /** Like [resolve], but only for Nothing's pure white/black; any other colour is a design accent and stays. */
     fun recolor(p: ColorPrefs, original: Int, regionDark: Boolean, dozing: Boolean, monetDark: Int, monetLight: Int): Int =
