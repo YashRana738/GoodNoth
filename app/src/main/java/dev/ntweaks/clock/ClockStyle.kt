@@ -35,6 +35,7 @@ data class ClockStyle(
     val font: FontSpec, val weight: Int,
     val warp: Boolean, val gapDp: Int,
     val anim: String, val hideWidgets: String,
+    val width: Float = 1f,
 ) {
     companion object {
         private val ANIMS = setOf("none", "slide", "fade", "roll", "blur")
@@ -48,7 +49,8 @@ data class ClockStyle(
                 ?: if (face == FaceList.DEPTH || face == null) float(k, def, lo, hi) else def
             fun choice(k: String, def: String, of: Set<String>) = (all[k] as? String)?.takeIf { it in of } ?: def
             return ClockStyle(
-                scale = layout(Keys.CLOCK_SCALE, if (face == FaceList.DEPTH) 2.2f else 1.0f, 0.5f, 3.0f),
+                // Wider than the editor's limits (0.5..3x, 0.3..1 wide): its rubber band briefly goes past them.
+                scale = layout(Keys.CLOCK_SCALE, if (face == FaceList.DEPTH) 2.2f else 1.0f, 0.25f, 4f),
                 dx = layout(Keys.CLOCK_DX, 0f, -0.5f, 0.5f),
                 dy = layout(Keys.CLOCK_DY, 0f, -0.5f, 0.5f),
                 font = FontSpec.parse(all[Keys.CLOCK_FONT] as? String),
@@ -57,6 +59,7 @@ data class ClockStyle(
                 gapDp = int(Keys.CLOCK_GAP, 0, 0, 48),
                 anim = choice(Keys.CLOCK_ANIM, "slide", ANIMS),
                 hideWidgets = choice(Keys.HIDE_WIDGETS, "auto", WIDGETS),
+                width = layout(Keys.CLOCK_WIDTH, 1f, 0.15f, 1.25f),
             )
         }
     }

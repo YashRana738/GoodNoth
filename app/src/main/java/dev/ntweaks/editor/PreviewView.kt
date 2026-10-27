@@ -1,6 +1,7 @@
 package dev.ntweaks.editor
 
 import android.content.Context
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -19,6 +20,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -35,6 +37,7 @@ import dev.ntweaks.clock.WidgetTiles
 import dev.ntweaks.clock.hidesWidgets
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
@@ -158,15 +161,6 @@ class PreviewView(context: Context) : FrameLayout(context) {
         return DepthWarp.clearance(top, rect.top.toInt(), rect.height().toInt(), (style().gapDp * dp).toInt())
     }
 
-    /**
-     * Whether the clock may go to [next]: the subject must leave the top [DepthWarp.MIN_FRACTION] of it clear, so
-     * it never covers much of the clock or squeezes the digits. A move that improves things is always allowed.
-     */
-    private fun depthAllows(next: RectF): Boolean {
-        val c = clearance(next)
-        return c >= DepthWarp.MIN_FRACTION || c >= (clockRect()?.let(::clearance) ?: c)
-    }
-
     fun setClock(view: View?, faceId: String?) {
         clockSlot.removeAllViews()
         clock = view
@@ -249,8 +243,9 @@ class PreviewView(context: Context) : FrameLayout(context) {
         return RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()).also { v.matrix.mapRect(it); it.offset(v.left.toFloat(), v.top.toFloat()) }
     }
 
-    /** Where the clock may go: from the date row down to just above the shortcut buttons. */
-    private fun allowed() = EditorGeometry.Area(0, dateTop(), displayW, (shortcutRect("bottom_start").top - 16 * dp / fit).toInt())
+    /** Where the clock may go: from under the date (its row, when hidden) down to 35% of the screen. */
+    private fun allowed() = EditorGeometry.Area(0, if (draft?.getBoolean(Keys.DATE_SHOW, true) != false) clockTop() else dateTop(),
+        displayW, (displayH * 0.35f).toInt())
 
     private fun style() = ClockStyle.read(draft?.all ?: emptyMap<String, Any>(), face)
 
@@ -267,15 +262,21 @@ class PreviewView(context: Context) : FrameLayout(context) {
 
     // ---- touch ---------------------------------------------------------------------------------------------
 
-    private enum class Mode { NONE, MOVE, RESIZE }
+    /** The clock's layout prefs for this face; [width] only matters for NTweaks' faces (Nothing's scale evenly). */
+    private data class Box(val dx: Float, val dy: Float, val scale: Float, val width: Float)
+
+    private enum class Mode { NONE, MOVE, RESIZE, PINCH }
     private var mode = Mode.NONE
     private var downX = 0f
     private var downY = 0f
-    private var startDx = 0f
-    private var startDy = 0f
-    private var startScale = 1f
-    private var startDist = 1f
+    private var topCorner = false
+    private var pinchFactor = 1f
+    private var startBox = Box(0f, 0f, 1f, 1f)
     private var startRect: RectF? = null
+    private var startValid = true
+    private var good = startBox  // the last layout within every rule
+    private var shown = startBox // what's drawn: [good] plus a rubber-banded overshoot
+    private var settle: ValueAnimator? = null
 
     private fun sx(x: Float) = (x - screen.translationX) / fit
     private fun sy(y: Float) = (y - screen.translationY) / fit
@@ -300,7 +301,7 @@ class PreviewView(context: Context) : FrameLayout(context) {
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (clockRect()?.contains(sx(e.x), sy(e.y)) != true) return false
             write {
-                listOf(Keys.CLOCK_SCALE, Keys.CLOCK_DX, Keys.CLOCK_DY).forEach { k ->
+                listOf(Keys.CLOCK_SCALE, Keys.CLOCK_DX, Keys.CLOCK_DY, Keys.CLOCK_WIDTH).forEach { k ->
                     remove(Keys.perFace(k, face))
                     if (face == FaceList.DEPTH) remove(k) // Depth's size from before per-face layout
                 }
@@ -312,15 +313,14 @@ class PreviewView(context: Context) : FrameLayout(context) {
 
     private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
-            if (clock == null) return false
-            selected = true
-            mode = Mode.NONE // a pinch replaces any drag in progress
+            if (!begin(Mode.PINCH)) return false // replaces any drag in progress
+            pinchFactor = 1f
             return true
         }
 
         override fun onScale(d: ScaleGestureDetector): Boolean {
-            val s = scaled(style().scale, d.scaleFactor)
-            write { putFloat(Keys.perFace(Keys.CLOCK_SCALE, face), s) }
+            pinchFactor *= d.scaleFactor
+            follow(startBox.copy(scale = startBox.scale * pinchFactor, width = startBox.width * if (custom()) pinchFactor else 1f))
             return true
         }
     })
@@ -336,9 +336,10 @@ class PreviewView(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_MOVE -> when (mode) {
                 Mode.MOVE -> move(e)
                 Mode.RESIZE -> resize(e)
-                Mode.NONE -> {}
+                Mode.NONE, Mode.PINCH -> {}
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (mode != Mode.NONE) springBack()
                 mode = Mode.NONE
                 snappedX = false
                 snappedY = false
@@ -349,54 +350,131 @@ class PreviewView(context: Context) : FrameLayout(context) {
     }
 
     private fun start(e: MotionEvent) {
+        mode = Mode.NONE
         val r = clockRect() ?: return
-        val x = sx(e.x)
-        val y = sy(e.y)
-        val st = style()
-        downX = x; downY = y
-        startDx = st.dx; startDy = st.dy; startScale = st.scale
-        startRect = RectF(r)
+        downX = sx(e.x)
+        downY = sy(e.y)
         val handle = 28 * dp / fit
-        mode = when {
-            selected && corners(r).any { hypot(it.first - x, it.second - y) < handle } -> Mode.RESIZE
-            r.contains(x, y) -> Mode.MOVE
-            else -> Mode.NONE
+        val corner = corners(r).firstOrNull { hypot(it.first - downX, it.second - downY) < handle }
+        val m = when {
+            selected && corner != null -> Mode.RESIZE
+            r.contains(downX, downY) -> Mode.MOVE
+            else -> return
         }
-        startDist = hypot(x - r.centerX(), y - r.top).coerceAtLeast(1f)
-        if (mode != Mode.NONE) { selected = true; parent?.requestDisallowInterceptTouchEvent(true) }
+        topCorner = corner?.second == r.top
+        begin(m)
+        selected = true
+        parent?.requestDisallowInterceptTouchEvent(true)
         overlay.invalidate()
     }
 
-    private fun move(e: MotionEvent) {
-        val r = startRect ?: return
-        val area = EditorGeometry.Area(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
-        var (dx, dy) = EditorGeometry.drag(sx(e.x) - downX, sy(e.y) - downY, area, allowed(), displayW, displayH, startDx, startDy)
-        val threshold = 8 * dp / fit
-        val (snapX, onX) = EditorGeometry.snap(dx, 0f, threshold, displayW.toFloat())
-        val (snapY, onY) = EditorGeometry.snap(dy, 0f, threshold, displayH.toFloat())
-        if ((onX && !snappedX) || (onY && !snappedY)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        snappedX = onX; snappedY = onY
-        dx = snapX; dy = snapY
-        if (!depthAllows(RectF(r).apply { offset((dx - startDx) * displayW, (dy - startDy) * displayH) })) return
-        write { putFloat(Keys.perFace(Keys.CLOCK_DX, face), dx); putFloat(Keys.perFace(Keys.CLOCK_DY, face), dy) }
+    /** Starts a gesture from the clock as it is now. */
+    private fun begin(m: Mode): Boolean {
+        val r = clockRect() ?: return false
+        settle?.cancel()
+        startRect = RectF(r)
+        val st = style()
+        startBox = Box(st.dx, st.dy, st.scale, st.width)
+        good = startBox
+        shown = startBox
+        startValid = valid(startBox)
+        mode = m
+        return true
     }
 
-    private fun resize(e: MotionEvent) {
-        val r = clockRect() ?: return
-        val dist = hypot(sx(e.x) - r.centerX(), sy(e.y) - r.top)
-        write { putFloat(Keys.perFace(Keys.CLOCK_SCALE, face), scaled(startScale, dist / startDist)) }
+    private fun move(e: MotionEvent) {
+        val threshold = 8 * dp / fit
+        val (dx, onX) = EditorGeometry.snap(startBox.dx + (sx(e.x) - downX) / displayW, 0f, threshold, displayW.toFloat())
+        val (dy, onY) = EditorGeometry.snap(startBox.dy + (sy(e.y) - downY) / displayH, 0f, threshold, displayH.toFloat())
+        if ((onX && !snappedX) || (onY && !snappedY)) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        snappedX = onX; snappedY = onY
+        follow(startBox.copy(dx = dx, dy = dy))
     }
 
     /**
-     * [cur] x [factor], kept so the clock's bottom stays in the allowed area (Depth: at most 60% of the screen) and,
-     * on Depth, clear of the subject ([depthAllows]); the current scale when it wouldn't be.
+     * The grabbed corner follows the finger: width about the centre, height from the opposite edge (a top corner
+     * moves the top). Nothing's faces only scale evenly, by whichever of the two changed more.
      */
-    private fun scaled(cur: Float, factor: Float): Float {
-        val r = clockRect() ?: return EditorGeometry.scale(cur, factor)
-        val base = (r.height() / style().scale).toInt()
-        val cap = if (face == FaceList.DEPTH) minOf(3f, displayH * 0.6f / base.coerceAtLeast(1)) else 3f
-        val s = EditorGeometry.scale(cur, factor, max = EditorGeometry.maxScale(r.top.toInt(), base, allowed().bottom, cap))
-        return if (depthAllows(RectF(r).apply { bottom = top + base * s })) s else style().scale // Depth grows down from its top
+    private fun resize(e: MotionEvent) {
+        val r = startRect ?: return
+        val fw = (1 + 2 * (abs(sx(e.x) - r.centerX()) - abs(downX - r.centerX())) / r.width()).coerceAtLeast(0.1f)
+        val pulled = sy(e.y) - downY
+        val fh = (1 + (if (topCorner) -pulled else pulled) / r.height()).coerceAtLeast(0.1f)
+        val f = if (custom() || abs(fh - 1) >= abs(fw - 1)) fh else fw
+        val top = if (topCorner) r.bottom - r.height() * f else r.top
+        follow(startBox.copy(
+            dy = startBox.dy + (top - r.top) / displayH,
+            scale = startBox.scale * f,
+            width = startBox.width * if (custom()) fw else 1f,
+        ))
+    }
+
+    /**
+     * Shows [wanted]: as is when every rule allows it, else the furthest allowed layout towards it (position,
+     * height and width each on their own) plus a rubber band, which [springBack] lets go of.
+     */
+    private fun follow(wanted: Box) {
+        good = if (!startValid) wanted // already out of bounds (an older layout): don't fight it
+        else listOf<(Box) -> Box>(
+            { it.copy(dx = wanted.dx) },
+            { it.copy(dy = wanted.dy, scale = wanted.scale) }, // a top corner moves both together
+            { it.copy(width = wanted.width) },
+        ).fold(good) { g, step -> EditorGeometry.edge(g, step(g), ::lerp, ::valid) }
+        val far = 120 * dp / fit
+        shown = Box(
+            good.dx + EditorGeometry.rubber((wanted.dx - good.dx) * displayW, far) / displayW,
+            good.dy + EditorGeometry.rubber((wanted.dy - good.dy) * displayH, far) / displayH,
+            good.scale + EditorGeometry.rubber(wanted.scale - good.scale, 0.4f),
+            good.width + EditorGeometry.rubber(wanted.width - good.width, 0.15f),
+        )
+        put(shown)
+    }
+
+    /** Lets go of an overshoot: eases back to the last allowed layout. */
+    private fun springBack() {
+        val from = shown
+        val to = good
+        if (from == to) return
+        settle = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 280
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { put(lerp(from, to, it.animatedFraction)) }
+            start()
+        }
+    }
+
+    private fun put(b: Box) = write {
+        putFloat(Keys.perFace(Keys.CLOCK_DX, face), b.dx)
+        putFloat(Keys.perFace(Keys.CLOCK_DY, face), b.dy)
+        putFloat(Keys.perFace(Keys.CLOCK_SCALE, face), b.scale)
+        if (custom()) putFloat(Keys.perFace(Keys.CLOCK_WIDTH, face), b.width)
+    }
+
+    private fun lerp(a: Box, b: Box, t: Float) =
+        Box(a.dx + (b.dx - a.dx) * t, a.dy + (b.dy - a.dy) * t, a.scale + (b.scale - a.scale) * t, a.width + (b.width - a.width) * t)
+
+    /** NTweaks' faces resize by measuring (width and height apart); Nothing's are scaled views. */
+    private fun custom() = face in FaceList.CUSTOM
+
+    /** Where [b] would put the clock, from where it was when the gesture began. */
+    private fun rectOf(b: Box): RectF {
+        val r = startRect ?: return RectF()
+        val h = r.height() / startBox.scale * b.scale
+        val w = if (custom()) r.width() / startBox.width * b.width else r.width() / startBox.scale * b.scale
+        val cx = r.centerX() + (b.dx - startBox.dx) * displayW
+        val top = r.top + (b.dy - startBox.dy) * displayH
+        return RectF(cx - w / 2, top, cx + w / 2, top + h)
+    }
+
+    /**
+     * Every rule: 0.5..3x and 0.3..1 wide; inside [allowed] with the centre in its middle half; on Depth the subject
+     * starts no higher than [DepthWarp.MIN_FRACTION] down the clock, so it never covers much of it or squeezes it.
+     */
+    private fun valid(b: Box): Boolean {
+        val a = allowed()
+        val r = rectOf(b)
+        return b.scale in 0.5f..3f && b.width in 0.3f..1f && r.top >= a.top - 1 && r.bottom <= a.bottom + 1 &&
+            abs(r.centerX() - (a.left + a.right) / 2f) <= (a.right - a.left) / 4f && clearance(r) >= DepthWarp.MIN_FRACTION
     }
 
     private fun corners(r: RectF) = listOf(r.left to r.top, r.right to r.top, r.left to r.bottom, r.right to r.bottom)
@@ -443,12 +521,18 @@ class PreviewView(context: Context) : FrameLayout(context) {
             }
             if (snappedX) canvas.drawLine(px(displayW / 2f), py(0f), px(displayW / 2f), py(displayH.toFloat()), guide)
             if (snappedY) canvas.drawLine(px(0f), py(r.top), px(displayW.toFloat()), py(r.top), guide)
+            val knobs = corners(RectF(px(r.left) + dp, py(r.top), px(r.right) - dp, py(r.bottom)))
             if (selected) {
                 canvas.drawRect(px(r.left) + dp, py(r.top), px(r.right) - dp, py(r.bottom), box)
-                corners(RectF(px(r.left) + dp, py(r.top), px(r.right) - dp, py(r.bottom))).forEach { (x, y) ->
+                knobs.forEach { (x, y) ->
                     canvas.drawCircle(x, y, 6 * dp, knob)
                     canvas.drawCircle(x, y, 6 * dp, knobEdge)
                 }
+            }
+            // A full-width clock's corners sit on the screen edges: keep the system back swipe off its handles.
+            val reach = (28 * dp).toInt()
+            systemGestureExclusionRects = if (!selected) emptyList() else knobs.map { (x, y) ->
+                Rect(x.toInt() - reach, y.toInt() - reach, x.toInt() + reach, y.toInt() + reach)
             }
             val top = widgetsTop() ?: return canvas.drawText("Widgets hidden", px(displayW / 2f), py(r.bottom) + 18 * dp, hint)
             val rects = widgetRects(top)

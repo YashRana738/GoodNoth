@@ -124,9 +124,11 @@ object FaceDrawHook {
         m.hook(base.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
             val result = chain.proceed()
             val v = chain.thisObject as View
-            // NTweaks' faces grow by measuring taller (crisp text); Nothing's are scaled as views by ClockLayoutHook.
+            // NTweaks' faces resize by measuring (crisp text), taller and narrower apart; Nothing's are scaled as
+            // views by ClockLayoutHook.
             FaceCreateHook.faceOf[v]?.let { face ->
-                setMeasured.invoke(v, v.measuredWidth, (v.measuredHeight * ClockStyle.read(prefs.all, face).scale).toInt())
+                val st = ClockStyle.read(prefs.all, face)
+                setMeasured.invoke(v, (v.measuredWidth * st.width).toInt(), (v.measuredHeight * st.scale).toInt())
             }
             result
         }

@@ -19,6 +19,7 @@ object Keys {
     const val CLOCK_SCALE = "clock_scale"           // Float 0.5..3, x Nothing's size
     const val CLOCK_DX = "clock_dx"                 // Float -0.5..0.5, fraction of screen width
     const val CLOCK_DY = "clock_dy"                 // Float -0.5..0.5, fraction of screen height
+    const val CLOCK_WIDTH = "clock_width"           // Float 0.3..1, fraction of screen width (NTweaks' faces)
     const val CLOCK_FONT = "clock_font"             // FontSpec.encode()
     const val CLOCK_WEIGHT = "clock_weight"         // 100..900
     const val CLOCK_WARP = "clock_warp"             // Boolean
@@ -33,7 +34,7 @@ object Keys {
     const val GLASS_VERSION = "glass_version"           // Long, bumped when glass_frame.png is rewritten
     val CLOCK_KEYS = setOf(
         CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_ALPHA, CLOCK_COLOR_AOD,
-        CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM, HIDE_WIDGETS,
+        CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_WIDTH, CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM, HIDE_WIDGETS,
         CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, PREVIEW_SHIFT, GLASS_VERSION,
     )
 

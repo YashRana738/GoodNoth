@@ -32,6 +32,12 @@ class ClockStyleTest {
         assertEquals(defaults, ClockStyle.read(all, "NSEGMENTS"))
     }
 
+    @Test fun widthIsPerFace() {
+        assertEquals(0.6f, ClockStyle.read(mapOf("clock_width@NTWEAKS_DEPTH" to 0.6f), "NTWEAKS_DEPTH").width)
+        assertEquals(1f, ClockStyle.read(mapOf("clock_width@NTWEAKS_DEPTH" to 0.6f), "NTWEAKS_DOT_SECONDS").width)
+        assertEquals(1f, ClockStyle.read(mapOf("clock_width@NTWEAKS_DEPTH" to 2f), "NTWEAKS_DEPTH").width)
+    }
+
     @Test fun oldDepthWeightIgnored() =
         assertEquals(600, ClockStyle.read(mapOf("depth_weight" to 300), "NTWEAKS_DEPTH").weight)
 

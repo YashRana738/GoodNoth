@@ -46,7 +46,8 @@ object ClockLayoutHook {
         // Moved by its layout position, not translation: Nothing slides the clock in with translation (wake,
         // re-lock), and the warp ignores translation to measure where the clock rests. The parent sets the frame
         // again on every layout, so the offset doesn't add up.
-        v.offsetLeftAndRight(l + (style.dx * screen.widthPixels).toInt() - v.left)
+        val centre = (((v.parent as? View)?.width ?: 0) - 2 * l - v.width).coerceAtLeast(0) / 2 // a narrowed face sits mid-slot
+        v.offsetLeftAndRight(l + centre + (style.dx * screen.widthPixels).toInt() - v.left)
         v.offsetTopAndBottom(t + (style.dy * screen.heightPixels).toInt() - v.top)
         // Let a bigger or moved clock draw outside its slot.
         (v.parent as? ViewGroup)?.clipChildren = false

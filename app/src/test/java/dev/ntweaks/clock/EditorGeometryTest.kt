@@ -1,45 +1,22 @@
 package dev.ntweaks.clock
 
-import dev.ntweaks.clock.EditorGeometry.Area
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorGeometryTest {
-    // 1080 x 2412 screen; clock 1080 x 400 at y 300 (dx = dy = 0); it may move inside 0,126 .. 1080,2000.
-    private val clock = Area(0, 300, 1080, 700)
-    private val allowed = Area(0, 126, 1080, 2000)
-
-    @Test fun dragMoves() {
-        val narrow = Area(200, 300, 880, 700)
-        val (dx, dy) = EditorGeometry.drag(108f, 0f, narrow, allowed, 1080, 2412, 0f, 0f)
-        assertEquals(0.1f, dx, 1e-6f)
-        assertEquals(0f, dy, 1e-6f)
+    @Test fun rubberGivesLessThanPulled() {
+        assertEquals(0f, EditorGeometry.rubber(0f, 100f))
+        assertEquals(5.2f, EditorGeometry.rubber(10f, 100f), 0.1f) // about half at first
+        assertTrue(EditorGeometry.rubber(10_000f, 100f) < 100f)
+        assertEquals(-EditorGeometry.rubber(40f, 100f), EditorGeometry.rubber(-40f, 100f))
     }
 
-    @Test fun dragClampsToArea() {
-        val (_, dy) = EditorGeometry.drag(0f, -1000f, clock, allowed, 1080, 2412, 0f, 0f)
-        assertEquals(-174f / 2412, dy, 1e-6f) // top stops at 126
-        val (dx, _) = EditorGeometry.drag(500f, 0f, clock, allowed, 1080, 2412, 0f, 0f)
-        assertEquals(0.25f, dx, 1e-6f) // full width: its centre stays in the middle half (270 px either way)
-    }
-
-    @Test fun dragKeepsCurrentOffset() {
-        val (_, dy) = EditorGeometry.drag(0f, 241.2f, clock, allowed, 1080, 2412, 0f, 0.1f)
-        assertEquals(0.2f, dy, 1e-6f)
-    }
-
-    @Test fun scaleClamps() {
-        assertEquals(3f, EditorGeometry.scale(2.5f, 2f))
-        assertEquals(0.5f, EditorGeometry.scale(0.6f, 0.5f))
-        assertEquals(1.5f, EditorGeometry.scale(1f, 1.5f))
-    }
-
-    @Test fun maxScaleKeepsBottomInArea() {
-        assertEquals(3f, EditorGeometry.maxScale(top = 300, height = 400, allowedBottom = 2000, cap = 3f))
-        assertEquals(1.25f, EditorGeometry.maxScale(top = 1500, height = 400, allowedBottom = 2000, cap = 3f))
-        assertEquals(1f, EditorGeometry.maxScale(top = 1900, height = 400, allowedBottom = 2000, cap = 3f)) // never below 1x
+    @Test fun edgeStopsAtTheLimit() {
+        val lerp = { a: Float, b: Float, t: Float -> a + (b - a) * t }
+        assertEquals(5f, EditorGeometry.edge(0f, 5f, lerp) { it <= 7f })
+        assertEquals(7f, EditorGeometry.edge(0f, 10f, lerp) { it <= 7f }, 0.01f)
     }
 
     @Test fun snapWithinThreshold() {
