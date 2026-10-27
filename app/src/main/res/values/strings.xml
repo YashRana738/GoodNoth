@@ -1,4 +1,16 @@
 <resources>
     <string name="app_name">NTweaks</string>
     <string name="xposed_description">Systemless UI tweaks for Nothing OS: clock faces, colours, status bar.</string>
+    <string name="not_active">NTweaks isn\'t active in Vector — enable it and scope SystemUI + Nothing Wallpaper</string>
+    <string name="restart_systemui">Restart SystemUI</string>
+    <string name="feature_status">Feature status</string>
+    <string name="all_active">All features active</string>
+    <string name="unsupported">Unsupported on this build:</string>
+    <string name="sb_clock_pattern">Status bar clock pattern</string>
+    <string name="sb_clock_pattern_hint">e.g. HH:mm:ss or EEE h:mm. Empty = stock.</string>
+    <string name="invalid_pattern">Invalid pattern</string>
+    <string name="clock_faces">Clock faces</string>
+    <string name="overlays">Overlays</string>
+    <string name="overlay_test">Test overlay (tall QS tiles)</string>
+    <string name="fabricate_qs_corner">Fabricate: QS corner radius 8dp</string>
 </resources>

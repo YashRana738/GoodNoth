@@ -13,3 +13,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "NTweaks"
 include(":app")
+include(":overlays:test")
