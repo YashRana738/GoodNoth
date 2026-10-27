@@ -20,6 +20,7 @@ import android.widget.ImageView
 import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.EditorGeometry
+import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.hidesWidgets
 import kotlin.math.hypot
 
@@ -170,7 +171,7 @@ class PreviewView(context: Context) : FrameLayout(context) {
         }
 
         override fun onScale(d: ScaleGestureDetector): Boolean {
-            val s = EditorGeometry.scale(style().scale, d.scaleFactor)
+            val s = scaled(style().scale, d.scaleFactor)
             write { putFloat(Keys.CLOCK_SCALE, s) }
             return true
         }
@@ -234,7 +235,15 @@ class PreviewView(context: Context) : FrameLayout(context) {
     private fun resize(e: MotionEvent) {
         val r = clockRect() ?: return
         val dist = hypot(sx(e.x) - r.centerX(), sy(e.y) - r.top)
-        write { putFloat(Keys.CLOCK_SCALE, EditorGeometry.scale(startScale, dist / startDist)) }
+        write { putFloat(Keys.CLOCK_SCALE, scaled(startScale, dist / startDist)) }
+    }
+
+    /** [cur] x [factor], kept so the clock's bottom stays in the allowed area (Depth: at most 60% of the screen). */
+    private fun scaled(cur: Float, factor: Float): Float {
+        val r = clockRect() ?: return EditorGeometry.scale(cur, factor)
+        val base = (r.height() / style().scale).toInt()
+        val cap = if (face == FaceList.DEPTH) minOf(3f, displayH * 0.6f / base.coerceAtLeast(1)) else 3f
+        return EditorGeometry.scale(cur, factor, max = EditorGeometry.maxScale(r.top.toInt(), base, allowed().bottom, cap))
     }
 
     private fun corners(r: RectF) = listOf(r.left to r.top, r.right to r.top, r.left to r.bottom, r.right to r.bottom)

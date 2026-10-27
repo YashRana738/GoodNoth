@@ -99,10 +99,8 @@ class LockEditorActivity : AppCompatActivity() {
                 src.error?.let(::toast)
                 appliedFace = current
                 dark = isDark
-                cutout = src.cutout
+                cutout = src.cutout?.takeIf { src.depth } // the file outlives a switched-off depth effect
                 preview.setWallpaper(src.wallpaper)
-                // ponytail: the cut-out shows for every face whenever Nothing has one; Nothing hides it when depth is
-                // switched off, which this doesn't detect (a stale file would still show).
                 ClockHost.setSubject(cutout, preview.setSubject(cutout, true))
                 tabs = EditorTabs(this, draft, current, preview::refresh) { pickFont.launch(FONT_TYPES) }
                     .also { findViewById<FrameLayout>(R.id.controls).addView(it.view) }

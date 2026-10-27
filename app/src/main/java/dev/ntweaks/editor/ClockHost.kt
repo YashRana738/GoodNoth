@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import dev.ntweaks.Keys
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.Constructor
 
 /**
@@ -36,6 +37,8 @@ object ClockHost {
     }
 
     fun load(context: Context, prefs: SharedPreferences, root: View): Boolean = runCatching {
+        // SystemUI's clocks call hidden framework methods (e.g. Nothing's Utils.isSupportNdot) that an app may not.
+        HiddenApiBypass.addHiddenApiExemptions("L")
         val ctx = context.createPackageContext("com.android.systemui", Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
         val cl = ctx.classLoader
         attach(cl, prefs, root)

@@ -22,7 +22,7 @@ class EditorGeometryTest {
         val (_, dy) = EditorGeometry.drag(0f, -1000f, clock, allowed, 1080, 2412, 0f, 0f)
         assertEquals(-174f / 2412, dy, 1e-6f) // top stops at 126
         val (dx, _) = EditorGeometry.drag(500f, 0f, clock, allowed, 1080, 2412, 0f, 0f)
-        assertEquals(0f, dx, 1e-6f) // already full width: can't move sideways
+        assertEquals(0.25f, dx, 1e-6f) // full width: its centre stays in the middle half (270 px either way)
     }
 
     @Test fun dragKeepsCurrentOffset() {
@@ -34,6 +34,12 @@ class EditorGeometryTest {
         assertEquals(3f, EditorGeometry.scale(2.5f, 2f))
         assertEquals(0.5f, EditorGeometry.scale(0.6f, 0.5f))
         assertEquals(1.5f, EditorGeometry.scale(1f, 1.5f))
+    }
+
+    @Test fun maxScaleKeepsBottomInArea() {
+        assertEquals(3f, EditorGeometry.maxScale(top = 300, height = 400, allowedBottom = 2000, cap = 3f))
+        assertEquals(1.25f, EditorGeometry.maxScale(top = 1500, height = 400, allowedBottom = 2000, cap = 3f))
+        assertEquals(1f, EditorGeometry.maxScale(top = 1900, height = 400, allowedBottom = 2000, cap = 3f)) // never below 1x
     }
 
     @Test fun snapWithinThreshold() {

@@ -5,7 +5,8 @@ object Root {
     data class Result(val code: Int, val out: String)
 
     fun run(cmd: String): Result = runCatching {
-        val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+        // -M: the global mount namespace, where other apps' data is visible.
+        val p = ProcessBuilder("su", "-M", "-c", cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText()
         Result(p.waitFor(), out.trim())
     }.getOrElse { Result(-1, it.toString()) }
