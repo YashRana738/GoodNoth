@@ -29,6 +29,10 @@ Source: SystemUI 16.0.0 from `B4.1-260818-1726`, decompiled with jadx 1.5.6 (dex
 | NSEGMENTS | `NSEGMENTS` | only on Community Edition (`Asteroids`) or with `NTF_COMMUNITY_KEYGUARD_CLOCK` |
 | NDOT, NTYPE, LONDON_UG | `NDOT`, `DEFAULT`, `LONDON_UG` | not listed (pre-16B versions); NTYPE shares the `DEFAULT` ID |
 
+User confirmed 9 faces in the picker on this phone, so both feature flags are on: NSEGMENTS and
+OLD_QUICKLOOK are listed. That leaves NDOT, NTYPE and LONDON_UG (pre-16B) hidden, plus
+`QuickLookClockView` (ID `QUICKLOOK`), which has a view and an ID string but no `NTClockType` entry.
+
 All views live in `com.nothing.systemui.shared.clocks.view` and extend `NTClockView`, which is
 abstract with `drawClock(Canvas)`. The faces draw on a canvas; they are not view trees.
 
