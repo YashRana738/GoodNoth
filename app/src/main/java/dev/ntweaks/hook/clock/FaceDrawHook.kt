@@ -76,7 +76,7 @@ object FaceDrawHook {
             val drawn = runCatching {
                 val style = ClockStyle.read(prefs.all, face)
                 val r = renderer(m, v, st, face, style)
-                val cal = Calendar.getInstance()
+                val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, prefs.getInt(Keys.PREVIEW_SHIFT, 0).coerceIn(-1, 1)) }
                 val is24 = DateFormat.is24HourFormat(v.context)
                 val text = r.text(FaceState(cal, is24, asleepNow, dark(v)))
                 val now = SystemClock.uptimeMillis()

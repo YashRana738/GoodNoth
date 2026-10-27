@@ -85,4 +85,12 @@ class DraftPrefsTest {
         d.commitTo(target)
         assertEquals(mapOf("clock_scale" to 2f, "clock_anim" to "fade", "clock_color" to 5), target.map)
     }
+
+    @Test fun previewKeysNeverCommitted() {
+        val d = DraftPrefs(emptyMap<String, Any>())
+        d.edit().putInt("preview_shift_min", 1).putString("clock_anim", "blur").apply()
+        val target = MapPrefs()
+        d.commitTo(target)
+        assertEquals(mapOf("clock_anim" to "blur"), target.map)
+    }
 }

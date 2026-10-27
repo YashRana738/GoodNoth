@@ -20,9 +20,10 @@ class DraftPrefs(source: Map<String, *>) : SharedPreferences {
         changed.clear()
     }
 
+    /** Writes the edited keys to [target]; editor-only `preview_` keys never leave the draft. */
     fun commitTo(target: SharedPreferences) {
         val e = target.edit()
-        changed.forEach { (k, v) ->
+        changed.filterKeys { !it.startsWith("preview_") }.forEach { (k, v) ->
             when (v) {
                 null -> e.remove(k)
                 is String -> e.putString(k, v)
