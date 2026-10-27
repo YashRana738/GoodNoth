@@ -6,26 +6,29 @@ Depends on: Phase 1 clock faces (`2026-10-27-ntweaks-clock-faces-design.md`)
 
 ## Goal
 
-Move clock picking out of Nothing's Wallpaper app and into NTweaks, as a visual lock screen editor that looks
-like Nothing OS, and make the Depth (warp) clock look and behave like One UI 9's adaptive clock:
+Move clock editing out of Nothing's Wallpaper app and into NTweaks, as a hands-on lock screen editor like
+Samsung's One UI lock screen editor, styled like Nothing OS, and make the Depth (warp) clock look and behave like
+One UI 9's adaptive clock:
 
-1. A live preview of the user's own lock screen (wallpaper, subject cut-out, clock).
-2. For NTweaks faces: size, position, font (bundled, phone, or imported), weight, warp on/off, gap to subject.
+1. An editor that draws the user's lock screen (wallpaper, real clock, subject cut-out) and lets them **drag the
+   clock to move it and pinch or pull its handles to resize it**, plus pick face, font, colour and style.
+2. Size and position work for every face; font, weight, warp and gap for NTweaks faces.
 3. Big clocks hide Nothing's lock screen widgets area.
 4. Depth uses a One UI–like font and can sit right against the subject.
-5. On AOD, Depth becomes a plain tall clock (no warp); on wake it morphs back into the warp, smoothly, frame by
+5. NTweaks faces animate the digits that change.
+6. On AOD, Depth becomes a plain tall clock (no warp); on wake it morphs back into the warp, smoothly, frame by
    frame at the display rate (60–120 fps).
-6. Fix the current AOD glitch: digits go short on AOD and stay short until a later redraw.
+7. Fix the current AOD glitch: digits go short on AOD and stay short until a later redraw.
 
 ## Decisions (made by the user)
 
-- The editor covers **all faces**. Nothing's faces get name cards and the colour options; NTweaks faces get a
-  live preview and every option.
+- The editor covers **all faces**, each shown as the real clock.
+- The preview is **drawn by NTweaks** and is interactive (drag, resize), Samsung style. Not SystemUI's
+  embedded live surface.
 - Fonts: **bundled + import**. Bundled OFL fonts: Inter Tight (default), Outfit, Manrope. Phone fonts from
   `/system/fonts` are listed too (Roboto Flex has a condensed preset). "Import font…" takes any .ttf/.otf.
-- Height means **size + position**: two sliders.
-- Preview approach **A**: NTweaks draws the preview itself with the same renderer code SystemUI runs. Embedding
-  SystemUI's own keyguard preview (B) is a possible later upgrade.
+- Clock **size + position**, set by direct manipulation.
+- Digit-change animations for NTweaks faces.
 - UI style follows Nothing OS: black/white surface, Ndot-57 headings, monochrome controls, red `#D71921` for the
   selected item, rounded cards, dotted dividers.
 
@@ -35,50 +38,90 @@ Opened as **Lock screen** from NTweaks' main settings; it replaces the "Choose f
 
 ```
 ┌──────────────────────────────┐
-│  LOCK SCREEN          [Apply]│
-│   ┌──────────────────────┐   │
-│   │  12:00  (preview)    │   │  wallpaper + subject + clock, phone-shaped
-│   │      ⌒ subject ⌒     │   │
-│   └──────────────────────┘   │
-│  ◀ [Depth][Dot][NSeg][…] ▶   │  face carousel
-│  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─   │
-│  STYLE  SIZE  FONT  COLOUR   │  Nothing faces: COLOUR only
+│ Cancel     LOCK SCREEN   Done│  Ndot heading
+│ ┌──────────────────────────┐ │
+│ │ ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐  │ │  tap the clock: selection box,
+│ │ ◻   1 2 : 0 0           ◻ │ │  drag inside to move,
+│ │ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘  │ │  drag a corner ◻ or pinch to resize
+│ │         ⌒ subject ⌒      │ │  wallpaper + subject, full-screen scale
+│ │                          │ │
+│ └──────────────────────────┘ │
+│  ◀ [Depth][Dot][NSeg][…] ▶   │  face carousel, real mini clocks
+│  FACE  FONT  COLOUR  STYLE   │  FONT/STYLE only for NTweaks faces
 │  …controls for the tab…      │
 └──────────────────────────────┘
 ```
 
-- **Carousel:** every face ID from today's list. NTweaks faces show a live mini render; Nothing's faces show a
-  name card in Ndot (Nothing's Wallpaper app has no per-face thumbnails, only `clock_default_thumbnail`). The
-  applied face is marked.
-- **Tapping a face** previews it. **Apply** writes `lock_screen_custom_clock_face` through `Root`, as today.
-- **Sliders and switches** save immediately to remote prefs; the hooks redraw live. Only the face switch
-  waits for Apply.
-- **SIZE tab:** Size (% of screen height), Position (dp up/down), Hide widgets area (Auto / On / Off).
-- **STYLE tab:** Warp around subject, Gap to subject, Weight.
-- **FONT tab:** one row per font, each sample drawn in that font; last row "Import font…" (Storage Access
-  Framework `OpenDocument`, `font/*` plus `application/octet-stream`).
-- **COLOUR tab:** today's colour mode, colour dialog, transparency, AOD colour.
+### Interaction (Samsung style)
 
-The preview needs the user's wallpaper and Nothing's subject cut-out. On opening the editor (and on "Refresh
-wallpaper"), the app copies the first existing of `/data/system/users/0/wallpaper_lock_orig`, `wallpaper_lock`, `wallpaper_orig`, `wallpaper` and
-`/data/system/users/0/depth_effect_wallpaper` into its cache via `Root`. The preview places the cut-out at the
-same screen offset SystemUI uses (scaled to the preview), so the subject lookup in the preview reads the
-bitmap directly.
+- **Tap the clock** → a dashed selection box with four corner handles; tap outside to deselect.
+- **Drag inside the box** → moves the clock (x and y). It stays inside the allowed area: below the status bar,
+  above the shortcuts/indication area, inside the screen sides.
+- **Drag a corner handle, or pinch with two fingers** → resizes, keeping proportions, from 0.5× to 3× Nothing's
+  default size (Depth: up to 60% of screen height).
+- **Snap guides:** a vertical centre line and the default position; within 8 dp the clock snaps, the guide
+  shows, and the phone ticks (`HapticFeedbackConstants.CLOCK_TICK`).
+- **Double-tap the box** → reset size and position.
+- **Cancel** discards; **Done** writes everything (face, size, position, font, colour, style) and applies the
+  face. Until Done, nothing on the real lock screen changes.
+- When the clock grows into the widgets area and `hide_widgets` is `auto`, the editor shows a small "Widgets
+  hidden" hint where the widgets were.
+
+### Tabs
+
+- **FACE:** carousel of every face ID from today's list, each a real mini clock; current selection outlined
+  red; the applied face marked.
+- **FONT** (NTweaks faces): one row per font, each sample drawn in that font; weight slider; last row
+  "Import font…" (Storage Access Framework `OpenDocument`, `font/*` plus `application/octet-stream`).
+- **COLOUR:** today's colour mode, colour dialog, transparency, AOD colour.
+- **STYLE:** Warp around subject, Gap to subject (Depth), Digit animation (NTweaks faces), Hide widgets area
+  (Auto / On / Off).
+
+### How the preview is drawn
+
+The preview is a full-screen-sized layout (the device's real width × height) scaled down to fit, so
+positions and sizes map 1:1 to the lock screen. Layers, bottom to top, as on the real lock screen:
+
+1. The lock wallpaper, center-cropped as Android does.
+2. The clock view.
+3. Nothing's subject cut-out at its real screen offset, only when `depth_effect_state` is 1.
+
+The wallpaper and cut-out come from the first existing of `/data/system/users/0/wallpaper_lock_orig`,
+`wallpaper_lock`, `wallpaper_orig`, `wallpaper`, and `/data/system/users/0/depth_effect_wallpaper`, copied into the
+app cache via `Root` when the editor opens and on "Refresh wallpaper". The cut-out's offset is computed from its
+size and the screen size (this device: 1188×2654 at 54,121), not hard-coded.
+
+**Real clocks in the app.** Nothing's clock code is loaded into NTweaks from SystemUI:
+`createPackageContext("com.android.systemui", CONTEXT_INCLUDE_CODE or CONTEXT_IGNORE_SECURITY)`, then
+`NTClockProvider(context, LayoutInflater, resources, false, vibrator).createClock(ClockSettings(id, …))` and
+its large clock view. `dev.ntweaks` is added to the module's `scope.list`, and in its own process the module
+installs the existing clock hooks (`ClockEnvLocator.systemUi(loadedClassLoader)`), so unlocked faces,
+colours and NTweaks faces render in the editor exactly as on the lock screen. The editor ticks the clock every
+minute and pushes the editor's unsaved settings to the hooks through an in-process override (not the remote
+prefs), so Cancel leaves the lock screen untouched. Depth's subject lookup in the editor reads the copied
+cut-out with the preview's own geometry.
+
+**Feasibility probe first:** the plan's first task proves NTweaks can create and draw an `NTClockProvider`
+clock in its own process (class loading, hidden-API access, resources). If it can't, the fallback is: NTweaks
+faces drawn with their renderers, Nothing's faces as name cards in Ndot, and the spec is revised.
 
 ## Settings (remote prefs, group `settings`)
 
 | Key | Type | Default | Applies to |
 |---|---|---|---|
-| `clock_size` | Int, % of screen height, 10–60 | Depth 40, Dot Seconds 0 (= Nothing's height) | NTweaks faces |
-| `clock_offset` | Int, dp, −200…200 | 0 | NTweaks faces |
+| `clock_scale` | Float, 0.5–3.0 (× Nothing's default size) | 1.0; Depth 2.2 | all faces |
+| `clock_dx` | Float, fraction of screen width, −0.5…0.5 | 0 | all faces |
+| `clock_dy` | Float, fraction of screen height, −0.5…0.5 | 0 | all faces |
 | `clock_font` | String: `bundled:<name>`, `system:<file>`, `file:<name>` | `bundled:InterTight` | NTweaks faces |
-| `clock_weight` | Int, 100–900 | 600 | Depth (replaces `depth_weight`) |
+| `clock_weight` | Int, 100–900 | 600 | NTweaks faces (replaces `depth_weight`) |
 | `clock_warp` | Boolean | true | Depth |
 | `clock_gap` | Int, dp, 0–48 | 0 | Depth |
+| `clock_anim` | String: `none`/`slide`/`fade`/`roll` | `slide` | NTweaks faces |
 | `hide_widgets` | String: `auto`/`on`/`off` | `auto` | all |
 
-`auto` hides the widgets area when the applied face is Depth, or any NTweaks face with `clock_size` above
-Nothing's default height. Unknown or out-of-range values fall back to the default.
+Fractions keep positions density-independent. `auto` hides the widgets area when the clock's bottom edge
+(after scale and offset) reaches the widgets area's top, and always for Depth. Unknown or out-of-range values
+fall back to the default.
 
 ## Fonts
 
@@ -94,18 +137,32 @@ Nothing's default height. Unknown or out-of-range values fall back to the defaul
 
 ## SystemUI hooks
 
+### Size and position (all faces)
+
+- NTweaks faces: `onMeasure` uses `clock_scale` × Nothing's default clock height, so text stays crisp.
+- Nothing faces: `scaleX`/`scaleY` = `clock_scale` with the pivot at top-centre; the clock's parent gets
+  `clipChildren = false` so the scaled clock isn't cut off.
+- All faces: `translationX/Y` = `clock_dx/dy` × screen size. Applied on the lock screen and on AOD (Nothing's
+  burn-in shift still adds on top).
+
 ### Depth renderer
 
-- Built from a `ClockStyle` (font, weight, warp, gap) instead of the hard-coded Roboto Flex.
+- Built from a `ClockStyle` (font, weight, warp, gap, animation) instead of the hard-coded Roboto Flex.
 - Format stays `HH:mm` with leading zeros (`DepthWarp.timeText`).
 - **Super close:** gap defaults to 0; minimum digit height drops from 30% to 15% of the clock height; side
   padding comes from the font's own spacing instead of a fixed 10%; subject sampling uses a 2 px grid and alpha
   > 64 (was 4 px and > 128), so digits stop at the outline.
 
-### Size and position
+### Digit animations (NTweaks faces)
 
-`onMeasure` for NTweaks faces uses `clock_size` × screen height (Depth used ×1.8 before); `clock_offset` is
-applied as `translationY` on the face view.
+- When the minute changes, only the digits that differ animate, over 450 ms with a decelerate curve, driven by
+  a `ValueAnimator` (Choreographer frames, so 60/90/120 fps as the display runs):
+  - `slide`: old digit slides up and out, new one slides up and in, clipped to its slot.
+  - `fade`: crossfade.
+  - `roll`: odometer-style vertical roll through the in-between value.
+- Depth: a changed digit also animates its warp height from the old to the new value.
+- No animation while dozing (AOD draws rarely to save power), or when `clock_anim` is `none`.
+- Nothing's faces draw themselves and don't animate; a crossfade for them is out of scope.
 
 ### AOD morph (new) and the AOD glitch
 
@@ -128,16 +185,17 @@ applied as `translationY` on the face view.
 ### Widgets area (new feature `widget_area`)
 
 After `NTWidgetContainerSection.bindData(ConstraintLayout)`, find `nt_widget_host_view_container` and set it
-`GONE` when `hide_widgets` resolves to on, `VISIBLE` otherwise. Re-evaluated when `hide_widgets` changes or a
-face is applied. If the class or view id is missing, the feature reports missing in Feature status, like the
-existing features.
+`GONE` when `hide_widgets` resolves to on, `VISIBLE` otherwise. Re-evaluated when `hide_widgets`, size,
+position or the face changes. If the class or view id is missing, the feature reports missing in Feature status,
+like the existing features.
 
 ## Error handling
 
 - Missing font → default font, one log line.
-- No depth image (feature off or no subject) → unwarped clock, in the preview and on the lock screen.
+- No depth image (feature off or no subject) → unwarped clock, in the editor and on the lock screen.
 - Wallpaper copy fails in the app → preview shows a neutral background and a "Refresh wallpaper" row with the
   error.
+- A Nothing face fails to load in the app → its card shows the face name in Ndot; the rest of the editor works.
 - Renderer exception → falls back to Nothing's drawing for that frame (as today), logs once.
 
 ## Testing
@@ -147,21 +205,28 @@ JVM unit tests:
 - Font spec parser: `bundled:`, `system:`, `file:`, unknown prefix → default.
 - `DepthWarp`: gap 0 lets the digit reach the subject; minimum height 15%; `morphHeight(warp, full, eased)` at
   0, 0.5, 1.
+- Editor geometry: drag clamps to the allowed area; resize clamps to 0.5–3×; snap within 8 dp; screen ↔ preview
+  coordinate mapping round-trips.
+- Changed-digit detection (12:09 → 12:10 animates two digits, 12:59 → 13:00 three).
 - "Big clock" rule for `hide_widgets = auto`.
 - Warp-cache invalidation rule: what changes trigger a recompute and what doesn't (doze amount alone does not).
 
 On-device checks (the user unlocks the phone; notifications are not captured):
-1. The editor previews Depth over the hat wallpaper.
-2. Size, position, gap, weight and font sliders move the preview live and the lock screen after.
-3. Apply switches the face (Depth → NSEGMENTS → Depth).
-4. Gap 0: digits touch the subject.
-5. An imported TTF shows up on the lock screen.
-6. Screen off → AOD shows a plain tall clock; wake → morphs back to warp with no short-digit frame; repeat 5×.
+1. The editor shows the hat wallpaper with the real applied clock and the subject on top.
+2. Dragging and pinching move and resize the clock smoothly; snap guides tick; double-tap resets.
+3. Done → the lock screen matches the editor's layout; Cancel → nothing changes.
+4. A Nothing face (NSEGMENTS) shows in the editor and moves/resizes on the lock screen.
+5. Gap 0: Depth digits touch the subject.
+6. An imported TTF shows up on the lock screen.
+7. A minute change animates only the changed digits (slide, fade, roll).
+8. Screen off → AOD shows a plain tall clock; wake → morphs back to warp with no short-digit frame; repeat 5×.
    `dumpsys gfxinfo com.android.systemui` shows no janky-frame spike during the morph.
-7. Widgets area hidden with Depth, back with NSEGMENTS; `widget_area` in Feature status.
+9. Widgets area hidden with Depth or a big clock, back with a normal-size NSEGMENTS; `widget_area` in Feature
+   status.
 
 ## Out of scope
 
-- Embedding SystemUI's real keyguard preview (approach B).
-- Size, position and font for Nothing's own faces.
+- Embedding SystemUI's real keyguard surface in the editor.
+- Font, weight and animations for Nothing's own faces.
+- Moving other lock screen elements (shortcuts, smartspace, notifications).
 - Editing AOD layout beyond the Depth morph.
