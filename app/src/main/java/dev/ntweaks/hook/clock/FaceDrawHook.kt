@@ -10,6 +10,7 @@ import android.text.format.DateFormat
 import android.util.Log
 import android.view.View
 import dev.ntweaks.Keys
+import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
 import io.github.libxposed.api.XposedModule
@@ -112,7 +113,7 @@ object FaceDrawHook {
     private fun renderer(face: String, prefs: SharedPreferences): FaceRenderer = when (face) {
         DOT -> dotRenderer ?: DotSecondsRenderer(Typeface.createFromFile("/system/fonts/Ndot-57.otf")).also { dotRenderer = it }
         else -> {
-            val weight = prefs.getInt(Keys.DEPTH_WEIGHT, 500)
+            val weight = ClockStyle.read(prefs.all, face).weight
             depthRenderer?.takeIf { it.first == weight }?.second
                 ?: DepthRenderer(weight).also { depthRenderer = weight to it }
         }

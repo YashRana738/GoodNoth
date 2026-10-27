@@ -14,8 +14,11 @@ object FaceList {
         "OLD_QUICKLOOK" to "clock_old_quick_look",
     )
 
+    const val DOT = "NTWEAKS_DOT_SECONDS"
+    const val DEPTH = "NTWEAKS_DEPTH"
+
     /** NTweaks' own faces, drawn by our renderers. */
-    val CUSTOM = setOf("NTWEAKS_DOT_SECONDS", "NTWEAKS_DEPTH")
+    val CUSTOM = setOf(DOT, DEPTH)
 
     fun missing(existing: List<String?>): List<String> = EXTRA.filterNot { it in existing }
 }

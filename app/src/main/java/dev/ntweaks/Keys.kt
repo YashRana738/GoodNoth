@@ -16,8 +16,19 @@ object Keys {
     const val CLOCK_COLOR = "clock_color"           // ARGB int
     const val CLOCK_ALPHA = "clock_alpha"           // 0..100
     const val CLOCK_COLOR_AOD = "clock_color_aod"   // follow | white
-    const val DEPTH_WEIGHT = "depth_weight"         // 100..900
-    val CLOCK_KEYS = setOf(CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_ALPHA, CLOCK_COLOR_AOD, DEPTH_WEIGHT)
+    const val CLOCK_SCALE = "clock_scale"           // Float 0.5..3, x Nothing's size
+    const val CLOCK_DX = "clock_dx"                 // Float -0.5..0.5, fraction of screen width
+    const val CLOCK_DY = "clock_dy"                 // Float -0.5..0.5, fraction of screen height
+    const val CLOCK_FONT = "clock_font"             // FontSpec.encode()
+    const val CLOCK_WEIGHT = "clock_weight"         // 100..900
+    const val CLOCK_WARP = "clock_warp"             // Boolean
+    const val CLOCK_GAP = "clock_gap"               // dp 0..48
+    const val CLOCK_ANIM = "clock_anim"             // none | slide | fade | roll
+    const val HIDE_WIDGETS = "hide_widgets"         // auto | on | off
+    val CLOCK_KEYS = setOf(
+        CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_ALPHA, CLOCK_COLOR_AOD,
+        CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM, HIDE_WIDGETS,
+    )
 
     const val F_SB_CLOCK = "sb_clock"
     const val F_DEBUG_BOGUS = "debug_bogus"
@@ -27,4 +38,6 @@ object Keys {
     const val F_CLOCK_DRAW = "clock_draw"
     const val F_CLOCK_DEPTH = "clock_depth"
     const val F_EDITOR = "editor"
+    const val F_WIDGET_AREA = "widget_area"
+    const val F_CLOCK_LAYOUT = "clock_layout"
 }
