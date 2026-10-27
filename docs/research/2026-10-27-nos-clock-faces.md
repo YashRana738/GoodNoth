@@ -143,3 +143,32 @@ ReSuSFS's "Spoof settings" boot script (`/data/adb/ReSuSFS/scripts/ReSuSFS_apply
 `adb_enabled 0` and `development_settings_enabled 0` on every boot. For development, a temporary KSU module
 `ntweaks_adb_keeper` re-enables adb every 5 s. Remove it when done:
 `/data/adb/ksud module uninstall ntweaks_adb_keeper`.
+
+## Lock screen editor findings (2026-10-27)
+
+- **Real clocks in another app.** `createPackageContext("com.android.systemui", CONTEXT_INCLUDE_CODE |
+  CONTEXT_IGNORE_SECURITY)` loads SystemUI's clock code into NTweaks. Build
+  `NTClockProvider(Context, LayoutInflater, Resources, Boolean, Vibrator)`, then call
+  `com.android.systemui.plugins.clocks.ClockProvider.createClock(ClockSettings)` through the **interface**
+  (hooks on the bridge method only see that path), with `ClockSettings(String id, Integer, ClockAxisStyle(Map))`.
+  `getLargeClock().getView()` is the view. It draws nothing until `refreshFormat(boolean is24, Locale)` and then
+  `refreshTime()` are called. No hidden-API bypass needed on NOS 4.1.
+- **The class loader is cached** per package context: a second `createPackageContext` returns the same loader,
+  so hooks installed on it keep whatever objects they captured the first time (the editor reuses one draft).
+- **Region darkness** (white vs black digits) is the clock view's only boxed `Boolean` field (`isRegionDark`);
+  SystemUI sets it from the wallpaper. Unset, NSEGMENTS draws black. The editor uses `WallpaperColors`
+  (`HINT_SUPPORTS_DARK_TEXT` → light region).
+- **Doze**: `NTClockFaceController` calls `NTClockView.onDozeAmountChanged(linear, eased)` every frame of the
+  AOD ↔ lock transition. `isDoze` clears at the **start** of a wake while the amount is still 1 and the clock
+  still sits at its AOD position — measure anything position-dependent only once the amount reaches 0.
+- **Depth layer**: `NTDepthEffectWallpaperController.depthEffectWallpaperView`, `FIT_XY`, identity matrix,
+  laid out at the cut-out's native size centred on the display (1188×2654 at -54,-121 on a 1080×2412 screen).
+  Files: `/data/system/users/0/depth_effect_wallpaper`, lock wallpaper `wallpaper_lock` (cropped) /
+  `wallpaper_lock_orig`.
+- **Widgets area**: `NTWidgetContainerSection.bindData(ConstraintLayout)` holds `nt_widget_host_view_container`;
+  `NTWidgetContainerBinder` keeps re-setting its visibility, so hiding it means overriding `setVisibility` for
+  that one view. The large clock is the view with id `lockscreen_clock_view_large`; its top is ~10.4% of the
+  display height (251/2412 px).
+- **SystemUI's own live preview** (`CustomizationProvider.call` → `KeyguardRemotePreviewManager`, what Nothing's
+  Wallpaper app uses) needs `BIND_WALLPAPER`, a signature permission — not usable from NTweaks, and not
+  interactive anyway. The editor draws its own preview from the files above.
