@@ -41,6 +41,9 @@ object Ios {
         if (stroke > 0) setStroke(stroke, strokeColor)
     }
 
+    /** The frosted capsule fill shared by pills and the clock's capsule. */
+    fun frost(c: Context) = rounded(FROST, dp(c, 100f), 1, 0x1AFFFFFF)
+
     fun text(c: Context, s: CharSequence, sp: Float = 17f, color: Int = TEXT, bold: Boolean = false) = TextView(c).apply {
         text = s
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
@@ -199,7 +202,7 @@ object Ios {
             setPadding(dp(c, 18), dp(c, 8), dp(c, 18), dp(c, 8))
             background = RippleDrawable(
                 ColorStateList.valueOf(0x33808080),
-                if (primary) rounded(Color.WHITE, dp(c, 100f)) else rounded(FROST, dp(c, 100f), 1, 0x1AFFFFFF),
+                if (primary) rounded(Color.WHITE, dp(c, 100f)) else frost(c),
                 null,
             )
             setOnClickListener { onClick() }

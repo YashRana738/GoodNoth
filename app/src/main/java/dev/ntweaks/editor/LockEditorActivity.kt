@@ -10,26 +10,34 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Bundle
-import android.widget.FrameLayout
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.loadingindicator.LoadingIndicator
 import dev.ntweaks.App
 import dev.ntweaks.Keys
 import dev.ntweaks.R
 import dev.ntweaks.Root
+import dev.ntweaks.clock.FaceList
+import dev.ntweaks.ui.Ios
+import dev.ntweaks.ui.M3
 import io.github.libxposed.service.XposedService
 
 /**
- * Samsung-style lock screen editor: the user's wallpaper, the real clock and the subject cut-out, with the clock
- * moved and resized by touch. Everything is edited in a [DraftPrefs]; Done writes it, Cancel/back drops it.
+ * iOS-style lock screen editor: the user's wallpaper, date, the real clock and the subject cut-out, full screen.
+ * Swipe changes face, tapping the clock offers Font · Colour · Style. Everything is edited in a [DraftPrefs];
+ * Done writes it, Cancel/back drops it.
  */
 class LockEditorActivity : AppCompatActivity() {
     private lateinit var preview: PreviewView
@@ -38,7 +46,9 @@ class LockEditorActivity : AppCompatActivity() {
     private var face: String? = null
     private var dark = true
     private var cutout: Bitmap? = null
-    private var tabs: EditorTabs? = null
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var capsule: LinearLayout
+    private lateinit var faceName: TextView
 
     private val pickFont = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
@@ -48,7 +58,6 @@ class LockEditorActivity : AppCompatActivity() {
                 if (spec == null) return@runOnUiThread toast(getString(R.string.font_invalid))
                 draft.edit().putString(Keys.CLOCK_FONT, spec.encode()).apply()
                 preview.refresh()
-                tabs?.refresh()
             }
         }.start()
     }
@@ -62,17 +71,18 @@ class LockEditorActivity : AppCompatActivity() {
     }
 
     private lateinit var loading: LoadingIndicator
-    private var navInset = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_lock_editor)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        val top = findViewById<FrameLayout>(R.id.top_bar)
+        val bottom = findViewById<FrameLayout>(R.id.bottom_row)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, 0)
-            navInset = bars.bottom
-            tabs?.view?.let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, navInset) }
+            top.setPadding(top.paddingLeft, bars.top + M3.dp(this, 8), top.paddingRight, top.paddingBottom)
+            bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, bars.bottom + M3.dp(this, 16))
             insets
         }
         preview = PreviewView(this)
@@ -81,8 +91,17 @@ class LockEditorActivity : AppCompatActivity() {
             addView(preview)
             addView(loading, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
-        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
-        findViewById<MaterialButton>(R.id.done).setOnClickListener { done() }
+        top.addView(Ios.pill(this, getString(R.string.cancel), false) { finish() },
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START))
+        top.addView(Ios.pill(this, getString(R.string.done), true) { done() },
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END))
+        faceName = (Ios.pill(this, "", false) {} as TextView).apply { alpha = 0f; isClickable = false }
+        top.addView(faceName, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        capsule = capsule()
+        findViewById<FrameLayout>(R.id.root).addView(capsule, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        preview.onSwipe = { dir -> swipe(dir) }
+        preview.onClockTap = ::showCapsule
+        preview.onBackgroundTap = ::hideCapsule
         App.addServiceListener(onService)
     }
 
@@ -100,6 +119,7 @@ class LockEditorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         App.removeServiceListener(onService)
+        main.removeCallbacksAndMessages(null)
         ClockHost.setSubject(null, Rect())
         super.onDestroy()
     }
@@ -115,32 +135,85 @@ class LockEditorActivity : AppCompatActivity() {
             val isDark = regionDark()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                loading.visibility = android.view.View.GONE
+                loading.visibility = View.GONE
                 src.error?.let(::toast)
                 appliedFace = current
                 dark = isDark
+                preview.dark = isDark
                 cutout = src.cutout?.takeIf { src.depth } // the file outlives a switched-off depth effect
                 preview.setWallpaper(src.wallpaper)
                 ClockHost.setSubject(cutout, preview.setSubject(cutout, true))
-                tabs = EditorTabs(this, draft, current, preview::refresh) { pickFont.launch(FONT_TYPES) }
-                    .also {
-                        it.view.setPadding(it.view.paddingLeft, it.view.paddingTop, it.view.paddingRight, navInset)
-                        findViewById<FrameLayout>(R.id.controls).addView(it.view)
-                    }
                 show(current ?: FALLBACK_FACE)
             }
         }.start()
     }
 
-    /** Puts face [id] in the preview; Done applies it. The FACE tab calls this. */
-    fun show(id: String) {
+    /** Puts face [id] in the preview; Done applies it. Returns false when SystemUI can't build it. */
+    fun show(id: String): Boolean {
         face = id
+        hideCapsule()
         val v = ClockHost.create(id)
         v?.let { ClockHost.setDark(it, dark) }
         preview.setClock(v, id)
-        tabs?.onFace(id)
+        preview.refresh()
         if (v == null) toast(getString(R.string.editor_face_failed, id))
+        return v != null
     }
+
+    /** The next face in [dir] that loads, its name shown for a second. */
+    private fun swipe(dir: Int) {
+        var id = face
+        repeat(FaceList.NAMES.size) {
+            id = FaceList.next(id, dir)
+            if (show(id!!)) {
+                faceName.text = FaceList.NAMES[id]
+                faceName.animate().cancel()
+                faceName.alpha = 1f
+                faceName.animate().alpha(0f).setStartDelay(1000).setDuration(250).start()
+                return
+            }
+        }
+    }
+
+    // ---- capsule ----------------------------------------------------------------------------------------------
+
+    private val hideRunnable = Runnable { hideCapsule() }
+
+    /** Font · Colour · Style, floating under the clock. */
+    private fun capsule() = LinearLayout(this).apply {
+        background = Ios.frost(context)
+        setPadding(M3.dp(context, 6), M3.dp(context, 4), M3.dp(context, 6), M3.dp(context, 4))
+        visibility = View.GONE
+        listOf(R.string.font to ::openFont, R.string.colour to ::openColour, R.string.style to ::openStyle).forEach { (label, open) ->
+            addView(Ios.text(context, getString(label), 15f, bold = true).apply {
+                setPadding(M3.dp(context, 14), M3.dp(context, 8), M3.dp(context, 14), M3.dp(context, 8))
+                setOnClickListener { hideCapsule(); open() }
+            })
+        }
+    }
+
+    private fun showCapsule() {
+        val r = preview.clockBounds() ?: return
+        capsule.getChildAt(0).visibility = if (face == FaceList.DEPTH) View.VISIBLE else View.GONE // only Depth draws with the chosen font
+        capsule.visibility = View.VISIBLE
+        capsule.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        capsule.x = r.centerX() - capsule.measuredWidth / 2f
+        capsule.y = r.bottom + M3.dp(this, 36)
+        capsule.alpha = 0f
+        capsule.animate().alpha(1f).setStartDelay(0).setDuration(150).start()
+        main.removeCallbacks(hideRunnable)
+        main.postDelayed(hideRunnable, 4000)
+    }
+
+    private fun hideCapsule() {
+        main.removeCallbacks(hideRunnable)
+        capsule.visibility = View.GONE
+    }
+
+    // Filled in by the sheets (Task 11).
+    private fun openFont() = Unit
+    private fun openColour() = Unit
+    private fun openStyle() = Unit
 
     private fun done() {
         val r = remote ?: return finish()

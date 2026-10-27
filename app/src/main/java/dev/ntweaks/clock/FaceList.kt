@@ -39,5 +39,12 @@ object FaceList {
     /** NTweaks' own faces, drawn by our renderers. */
     val CUSTOM = setOf(DOT, DEPTH)
 
+    /** The face [dir] (±1) steps from [current] in [NAMES], wrapping; an unknown [current] gives the first. */
+    fun next(current: String?, dir: Int): String {
+        val ids = NAMES.keys.toList()
+        val i = ids.indexOf(current).takeIf { it >= 0 } ?: return ids.first()
+        return ids[Math.floorMod(i + dir, ids.size)]
+    }
+
     fun missing(existing: List<String?>): List<String> = EXTRA.filterNot { it in existing }
 }
