@@ -4,7 +4,6 @@ import android.content.Context
 import android.provider.Settings
 import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.DraftPrefs
-import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.FlatJson
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
@@ -34,7 +33,6 @@ object StockEditor {
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val c = cl.loadClass(VIEW_MODEL)
-        val select = c.getDeclaredMethod("W0", String::class.java)
         val widgetExpand = c.getDeclaredMethod("D", Boolean::class.java)
 
         c.declaredConstructors.forEach { ctor ->
@@ -58,15 +56,11 @@ object StockEditor {
             chain.proceed()
         }
 
-        selectCustom = { vm?.get()?.let { select.invoke(it, FaceList.DEPTH) } }
         widgetOff = {
             vm?.get()?.let { ownWidgetCall = true; try { widgetExpand.invoke(it, false) } finally { ownWidgetCall = false } }
         }
     }
 
-    /** Selects the custom clock through Nothing's picker, so its preview and Done handle the face. */
-    var selectCustom: () -> Unit = {}
-        private set
     private var widgetOff: () -> Unit = {}
 
     /** Expand clock area and Nothing's Expand widget area exclude each other. */

@@ -11,7 +11,8 @@ stock behaviour is untouched unless the user turns on **Expand clock area**.
 ## What the user asked for
 
 - The custom clock is the first face in Nothing's Clock Style list. Its tile has a **pencil** in the middle of the clock
-  preview (Nothing has none; added by us); the pencil opens the custom clock's options page in the Clock face sheet.
+  preview (Nothing has none; added by us). Tapping the tile selects the custom clock; tapping it again while it's
+  selected opens the custom clock's options page in the Clock face sheet.
 - The options page has an **Expand clock area** switch, mirroring Nothing's "Expand widget area": on, the widgets
   are hidden and the clock gets a bigger box. With it on the user picks a mode:
   - **Static:** the box is the area Nothing gives the clock and widgets in stock. It never changes.
@@ -75,8 +76,8 @@ Hook points from the decompiled app (names as jadx shows them; resolve by struct
 
 - **Clock face sheet:** `ClockPickerBottomSheet` / `ClockPickerPage` (`layout/clock_picker_page.xml`).
   - The custom clock's tile in `ClockSnapshotListView` gets a pencil (the app's `ic_edit`) centred on the clock
-    preview, re-applied on every bind since tiles are recycled. Tapping it selects the custom clock and opens the
-    options page.
+    preview, re-applied on every bind since tiles are recycled. A tap on the tile while it's selected opens the
+    options page (the first tap selects it as usual).
   - The options page covers the stock sections (`clock_style_text` … `clockAlign`, which go INVISIBLE so the
     sheet keeps its size): a back arrow and "Custom clock" title row, then the Expand clock area row built like
     `layout/widget_list_head.xml` (56dp card, radius 16, `material_color_on_primary`, title

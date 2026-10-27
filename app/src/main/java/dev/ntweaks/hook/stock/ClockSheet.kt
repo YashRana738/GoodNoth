@@ -24,8 +24,8 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /**
- * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile,
- * and the pencil opens the custom clock's options over the stock sections — Expand clock area, Static / Dynamic, then
+ * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile;
+ * tapping it once selects it, tapping it while selected opens the custom clock's options over the stock sections — Expand clock area, Static / Dynamic, then
  * [sections] (the custom clock's settings).
  */
 object ClockSheet {
@@ -97,13 +97,14 @@ object ClockSheet {
         tile.overlay.add(pencil)
         pencil.setBounds(0, 0, tile.width, tile.height)
         tile.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> pencils[v]?.setBounds(0, 0, v.width, v.height) }
-        var onPencil = false
+        // The first tap selects the custom clock (Nothing's click); a tap while it's selected opens its page instead.
+        var editing = false
         tile.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> onPencil = pencils[v]?.hit(e.x, e.y) == true
-                MotionEvent.ACTION_UP -> if (onPencil) { StockEditor.selectCustom(); open() }
+                MotionEvent.ACTION_DOWN -> editing = v.isSelected
+                MotionEvent.ACTION_UP -> if (editing) open()
             }
-            onPencil // the pencil's taps don't reach Nothing's tile click
+            editing
         }
     }
 
@@ -200,8 +201,6 @@ object ClockSheet {
         private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt() }
         private val r = NtViews.dp(ctx, 22).toFloat()
         private val iconHalf = NtViews.dp(ctx, 12)
-
-        fun hit(x: Float, y: Float) = Math.hypot((x - bounds.exactCenterX()).toDouble(), (y - bounds.exactCenterY()).toDouble()) <= r * 1.4
 
         override fun draw(canvas: Canvas) {
             val cx = bounds.exactCenterX()
