@@ -26,4 +26,5 @@ object Keys {
     const val F_CLOCK_CREATE = "clock_create"
     const val F_CLOCK_DRAW = "clock_draw"
     const val F_CLOCK_DEPTH = "clock_depth"
+    const val F_EDITOR = "editor"
 }

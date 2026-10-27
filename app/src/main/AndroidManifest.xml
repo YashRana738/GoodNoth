@@ -17,6 +17,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".editor.DebugClockActivity"
+            android:exported="true" />
+
         <receiver
             android:name=".StatusReceiver"
             android:exported="true">

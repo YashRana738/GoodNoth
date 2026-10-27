@@ -66,8 +66,8 @@ object FaceDrawHook {
                 val color = ColorResolver.resolve(colors(), nothing, s.regionDark, s.dozing, monet(v, true), monet(v, false))
                 val r = renderer(face, prefs)
                 if (r is DepthRenderer) {
-                    val loc = IntArray(2).also(v::getLocationOnScreen)
-                    r.subjectTop = { x0, x1 -> DepthMask.subjectTop(loc[0] + x0, loc[0] + x1, loc[1])?.minus(loc[1]) }
+                    val loc = DepthMask.locate(v)
+                    r.subjectTop = { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1])?.minus(loc[1]) }
                     // The layout depends on where the clock sits over the subject; while Nothing animates it
                     // (wake, unlock, shade), keep redrawing until it stops moving.
                     val packed = loc[0].toLong() shl 32 or (loc[1].toLong() and 0xFFFFFFFF)

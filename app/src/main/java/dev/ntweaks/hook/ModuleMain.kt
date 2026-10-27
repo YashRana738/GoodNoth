@@ -11,6 +11,7 @@ import dev.ntweaks.hook.clock.ClockEnv
 import dev.ntweaks.hook.clock.ClockEnvLocator
 import dev.ntweaks.hook.clock.DepthMask
 import dev.ntweaks.hook.clock.DepthOverlapHook
+import dev.ntweaks.hook.clock.EditorBridge
 import dev.ntweaks.hook.clock.FaceCreateHook
 import dev.ntweaks.hook.clock.FaceDrawHook
 import dev.ntweaks.hook.clock.FaceListHook
@@ -37,6 +38,11 @@ class ModuleMain : XposedModule() {
                     ClockEnvLocator.wallpaper(this, cl, onMissing = { fail(listOf(Keys.F_CLOCK_WALLPAPER)) }) { env ->
                         install(clockFeatures(prefs) { env } + Feature(Keys.F_CLOCK_DEPTH) { DepthOverlapHook.install(this, env.classLoader) { app } })
                     }
+                },
+            )
+            Keys.APP_PKG -> listOf(
+                Feature(Keys.F_EDITOR) {
+                    EditorBridge.install(this, cl) { sysCl, draft -> install(clockFeatures(draft) { ClockEnvLocator.systemUi(sysCl) }) }
                 },
             )
             else -> return
