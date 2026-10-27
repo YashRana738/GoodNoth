@@ -36,6 +36,7 @@ class ModuleMain : XposedModule() {
                 Feature(Keys.F_CLOCK_DEPTH) { DepthMask.install(this, cl) },
                 Feature(Keys.F_WIDGET_AREA) { WidgetAreaHook.install(this, cl, prefs) },
                 Feature(Keys.F_DATE) { DateHook.install(this, cl, prefs) },
+                Feature(Keys.F_SHORTCUTS) { ShortcutsHook.install(this, cl, prefs) },
             ) + clockFeatures(prefs) { ClockEnvLocator.systemUi(cl) }
             "com.nothing.wallpaper" -> listOf(
                 Feature(Keys.F_CLOCK_WALLPAPER) {
