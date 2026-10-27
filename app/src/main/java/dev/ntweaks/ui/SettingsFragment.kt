@@ -3,10 +3,12 @@ package dev.ntweaks.ui
 import android.os.Bundle
 import android.widget.Toast
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import dev.ntweaks.App
+import dev.ntweaks.Fabricated
 import dev.ntweaks.Keys
 import dev.ntweaks.R
 import dev.ntweaks.Root
@@ -45,18 +47,20 @@ class SettingsFragment : RemotePrefsFragment() {
         }
         findPreference<Preference>("fabricate_qs_columns")!!.setOnPreferenceClickListener {
             // The shell only fabricates int-like types (0x10..0x1f) and strings; dimens need an overlay APK.
-            root(
-                "cmd overlay fabricate --target com.android.systemui --name $QS_COLUMNS " +
-                    "com.android.systemui:integer/quick_settings_split_shade_num_columns 0x10 6 && " +
-                    "cmd overlay enable --user 0 com.android.shell:$QS_COLUMNS",
-            ) { Toast.makeText(requireContext(), "Applied", Toast.LENGTH_SHORT).show() }
+            val cmd = "cmd overlay fabricate --target com.android.systemui --name $QS_COLUMNS " +
+                "com.android.systemui:integer/quick_settings_split_shade_num_columns 0x10 6 && " +
+                "cmd overlay enable --user 0 com.android.shell:$QS_COLUMNS"
+            val app = requireContext().applicationContext
+            root(cmd, { Fabricated.apply(app, QS_COLUMNS, cmd) }) {
+                Toast.makeText(requireContext(), "Applied", Toast.LENGTH_SHORT).show()
+            }
             true
         }
     }
 
     /** Runs [cmd] as root off the main thread; [ok] runs on the main thread, failures show a toast. */
-    private fun root(cmd: String, ok: (Root.Result) -> Unit) = Thread {
-        val r = Root.run(cmd)
+    private fun root(cmd: String, run: () -> Root.Result = { Root.run(cmd) }, ok: (Root.Result) -> Unit) = Thread {
+        val r = run()
         activity?.runOnUiThread {
             if (r.code == 0) ok(r)
             else Toast.makeText(activity, "su failed (${r.code}): ${r.out}", Toast.LENGTH_LONG).show()
@@ -71,4 +75,21 @@ class SettingsFragment : RemotePrefsFragment() {
 
 class ClockFragment : RemotePrefsFragment() {
     override val xml = R.xml.prefs_clock
+
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        super.onCreatePreferences(savedInstanceState, rootKey)
+        val store = preferenceManager.preferenceDataStore ?: return
+        val color = findPreference<Preference>(Keys.CLOCK_COLOR)!!
+        fun showColor() { color.summary = "#%06X".format(store.getInt(Keys.CLOCK_COLOR, -1) and 0xFFFFFF) }
+        showColor()
+        color.isEnabled = store.getString(Keys.CLOCK_COLOR_MODE, "default") == "custom"
+        findPreference<ListPreference>(Keys.CLOCK_COLOR_MODE)!!.setOnPreferenceChangeListener { _, v ->
+            color.isEnabled = v == "custom"
+            true
+        }
+        color.setOnPreferenceClickListener {
+            ColorDialog.show(requireContext(), store.getInt(Keys.CLOCK_COLOR, -1)) { store.putInt(Keys.CLOCK_COLOR, it); showColor() }
+            true
+        }
+    }
 }
