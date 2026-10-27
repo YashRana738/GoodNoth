@@ -3,6 +3,7 @@ package dev.ntweaks.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -26,6 +27,8 @@ import dev.ntweaks.Keys
 import dev.ntweaks.R
 import dev.ntweaks.Root
 import dev.ntweaks.clock.ClockPattern
+import dev.ntweaks.clock.ClockSettings
+import dev.ntweaks.clock.FlatJson
 import dev.ntweaks.editor.LockEditorActivity
 import io.github.libxposed.service.XposedService
 import com.google.android.material.R as MR
@@ -54,7 +57,7 @@ class MainActivity : AppCompatActivity() {
     private fun build() {
         content.removeAllViews()
         val prefs = App.service?.getRemotePreferences(Keys.PREFS_GROUP)
-        if (prefs == null) content.addView(banner())
+        if (prefs == null) content.addView(banner()) else migrateClock(prefs)
         content.addView(hero(prefs != null))
 
         content.addView(M3.header(this, getString(R.string.status_bar)))
@@ -184,6 +187,13 @@ class MainActivity : AppCompatActivity() {
             .setMessage(if (failed.isEmpty()) getString(R.string.all_active) else getString(R.string.unsupported) + "\n\n" + failed.joinToString("\n"))
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    /** Once: the lock screen clock's settings move from the remote prefs to Secure, where Nothing's editor keeps them. */
+    private fun migrateClock(prefs: android.content.SharedPreferences) {
+        if (Settings.Secure.getString(contentResolver, ClockSettings.CLOCK) != null) return
+        val json = FlatJson.encode(ClockSettings.migrate(prefs.all)).replace("'", "'\\''")
+        root("settings put secure ${ClockSettings.CLOCK} '$json'") {}
     }
 
     /** Runs [cmd] as root off the main thread; [ok] runs on the main thread, failures show a toast. */

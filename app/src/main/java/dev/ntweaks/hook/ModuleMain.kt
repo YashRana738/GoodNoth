@@ -31,13 +31,17 @@ class ModuleMain : XposedModule() {
         val cl = param.defaultClassLoader
         val prefs = getRemotePreferences(Keys.PREFS_GROUP)
         val features = when (pkg) {
-            "com.android.systemui" -> listOf(
-                Feature(Keys.F_SB_CLOCK) { StatusBarClock.install(this, cl, prefs) },
-                Feature(Keys.F_CLOCK_DEPTH) { DepthMask.install(this, cl) },
-                Feature(Keys.F_WIDGET_AREA) { WidgetAreaHook.install(this, cl, prefs) },
-                Feature(Keys.F_DATE) { DateHook.install(this, cl, prefs) },
-                Feature(Keys.F_SHORTCUTS) { ShortcutsHook.install(this, cl, prefs) },
-            ) + clockFeatures(prefs) { ClockEnvLocator.systemUi(cl) }
+            "com.android.systemui" -> {
+                // The lock screen clock is set in Nothing's editor (Secure); the status bar and shortcuts stay in the app.
+                val clock = SecurePrefs()
+                listOf(
+                    Feature(Keys.F_SB_CLOCK) { StatusBarClock.install(this, cl, prefs) },
+                    Feature(Keys.F_CLOCK_DEPTH) { DepthMask.install(this, cl) },
+                    Feature(Keys.F_WIDGET_AREA) { WidgetAreaHook.install(this, cl, clock) },
+                    Feature(Keys.F_DATE) { DateHook.install(this, cl, clock) },
+                    Feature(Keys.F_SHORTCUTS) { ShortcutsHook.install(this, cl, prefs) },
+                ) + clockFeatures(clock) { ClockEnvLocator.systemUi(cl) }
+            }
             "com.nothing.wallpaper" -> listOf(
                 Feature(Keys.F_CLOCK_WALLPAPER) {
                     ClockEnvLocator.wallpaper(this, cl, onMissing = { fail(listOf(Keys.F_CLOCK_WALLPAPER)) }) { env ->

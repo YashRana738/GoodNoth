@@ -1,26 +1,16 @@
 package dev.ntweaks.hook.clock
 
 import android.content.SharedPreferences
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import android.view.View
-import android.view.ViewTreeObserver
-import dev.ntweaks.Keys
-import dev.ntweaks.clock.ClockStyle
-import dev.ntweaks.clock.hidesWidgets
+import dev.ntweaks.clock.ClockSettings
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 
-/** Hides Nothing's lock screen widgets area under big clocks (hide_widgets auto/on/off). SystemUI only. */
+/** Hides Nothing's lock screen widgets area while Expand clock area is on. SystemUI only; [prefs] is SecurePrefs. */
 object WidgetAreaHook {
-    private const val FACE_SETTING = "lock_screen_custom_clock_face"
     private var container: WeakReference<View>? = null
     private var hide = false
     private var requested = View.VISIBLE // what Nothing last asked for; restored when we stop hiding
-    private var visibleTop = Int.MAX_VALUE // the container's top while it was last laid out visible
-    private var face: String? = null
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
     fun install(m: XposedModule, cl: ClassLoader, prefs: SharedPreferences) {
@@ -40,7 +30,7 @@ object WidgetAreaHook {
             if (hide) chain.proceed(arrayOf(View.GONE)) else chain.proceed()
         }
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (Keys.isClock(key)) container?.get()?.let { c -> c.post { update(c, prefs) } }
+            if (key == ClockSettings.EXPAND || key == ClockSettings.FACE) container?.get()?.let { c -> c.post { update(c, prefs) } }
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
@@ -48,23 +38,11 @@ object WidgetAreaHook {
         if (container?.get() === c) return
         container = WeakReference(c)
         requested = c.visibility
-        val resolver = c.context.contentResolver
-        fun readFace() {
-            face = Settings.Secure.getString(resolver, FACE_SETTING)?.let { Regex("\"clockId\":\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
-        }
-        readFace()
-        resolver.registerContentObserver(Settings.Secure.getUriFor(FACE_SETTING), false, object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { readFace(); update(c, prefs) }
-        })
-        // Clock size, position and face changes all end in a layout pass.
-        c.viewTreeObserver.addOnGlobalLayoutListener(ViewTreeObserver.OnGlobalLayoutListener { update(c, prefs) })
         update(c, prefs)
     }
 
     private fun update(c: View, prefs: SharedPreferences) {
-        if (c.visibility != View.GONE && c.isLaidOut) visibleTop = IntArray(2).also(c::getLocationOnScreen)[1]
-        val style = ClockStyle.read(prefs.all, face)
-        val now = hidesWidgets(style.hideWidgets, face, ClockLayoutHook.clockBottom() ?: 0, visibleTop)
+        val now = ClockSettings.customActive(prefs.getBoolean(ClockSettings.EXPAND, false), prefs.getString(ClockSettings.FACE, null))
         if (now == hide) return
         hide = now
         c.visibility = if (now) View.GONE else requested
