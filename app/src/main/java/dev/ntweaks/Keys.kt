@@ -12,6 +12,13 @@ object Keys {
 
     const val SB_CLOCK_PATTERN = "sb_clock_pattern"
 
+    const val CLOCK_COLOR_MODE = "clock_color_mode" // default | custom | monet
+    const val CLOCK_COLOR = "clock_color"           // ARGB int
+    const val CLOCK_ALPHA = "clock_alpha"           // 0..100
+    const val CLOCK_COLOR_AOD = "clock_color_aod"   // follow | white
+    const val DEPTH_WEIGHT = "depth_weight"         // 100..900
+    val CLOCK_KEYS = setOf(CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_ALPHA, CLOCK_COLOR_AOD, DEPTH_WEIGHT)
+
     const val F_SB_CLOCK = "sb_clock"
     const val F_DEBUG_BOGUS = "debug_bogus"
     const val F_CLOCK_WALLPAPER = "clock_wallpaper"

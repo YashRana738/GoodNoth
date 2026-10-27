@@ -1,2 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen />
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <Preference
+        app:key="choose_face"
+        app:title="@string/choose_face"
+        app:fragment="dev.ntweaks.ui.FaceListFragment" />
+
+    <PreferenceCategory app:title="@string/clock_colour">
+        <ListPreference
+            app:key="clock_color_mode"
+            app:title="@string/clock_color_mode"
+            app:defaultValue="default"
+            app:entries="@array/color_mode_names"
+            app:entryValues="@array/color_mode_values"
+            app:useSimpleSummaryProvider="true" />
+
+        <Preference
+            app:key="clock_color"
+            app:title="@string/clock_color" />
+
+        <SeekBarPreference
+            app:key="clock_alpha"
+            app:title="@string/clock_alpha"
+            app:defaultValue="100"
+            app:min="0"
+            android:max="100"
+            app:showSeekBarValue="true" />
+
+        <ListPreference
+            app:key="clock_color_aod"
+            app:title="@string/clock_color_aod"
+            app:defaultValue="white"
+            app:entries="@array/aod_names"
+            app:entryValues="@array/aod_values"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/depth_face">
+        <SeekBarPreference
+            app:key="depth_weight"
+            app:title="@string/depth_weight"
+            app:defaultValue="400"
+            app:min="100"
+            android:max="900"
+            app:seekBarIncrement="50"
+            app:showSeekBarValue="true" />
+    </PreferenceCategory>
+</PreferenceScreen>

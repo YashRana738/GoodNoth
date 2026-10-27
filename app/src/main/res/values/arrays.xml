@@ -1,0 +1,20 @@
+<resources>
+    <string-array name="color_mode_names">
+        <item>Nothing default</item>
+        <item>Custom colour</item>
+        <item>Monet (wallpaper)</item>
+    </string-array>
+    <string-array name="color_mode_values">
+        <item>default</item>
+        <item>custom</item>
+        <item>monet</item>
+    </string-array>
+    <string-array name="aod_names">
+        <item>Stay white</item>
+        <item>Follow colour</item>
+    </string-array>
+    <string-array name="aod_values">
+        <item>white</item>
+        <item>follow</item>
+    </string-array>
+</resources>

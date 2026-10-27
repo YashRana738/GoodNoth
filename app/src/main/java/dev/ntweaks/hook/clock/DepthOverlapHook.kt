@@ -1,0 +1,38 @@
+package dev.ntweaks.hook.clock
+
+import android.app.Application
+import android.provider.Settings
+import io.github.libxposed.api.XposedModule
+import org.json.JSONObject
+
+/**
+ * The Wallpaper app refuses the depth effect when the subject covers too much of the clock (EXCEEDED).
+ * The Depth face is meant to sit behind the subject, so while it's the face being edited, EXCEEDED passes.
+ */
+object DepthOverlapHook {
+    private const val DEPTH = "NTWEAKS_DEPTH"
+    private var pickerFace: String? = null
+
+    fun install(m: XposedModule, cl: ClassLoader, app: () -> Application?) {
+        val util = cl.loadClass("com.nothing.wallpaper.common.bitmap.BitmapOpaqueUtil")
+        val percentage = util.declaredClasses.first { it.isEnum && it.simpleName == "OpaquePercentage" }
+        val satisfied = percentage.enumConstants!!.first { (it as Enum<*>).name == "SATISFIED" }
+        // R8 renames the method (e(Bitmap, Rect, float, int) on 1.8.24); its return type stays.
+        val check = util.declaredMethods.first { it.returnType == percentage && it.parameterCount == 4 }
+
+        // The face shown in the editor: ClockHostView's (factory, clockId) setter.
+        val host = cl.loadClass("com.nothing.wallpaper.picker.lockscreen.ui.view.ClockHostView")
+        host.declaredMethods.filter { it.parameterCount == 2 && it.parameterTypes[1] == String::class.java }.forEach {
+            m.hook(it).intercept { chain -> pickerFace = chain.getArg(1) as String; chain.proceed() }
+        }
+
+        m.hook(check).intercept { chain ->
+            val result = chain.proceed()
+            if ((result as Enum<*>).name == "EXCEEDED" && currentFace(app()) == DEPTH) satisfied else result
+        }
+    }
+
+    private fun currentFace(app: Application?): String? = pickerFace ?: runCatching {
+        JSONObject(Settings.Secure.getString(app!!.contentResolver, "lock_screen_custom_clock_face")).getString("clockId")
+    }.getOrNull()
+}
