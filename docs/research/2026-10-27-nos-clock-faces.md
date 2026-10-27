@@ -130,7 +130,16 @@ adb logcat -s NTweaks
   names `color`/`string`/`drawable`. Dimens (`0x05`) are rejected ("dataType is out of range of [16, 31]"), so
   dimens, fonts and layouts go in overlay APKs in the KSU module.
 - Created through `su` (app or adb) they are owned by `com.android.shell`: enable `com.android.shell:<name>`.
-- Stored as `/data/resource-cache/com.android.shell-<name>-XXXX.frro` (+ idmap), the same place as Nothing's
-  Monet overlays, so they persist across reboots. There is no shell command to delete one; remove the `.frro`
-  and idmap files as root (OverlayManager forgets it at next boot). Re-fabricating the same name leaves the old
-  file behind.
+- Stored as `/data/resource-cache/com.android.shell-<name>-XXXX.frro` (+ idmap), but Android **deletes
+  shell-owned fabricated overlays at boot** (verified: gone after reboot, while Nothing's own Monet frros stay).
+  The app records each fabricate command and re-runs it from a `BOOT_COMPLETED` receiver. There is no shell
+  command to delete one; remove the `.frro` and idmap files as root, or just reboot.
+- Overlay APKs from the KSU module (Hybrid Mount, OverlayFS) are picked up at boot, and a non-static one in
+  `/product/overlay` starts **enabled**.
+
+## ADB keeps turning off (2026-10-27)
+
+ReSuSFS's "Spoof settings" boot script (`/data/adb/ReSuSFS/scripts/ReSuSFS_apply-settings.sh`) sets
+`adb_enabled 0` and `development_settings_enabled 0` on every boot. For development, a temporary KSU module
+`ntweaks_adb_keeper` re-enables adb every 5 s. Remove it when done:
+`/data/adb/ksud module uninstall ntweaks_adb_keeper`.
