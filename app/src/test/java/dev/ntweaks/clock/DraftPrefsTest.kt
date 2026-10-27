@@ -4,32 +4,6 @@ import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** A SharedPreferences over a plain map, standing in for the remote prefs. */
-private class MapPrefs(val map: HashMap<String, Any?> = HashMap()) : SharedPreferences {
-    override fun getAll(): Map<String, *> = map
-    override fun getString(k: String, d: String?) = map[k] as String? ?: d
-    override fun getStringSet(k: String, d: Set<String>?) = d
-    override fun getInt(k: String, d: Int) = map[k] as Int? ?: d
-    override fun getLong(k: String, d: Long) = map[k] as Long? ?: d
-    override fun getFloat(k: String, d: Float) = map[k] as Float? ?: d
-    override fun getBoolean(k: String, d: Boolean) = map[k] as Boolean? ?: d
-    override fun contains(k: String) = k in map
-    override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener) {}
-    override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener) {}
-    override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-        val pending = HashMap<String, Any?>()
-        override fun putString(k: String, v: String?) = apply { pending[k] = v }
-        override fun putStringSet(k: String, v: Set<String>?) = apply { pending[k] = v }
-        override fun putInt(k: String, v: Int) = apply { pending[k] = v }
-        override fun putLong(k: String, v: Long) = apply { pending[k] = v }
-        override fun putFloat(k: String, v: Float) = apply { pending[k] = v }
-        override fun putBoolean(k: String, v: Boolean) = apply { pending[k] = v }
-        override fun remove(k: String) = apply { pending[k] = null }
-        override fun clear() = this
-        override fun commit(): Boolean { apply(); return true }
-        override fun apply() { pending.forEach { (k, v) -> if (v == null) map.remove(k) else map[k] = v } }
-    }
-}
 
 class DraftPrefsTest {
     private val source = mapOf("clock_scale" to 1.2f, "clock_anim" to "fade")
@@ -58,10 +32,9 @@ class DraftPrefsTest {
     }
 
     @Test fun cancelLeavesSourceUntouched() {
-        val target = MapPrefs(HashMap(source))
-        val d = DraftPrefs(target.all)
-        d.edit().putFloat("clock_scale", 2f).apply()
-        assertEquals(source, target.map) // never committed
+        val src = HashMap<String, Any>(source)
+        DraftPrefs(src).edit().putFloat("clock_scale", 2f).apply()
+        assertEquals(source, src)
     }
 
     // The hooks keep the first draft they see (SystemUI's class loader is cached), so a reopened editor reuses it.
@@ -74,23 +47,14 @@ class DraftPrefsTest {
         assertEquals(emptyMap<String, Any?>(), d.changes())
         assertEquals(mapOf("clock_dy" to 0.2f), d.all)
         d.edit().putString("clock_anim", "roll").apply()
-        assertEquals(listOf("clock_scale", "clock_anim"), seen)
+        assertEquals(listOf("clock_scale"), seen.take(1))
+        assertEquals(setOf("clock_scale", "clock_anim", "clock_dy"), seen.drop(1).dropLast(1).toSet()) // Cancel redraws the preview
+        assertEquals("clock_anim", seen.last())
     }
 
-    @Test fun commitWritesOnlyChanges() {
-        val target = MapPrefs(HashMap(source + ("clock_gap" to 4)))
-        val d = DraftPrefs(target.all)
-        d.edit().putFloat("clock_scale", 2f).remove("clock_gap").apply()
-        target.map["clock_color"] = 5 // written elsewhere meanwhile: must survive
-        d.commitTo(target)
-        assertEquals(mapOf("clock_scale" to 2f, "clock_anim" to "fade", "clock_color" to 5), target.map)
-    }
-
-    @Test fun previewKeysNeverCommitted() {
-        val d = DraftPrefs(emptyMap<String, Any>())
-        d.edit().putInt("preview_shift_min", 1).putString("clock_anim", "blur").apply()
-        val target = MapPrefs()
-        d.commitTo(target)
-        assertEquals(mapOf("clock_anim" to "blur"), target.map)
+    @Test fun savedIsEverythingButPreviewKeys() {
+        val d = DraftPrefs(source)
+        d.edit().putInt("preview_shift_min", 1).putString("clock_anim", "blur").remove("clock_scale").apply()
+        assertEquals(mapOf("clock_anim" to "blur"), d.saved())
     }
 }

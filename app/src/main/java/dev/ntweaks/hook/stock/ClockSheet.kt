@@ -1,0 +1,209 @@
+package dev.ntweaks.hook.stock
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import dev.ntweaks.clock.FaceList
+import io.github.libxposed.api.XposedModule
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
+
+/**
+ * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile,
+ * and the pencil opens the custom clock's options over the stock sections — Expand clock area, Static / Dynamic, then
+ * [sections] (the custom clock's settings).
+ */
+object ClockSheet {
+    private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
+    private const val PARAMS = "androidx.constraintlayout.widget.ConstraintLayout\$LayoutParams"
+    private val STOCK = listOf("clock_style_text", "clockListView", "clock_size_text", "clockSize", "clock_align_text", "clockAlign")
+
+    private var page: WeakReference<ViewGroup>? = null
+    private var back: View? = null
+    private var body: View? = null
+    private var expandRow: View? = null
+    private var modes: LinearLayout? = null
+    private var stockTitle: CharSequence? = null
+    private var onBack: OnBackInvokedCallback? = null
+    private val pencils = WeakHashMap<View, Pencil>()
+
+    /** The custom clock's settings, below Expand clock area. */
+    var sections: LinearLayout? = null
+        private set
+
+    fun install(m: XposedModule, cl: ClassLoader) {
+        val list = cl.loadClass("$VIEWS.ClockSnapshotListView")
+        val setClocks = list.declaredMethods.first { it.name == "i" && it.parameterCount == 2 && it.parameterTypes[0] == List::class.java }
+        m.hook(setClocks).intercept { chain ->
+            val (custom, stock) = (chain.getArg(0) as List<*>).partition { idOf(it) == FaceList.DEPTH }
+            chain.proceed(arrayOf(custom + stock, chain.getArg(1)))
+        }
+
+        // Tiles are recycled: every bind decides whether this one carries the pencil.
+        val holder = cl.loadClass("$VIEWS.ClockSnapshotListView\$a\$a")
+        val bind = cl.loadClass("$VIEWS.ClockSnapshotListView\$a").declaredMethods
+            .first { it.parameterTypes.contentEquals(arrayOf(holder, Int::class.java)) }
+        val itemView = generateSequence<Class<*>>(holder) { it.superclass }.flatMap { it.declaredFields.asSequence() }
+            .first { it.type == View::class.java }.apply { isAccessible = true }
+        m.hook(bind).intercept { chain ->
+            chain.proceed().also {
+                val tile = itemView.get(chain.getArg(0)) as View
+                decorate(tile, idOf(tile.tag) == FaceList.DEPTH)
+            }
+        }
+
+        val pageClass = cl.loadClass("$VIEWS.ClockPickerPage")
+        val params = cl.loadClass(PARAMS)
+        m.hook(pageClass.getDeclaredConstructor(Context::class.java, android.util.AttributeSet::class.java, Int::class.java))
+            .intercept { chain -> chain.proceed().also { build(chain.thisObject as ViewGroup, params) } }
+
+        StockEditor.onExpandChanged = { refresh() }
+    }
+
+    private fun decorate(tile: View, custom: Boolean) {
+        val had = pencils[tile]
+        if (!custom) {
+            had?.let { tile.overlay.remove(it); pencils.remove(tile); tile.setOnTouchListener(null) }
+            return
+        }
+        if (had != null) return
+        val pencil = Pencil(tile.context)
+        pencils[tile] = pencil
+        tile.overlay.add(pencil)
+        pencil.setBounds(0, 0, tile.width, tile.height)
+        tile.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> pencils[v]?.setBounds(0, 0, v.width, v.height) }
+        var onPencil = false
+        tile.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> onPencil = pencils[v]?.hit(e.x, e.y) == true
+                MotionEvent.ACTION_UP -> if (onPencil) { StockEditor.selectCustom(); open() }
+            }
+            onPencil // the pencil's taps don't reach Nothing's tile click
+        }
+    }
+
+    private fun build(page: ViewGroup, params: Class<*>) {
+        this.page = WeakReference(page)
+        val ctx = page.context
+        fun id(name: String) = NtViews.id(ctx, name)
+        fun lp(w: Int, h: Int, vararg c: Pair<String, Int>) =
+            (params.getConstructor(Int::class.java, Int::class.java).newInstance(w, h) as ViewGroup.MarginLayoutParams)
+                .also { p -> c.forEach { (field, v) -> params.getField(field).setInt(p, v) } }
+
+        back = ImageView(ctx).apply {
+            setImageResource(NtViews.id(ctx, "nt_ic_arrow_back", "drawable"))
+            setBackgroundResource(NtViews.id(ctx, "nt_control_background_material", "drawable"))
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Back"
+            visibility = View.GONE
+            setOnClickListener { close() }
+            page.addView(this, lp(NtViews.dp(ctx, 48), NtViews.dp(ctx, 48), "topToTop" to PARENT, "bottomToTop" to id("top_guide"),
+                "startToStart" to PARENT).apply { marginStart = NtViews.dp(ctx, 12) })
+        }
+
+        val pad = NtViews.dp(ctx, 24)
+        val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, 0, pad, pad) }
+        expandRow = NtViews.switchRow(ctx, "Expand clock area", "Turn on to expand the clock area and hide widgets.",
+            StockEditor.expand != 0) { on -> StockEditor.setExpand(if (on) lastMode else 0) }
+        column.addView(expandRow)
+        modes = NtViews.options(ctx, listOf("Static", "Dynamic")) { i -> lastMode = i + 1; StockEditor.setExpand(i + 1) }
+        column.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
+        column.addView(TextView(ctx).apply {
+            setTextAppearance(NtViews.id(ctx, "ntRobotoTextAppearance", "style"))
+            setTextColor(ctx.getColor(NtViews.id(ctx, "material_color_on_surface_variant", "color")))
+            text = "Static keeps the stock clock and widget area. Dynamic can reach half the screen and gives up height " +
+                "when notifications need the room."
+            setPadding(NtViews.dp(ctx, 16), NtViews.dp(ctx, 8), NtViews.dp(ctx, 16), 0)
+            modesTip = WeakReference(this)
+        })
+        sections = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(sections)
+        body = ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(column)
+            page.addView(this, lp(0, 0, "topToBottom" to id("top_guide"), "bottomToBottom" to id("clockAlign"),
+                "startToStart" to PARENT, "endToEnd" to PARENT))
+        }
+        refresh()
+    }
+
+    private var lastMode = 1
+    private var modesTip: WeakReference<View>? = null
+
+    private fun open() {
+        val p = page?.get() ?: return
+        STOCK.forEach { p.findViewById<View>(NtViews.id(p.context, it))?.visibility = View.INVISIBLE }
+        p.findViewById<TextView>(NtViews.id(p.context, "clock_title"))?.let { stockTitle = it.text; it.text = "Custom clock" }
+        back?.visibility = View.VISIBLE
+        body?.visibility = View.VISIBLE
+        refresh()
+        activity(p.context)?.onBackInvokedDispatcher?.let { d ->
+            onBack = OnBackInvokedCallback { close() }.also { d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, it) }
+        }
+    }
+
+    private fun close() {
+        val p = page?.get() ?: return
+        STOCK.forEach { p.findViewById<View>(NtViews.id(p.context, it))?.visibility = View.VISIBLE }
+        stockTitle?.let { p.findViewById<TextView>(NtViews.id(p.context, "clock_title"))?.text = it }
+        back?.visibility = View.GONE
+        body?.visibility = View.GONE
+        onBack?.let { activity(p.context)?.onBackInvokedDispatcher?.unregisterOnBackInvokedCallback(it) }
+        onBack = null
+    }
+
+    private fun refresh() {
+        val expand = StockEditor.expand
+        if (expand != 0) lastMode = expand
+        expandRow?.let { NtViews.switchOf(it).isChecked = expand != 0 }
+        modes?.let { NtViews.select(it, expand - 1); it.visibility = if (expand != 0) View.VISIBLE else View.GONE }
+        modesTip?.get()?.visibility = if (expand != 0) View.VISIBLE else View.GONE
+    }
+
+    private fun activity(ctx: Context): Activity? =
+        generateSequence(ctx) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity }
+
+    /** A clock list item's id (`T1.a.a()`). */
+    private fun idOf(item: Any?): String? = runCatching { item!!.javaClass.getMethod("a").invoke(item) as String? }.getOrNull()
+
+    private const val PARENT = 0
+
+    /** The pencil centred on the custom clock's tile: Nothing's `ic_edit` on a dark disc. */
+    private class Pencil(ctx: Context) : Drawable() {
+        private val icon = ctx.getDrawable(NtViews.id(ctx, "ic_edit", "drawable"))!!.mutate().apply { setTint(Color.WHITE) }
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt() }
+        private val r = NtViews.dp(ctx, 22).toFloat()
+        private val iconHalf = NtViews.dp(ctx, 12)
+
+        fun hit(x: Float, y: Float) = Math.hypot((x - bounds.exactCenterX()).toDouble(), (y - bounds.exactCenterY()).toDouble()) <= r * 1.4
+
+        override fun draw(canvas: Canvas) {
+            val cx = bounds.exactCenterX()
+            val cy = bounds.exactCenterY()
+            canvas.drawCircle(cx, cy, r, disc)
+            icon.setBounds(cx.toInt() - iconHalf, cy.toInt() - iconHalf, cx.toInt() + iconHalf, cy.toInt() + iconHalf)
+            icon.draw(canvas)
+        }
+
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+}

@@ -3,8 +3,8 @@ package dev.ntweaks.clock
 import android.content.SharedPreferences
 
 /**
- * The editor's unsaved settings: a copy of the remote prefs that the in-app clock hooks read, so the preview
- * follows every drag while the real lock screen doesn't. [commitTo] writes only what was edited (Done).
+ * The editor's unsaved settings: a copy of the saved ones that the clock hooks in Nothing's editor read, so the
+ * preview follows every change while the real lock screen doesn't. [saved] is what Done writes.
  */
 class DraftPrefs(source: Map<String, *>) : SharedPreferences {
     private val values = HashMap<String, Any?>(source)
@@ -13,29 +13,19 @@ class DraftPrefs(source: Map<String, *>) : SharedPreferences {
 
     fun changes(): Map<String, Any?> = changed
 
-    /** A new editing session over [source]; listeners stay (the hooks registered once). */
+    /** A new editing session over [source]; listeners stay (the hooks registered once) and hear what changed. */
     fun reset(source: Map<String, *>) {
+        val old = HashMap(values)
         values.clear()
         values.putAll(source)
         changed.clear()
+        (old.keys + values.keys).filter { old[it] != values[it] }
+            .forEach { k -> listeners.toList().forEach { it.onSharedPreferenceChanged(this, k) } }
     }
 
-    /** Writes the edited keys to [target]; editor-only `preview_` keys never leave the draft. */
-    fun commitTo(target: SharedPreferences) {
-        val e = target.edit()
-        changed.filterKeys { !it.startsWith("preview_") }.forEach { (k, v) ->
-            when (v) {
-                null -> e.remove(k)
-                is String -> e.putString(k, v)
-                is Int -> e.putInt(k, v)
-                is Long -> e.putLong(k, v)
-                is Float -> e.putFloat(k, v)
-                is Boolean -> e.putBoolean(k, v)
-                else -> error("unsupported pref type for $k")
-            }
-        }
-        e.apply()
-    }
+    /** Everything to save; editor-only `preview_` keys never leave the draft. */
+    fun saved(): Map<String, Any> =
+        values.filter { (k, v) -> v != null && !k.startsWith("preview_") }.mapValues { it.value!! }
 
     override fun getAll(): Map<String, *> = values.filterValues { it != null }
     override fun getString(k: String, d: String?) = values[k] as? String ?: d
