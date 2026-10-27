@@ -1,55 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:paddingHorizontal="24dp"
+    android:paddingTop="8dp">
 
-    <View
+    <com.google.android.material.card.MaterialCardView
         android:id="@+id/swatch"
+        style="?attr/materialCardViewFilledStyle"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_marginBottom="16dp" />
+        android:layout_height="72dp"
+        android:layout_marginBottom="16dp"
+        app:cardCornerRadius="24dp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/hue" />
+        android:text="@string/hue"
+        android:textAppearance="?attr/textAppearanceLabelLarge" />
 
-    <SeekBar
+    <com.google.android.material.slider.Slider
         android:id="@+id/hue"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:max="360" />
+        android:layout_height="wrap_content"
+        android:valueFrom="0"
+        android:valueTo="360"
+        android:stepSize="1"
+        app:tickVisible="false" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/saturation" />
+        android:text="@string/saturation"
+        android:textAppearance="?attr/textAppearanceLabelLarge" />
 
-    <SeekBar
+    <com.google.android.material.slider.Slider
         android:id="@+id/sat"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:max="100" />
+        android:layout_height="wrap_content"
+        android:valueFrom="0"
+        android:valueTo="100"
+        android:stepSize="1"
+        app:tickVisible="false" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/brightness" />
+        android:text="@string/brightness"
+        android:textAppearance="?attr/textAppearanceLabelLarge" />
 
-    <SeekBar
+    <com.google.android.material.slider.Slider
         android:id="@+id/val"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:max="100" />
+        android:layout_height="wrap_content"
+        android:valueFrom="0"
+        android:valueTo="100"
+        android:stepSize="1"
+        app:tickVisible="false" />
 
-    <EditText
-        android:id="@+id/hex"
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/hex_box"
+        style="?attr/textInputOutlinedStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="#RRGGBB"
-        android:importantForAutofill="no"
-        android:inputType="textNoSuggestions"
-        android:maxLength="9" />
+        android:layout_marginTop="8dp"
+        android:hint="#RRGGBB">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/hex"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions"
+            android:maxLength="9" />
+    </com.google.android.material.textfield.TextInputLayout>
 </LinearLayout>

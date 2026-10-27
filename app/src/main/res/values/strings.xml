@@ -30,8 +30,19 @@
     <string name="font_weight">Weight</string>
     <string name="import_font">Import font…</string>
     <string name="font_invalid">That file isn\'t a font NTweaks can use</string>
-    <string name="warp">Warp digits around the subject</string>
+    <string name="warp">Warp digits</string>
     <string name="gap">Gap to subject</string>
     <string name="digit_anim">Digit animation</string>
     <string name="hide_widgets">Hide widgets</string>
+    <string name="status_bar">Status bar</string>
+    <string name="stock">Stock</string>
+    <string name="overlay_test_summary">Taller Quick Settings tiles, from an overlay</string>
+    <string name="fabricate_qs_columns_summary">Six columns in the split shade</string>
+    <string name="system">System</string>
+    <string name="restart_systemui_summary">Applies hook changes that need a restart</string>
+    <string name="customise">Customise</string>
+    <string name="applied">Applied</string>
+    <string name="save">Save</string>
+    <string name="current">Current</string>
+    <string name="warp_summary">Digits stretch down to the subject</string>
 </resources>

@@ -1,8 +1,8 @@
 <resources>
     <string-array name="color_mode_names">
-        <item>Nothing default</item>
-        <item>Custom colour</item>
-        <item>Monet (wallpaper)</item>
+        <item>Default</item>
+        <item>Custom</item>
+        <item>Monet</item>
     </string-array>
     <string-array name="color_mode_values">
         <item>default</item>
@@ -10,8 +10,8 @@
         <item>monet</item>
     </string-array>
     <string-array name="aod_names">
-        <item>Stay white</item>
-        <item>Follow colour</item>
+        <item>White</item>
+        <item>Same colour</item>
     </string-array>
     <string-array name="aod_values">
         <item>white</item>
@@ -38,5 +38,11 @@
         <item>auto</item>
         <item>on</item>
         <item>off</item>
+    </string-array>
+    <string-array name="editor_tabs">
+        <item>Face</item>
+        <item>Font</item>
+        <item>Colour</item>
+        <item>Style</item>
     </string-array>
 </resources>

@@ -9,13 +9,18 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.graphics.Typeface
 import android.os.Bundle
 import android.widget.FrameLayout
-import android.widget.TextView
+import android.view.Gravity
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.loadingindicator.LoadingIndicator
 import dev.ntweaks.App
 import dev.ntweaks.Keys
 import dev.ntweaks.R
@@ -56,14 +61,28 @@ class LockEditorActivity : AppCompatActivity() {
         override fun onReceive(c: Context, i: Intent) { preview.clock?.let(ClockHost::tick) }
     }
 
+    private lateinit var loading: LoadingIndicator
+    private var navInset = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_lock_editor)
-        runCatching { findViewById<TextView>(R.id.title).typeface = Typeface.createFromFile("/system/fonts/Ndot-57.otf") }
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, 0)
+            navInset = bars.bottom
+            tabs?.view?.let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, navInset) }
+            insets
+        }
         preview = PreviewView(this)
-        findViewById<FrameLayout>(R.id.preview_slot).addView(preview)
-        findViewById<TextView>(R.id.cancel).setOnClickListener { finish() }
-        findViewById<TextView>(R.id.done).setOnClickListener { done() }
+        loading = LoadingIndicator(this)
+        findViewById<FrameLayout>(R.id.preview_slot).apply {
+            addView(preview)
+            addView(loading, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
+        findViewById<MaterialButton>(R.id.done).setOnClickListener { done() }
         App.addServiceListener(onService)
     }
 
@@ -96,6 +115,7 @@ class LockEditorActivity : AppCompatActivity() {
             val isDark = regionDark()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
+                loading.visibility = android.view.View.GONE
                 src.error?.let(::toast)
                 appliedFace = current
                 dark = isDark
@@ -103,7 +123,10 @@ class LockEditorActivity : AppCompatActivity() {
                 preview.setWallpaper(src.wallpaper)
                 ClockHost.setSubject(cutout, preview.setSubject(cutout, true))
                 tabs = EditorTabs(this, draft, current, preview::refresh) { pickFont.launch(FONT_TYPES) }
-                    .also { findViewById<FrameLayout>(R.id.controls).addView(it.view) }
+                    .also {
+                        it.view.setPadding(it.view.paddingLeft, it.view.paddingTop, it.view.paddingRight, navInset)
+                        findViewById<FrameLayout>(R.id.controls).addView(it.view)
+                    }
                 show(current ?: FALLBACK_FACE)
             }
         }.start()
