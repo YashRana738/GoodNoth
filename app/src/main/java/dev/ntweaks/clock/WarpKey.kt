@@ -2,7 +2,8 @@ package dev.ntweaks.clock
 
 /**
  * Everything the Depth warp heights depend on. Heights are measured again only when this changes and the
- * screen is on: on AOD Nothing's subject layer is hidden or moving, so measuring there gave short digits.
+ * clock is fully awake: on AOD, and until Nothing's wake animation ends ([doze] back to 0), the clock sits at
+ * its lower AOD position, so measuring there gave short digits.
  */
 data class WarpKey(
     val minute: Int,
@@ -10,5 +11,5 @@ data class WarpKey(
     val maskId: Int, val maskX: Int, val maskY: Int,
     val style: Int,
 ) {
-    fun needsRecompute(old: WarpKey?, dozing: Boolean): Boolean = !dozing && this != old
+    fun needsRecompute(old: WarpKey?, dozing: Boolean, doze: Float): Boolean = !dozing && doze <= 0f && this != old
 }

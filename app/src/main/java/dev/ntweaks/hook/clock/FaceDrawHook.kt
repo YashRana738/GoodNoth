@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
 import android.view.View
@@ -13,24 +14,37 @@ import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
-import io.github.libxposed.api.XposedModule
+import dev.ntweaks.clock.DigitAnim
+import dev.ntweaks.clock.FaceList
+import dev.ntweaks.clock.WarpKey
 import dev.ntweaks.render.DepthRenderer
 import dev.ntweaks.render.DotSecondsRenderer
 import dev.ntweaks.render.FaceRenderer
 import dev.ntweaks.render.FaceState
+import io.github.libxposed.api.XposedModule
 import java.util.Calendar
+import java.util.WeakHashMap
 
-/** Draws NTweaks' faces, recolours Nothing's, and makes the Depth face tall. */
+/** Draws NTweaks' faces (animated, Depth warped and morphing on AOD), recolours Nothing's, makes Depth tall. */
 object FaceDrawHook {
-    private const val DOT = "NTWEAKS_DOT_SECONDS"
-    private const val DEPTH = "NTWEAKS_DEPTH"
+    /** Per clock view: its renderer, the minute animation, Nothing's doze amount and the Depth warp cache. */
+    private class ViewState {
+        var style: ClockStyle? = null
+        var renderer: FaceRenderer? = null
+        var shown: String? = null
+        var prev: String? = null
+        var animStart = 0L
+        var doze: Float? = null
+        var warpKey: WarpKey? = null
+        var pendingKey: WarpKey? = null
+    }
 
     /** The Nothing face view currently inside onDraw on this thread; its paints get recoloured. */
     private val drawing = ThreadLocal<View?>()
-    private var dotRenderer: FaceRenderer? = null
-    private var depthRenderer: Pair<Int, FaceRenderer>? = null
+    private val states = WeakHashMap<View, ViewState>()
+    private val ndot by lazy { Typeface.createFromFile("/system/fonts/Ndot-57.otf") }
+    private var fonts: FontLoader? = null
     private var loggedFailure = false
-    private val lastDepthLoc = java.util.WeakHashMap<View, Long>()
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
@@ -42,7 +56,6 @@ object FaceDrawHook {
 
         fun dark(v: View) = regionDark.get(v) as Boolean? != false // Nothing treats "unknown" as dark
         fun dozing(v: View) = asleep.any { it.getBoolean(v) }
-        fun state(v: View) = FaceState(Calendar.getInstance(), DateFormat.is24HourFormat(v.context), dozing(v), dark(v))
 
         fun colors() = ColorPrefs(
             prefs.getString(Keys.CLOCK_COLOR_MODE, "default")!!,
@@ -61,27 +74,43 @@ object FaceDrawHook {
                 drawing.set(v)
                 return@intercept try { chain.proceed() } finally { drawing.remove() }
             }
-            val s = state(v)
+            val st = states.getOrPut(v) { ViewState() }
+            val asleepNow = dozing(v)
             val drawn = runCatching {
+                val style = ClockStyle.read(prefs.all, face)
+                val r = renderer(m, v, st, face, style)
+                val cal = Calendar.getInstance()
+                val is24 = DateFormat.is24HourFormat(v.context)
+                val text = r.text(FaceState(cal, is24, asleepNow, dark(v)))
+                val now = SystemClock.uptimeMillis()
+                if (text != st.shown) { st.prev = st.shown; st.shown = text; st.animStart = now }
+                val progress = if (st.prev == null) 1f else DigitAnim.progress(now - st.animStart, asleepNow, style.anim)
+                val s = FaceState(cal, is24, asleepNow, dark(v), st.doze ?: if (asleepNow) 1f else 0f, st.prev, progress, style.anim)
+
                 val nothing = if (s.regionDark || s.dozing) -1 else -0x1000000
                 val color = ColorResolver.resolve(colors(), nothing, s.regionDark, s.dozing, monet(v, true), monet(v, false))
-                val r = renderer(face, prefs)
-                if (r is DepthRenderer) {
-                    val loc = DepthMask.locate(v)
-                    r.subjectTop = { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1])?.minus(loc[1]) }
-                    // The layout depends on where the clock sits over the subject; while Nothing animates it
-                    // (wake, unlock, shade), keep redrawing until it stops moving.
-                    val packed = loc[0].toLong() shl 32 or (loc[1].toLong() and 0xFFFFFFFF)
-                    if (lastDepthLoc.put(v, packed) != packed) v.postInvalidateDelayed(150)
-                }
+                if (r is DepthRenderer) warpIfSettled(v, st, r, text, cal, asleepNow, style)
                 r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, color)
+                if (progress < 1f) v.postInvalidateOnAnimation()
             }
             drawn.exceptionOrNull()?.let {
                 if (!loggedFailure) { loggedFailure = true; m.log(Log.ERROR, Keys.TAG, "renderer $face failed", it) }
                 return@intercept chain.proceed()
             }
-            if (face == DOT && !s.dozing) v.postInvalidateDelayed(1000 - System.currentTimeMillis() % 1000)
+            if (face == FaceList.DOT && !asleepNow) v.postInvalidateDelayed(1000 - System.currentTimeMillis() % 1000)
             null
+        }
+
+        // Nothing calls this every frame of the AOD <-> wake animation; Depth morphs with it.
+        runCatching { base.getDeclaredMethod("onDozeAmountChanged", Float::class.java, Float::class.java) }.getOrNull()?.let { doze ->
+            m.hook(doze).intercept { chain ->
+                val v = chain.thisObject as View
+                if (FaceCreateHook.faceOf[v] != null) {
+                    states.getOrPut(v) { ViewState() }.doze = chain.getArg(1) as Float
+                    v.invalidate()
+                }
+                chain.proceed()
+            }
         }
 
         // Nothing's faces build a white/black PorterDuffColorFilter inside drawClock; some use Paint.setColor.
@@ -98,7 +127,7 @@ object FaceDrawHook {
         m.hook(base.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
             val result = chain.proceed()
             val v = chain.thisObject as View
-            if (FaceCreateHook.faceOf[v] == DEPTH) setMeasured.invoke(v, v.measuredWidth, (v.measuredHeight * 1.8f).toInt())
+            if (FaceCreateHook.faceOf[v] == FaceList.DEPTH) setMeasured.invoke(v, v.measuredWidth, (v.measuredHeight * 1.8f).toInt())
             result
         }
 
@@ -107,15 +136,37 @@ object FaceDrawHook {
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
+    /**
+     * Measures the subject again only when something it depends on changed and has stayed put for a frame
+     * (wake and unlock animations move the clock every frame), and never while dozing.
+     */
+    private fun warpIfSettled(v: View, st: ViewState, r: DepthRenderer, text: String, cal: Calendar, dozing: Boolean, style: ClockStyle) {
+        val loc = DepthMask.locate(v)
+        val mask = DepthMask.maskKey(v)
+        val key = WarpKey(
+            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], v.width, v.height,
+            mask?.first ?: 0, mask?.second ?: 0, mask?.third ?: 0, style.hashCode(),
+        )
+        if (!key.needsRecompute(st.warpKey, dozing, st.doze ?: 0f)) { st.pendingKey = null; return }
+        if (key != st.pendingKey) { st.pendingKey = key; v.postInvalidateOnAnimation(); return }
+        val t0 = SystemClock.uptimeMillis()
+        r.warp(v.width, v.height, text) { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1], loc[1] + v.height)?.minus(loc[1]) }
+        Log.d(Keys.TAG, "depth warp at y=${loc[1]} in ${SystemClock.uptimeMillis() - t0} ms")
+        st.warpKey = key
+        st.pendingKey = null
+    }
+
     private fun monet(v: View, dark: Boolean) =
         v.context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
 
-    private fun renderer(face: String, prefs: SharedPreferences): FaceRenderer = when (face) {
-        DOT -> dotRenderer ?: DotSecondsRenderer(Typeface.createFromFile("/system/fonts/Ndot-57.otf")).also { dotRenderer = it }
-        else -> {
-            val weight = ClockStyle.read(prefs.all, face).weight
-            depthRenderer?.takeIf { it.first == weight }?.second
-                ?: DepthRenderer(weight).also { depthRenderer = weight to it }
-        }
+    private fun renderer(m: XposedModule, v: View, st: ViewState, face: String, style: ClockStyle): FaceRenderer {
+        st.renderer?.takeIf { st.style == style }?.let { return it }
+        val loader = fonts ?: FontLoader(m, v.context).also { fonts = it }
+        val r = if (face == FaceList.DOT) DotSecondsRenderer(ndot)
+        else DepthRenderer(loader.typeface(style.font, style.weight), style, v.resources.displayMetrics.density)
+        st.renderer = r
+        st.style = style
+        st.warpKey = null
+        return r
     }
 }
