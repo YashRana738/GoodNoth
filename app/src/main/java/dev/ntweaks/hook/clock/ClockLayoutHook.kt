@@ -12,11 +12,11 @@ import io.github.libxposed.api.XposedModule
 
 /**
  * While the custom clock is on, it fills the box on the lock screen (from under the date row to 35% of the screen)
- * at its saved size and position, and the notifications start below the box. Nothing's own faces are left alone.
+ * at its saved size and position, and the notifications start just below the clock. Nothing's own faces are left alone.
  */
 object ClockLayoutHook {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
-    private var screenH = 0 // the keyguard window's height, from the last clock laid out
+    private var clockBottom = 0f // the custom clock's bottom on screen, from the last time it was placed
     private var density = 1f
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
@@ -35,15 +35,13 @@ object ClockLayoutHook {
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
-    /** SystemUI: the notification stack's top on the keyguard is fed from a placeholder view's bounds. */
+    /** SystemUI: the notification stack's top on the keyguard is fed from a placeholder view's bounds; follow the clock. */
     fun installNotifications(m: XposedModule, cl: ClassLoader, prefs: SharedPreferences) {
         val vm = cl.loadClass("com.android.systemui.keyguard.ui.viewmodel.KeyguardRootViewModel")
         val bounds = vm.getDeclaredMethod("onNotificationContainerBoundsChanged", Float::class.java, Float::class.java, Boolean::class.java)
         m.hook(bounds).intercept { chain ->
-            val top = chain.getArg(0) as Float
-            if (screenH == 0 || !prefs.customClockActive()) return@intercept chain.proceed()
-            val floor = ClockBox.bottom(screenH) + GAP_DP * density
-            chain.proceed(arrayOf(maxOf(top, floor), chain.getArg(1), chain.getArg(2)))
+            if (clockBottom == 0f || !prefs.customClockActive()) return@intercept chain.proceed()
+            chain.proceed(arrayOf(clockBottom + GAP_DP * density, chain.getArg(1), chain.getArg(2)))
         }
     }
 
@@ -56,7 +54,6 @@ object ClockLayoutHook {
     /** The box in resting screen coordinates: full width, from the date row's bottom to 35% of the window. */
     private fun box(v: View): Frame? {
         val root = v.rootView
-        screenH = root.height
         density = v.resources.displayMetrics.density
         val sliceId = v.resources.getIdentifier("keyguard_slice_view", "id", v.context.packageName)
         val slice = root.findViewById<View>(sliceId)?.takeIf { it.isLaidOut } ?: return null
@@ -72,6 +69,7 @@ object ClockLayoutHook {
         val at = resting(parent)
         v.offsetLeftAndRight(f.l.toInt() - at[0] - v.left)
         v.offsetTopAndBottom(f.t.toInt() - at[1] - v.top)
+        clockBottom = f.b
         // Let the clock draw outside its slot.
         (parent as? ViewGroup)?.clipChildren = false
         (parent.parent as? ViewGroup)?.clipChildren = false
@@ -94,5 +92,5 @@ object ClockLayoutHook {
         runCatching { v.resources.getResourceEntryName(v.id) in SLOTS }.getOrDefault(false)
 
     private val SLOTS = setOf("lockscreen_clock_view_large", "lockscreen_clock_view")
-    private const val GAP_DP = 16
+    private const val GAP_DP = 12
 }
