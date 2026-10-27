@@ -1,8 +1,10 @@
 package dev.ntweaks.hook.clock
 
+import android.animation.ValueAnimator
 import android.content.SharedPreferences
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockBox
 import dev.ntweaks.clock.ClockSettings
@@ -20,6 +22,11 @@ object ClockLayoutHook {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
     private var clockBottom = 0f // the custom clock's bottom on screen, from the last time it was placed
     private var boxBottom = 0f // its box's bottom, likewise
+    private var limit = 0f // dynamic: the lowest the notifications may reach, from SystemUI's last stack fit
+    private var want = 0f // dynamic: the height the notifications want there, with nothing held back (animated)
+    private var wantTarget = 0f
+    private var wantAnim: ValueAnimator? = null
+    private var measuring = false
     private var smallShift = 0f // small: how far below the clock's bottom Nothing's widgets (and what follows them) belong
     private var density = 1f
 
@@ -34,8 +41,7 @@ object ClockLayoutHook {
         m.hook(env.baseView.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
             .intercept { chain -> chain.proceed().also { place(chain.thisObject as View, prefs) } }
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (Keys.isClock(key) || key == ClockSettings.EXPAND || key == ClockSettings.FACE)
-                FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } }
+            if (Keys.isClock(key) || key == ClockSettings.EXPAND || key == ClockSettings.FACE) relayout()
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
@@ -53,6 +59,23 @@ object ClockLayoutHook {
             val top = if (mode.expanded) clockBottom + GAP_DP * density else chain.getArg(0) as Float + smallShift
             chain.proceed(arrayOf(top, chain.getArg(1), chain.getArg(2)))
         }
+        // Dynamic: SystemUI fits the stack into the space under the clock; the clock gives up only what it lacks.
+        val calc = cl.loadClass("com.android.systemui.statusbar.notification.stack.NotificationStackSizeCalculator")
+        val stack = cl.loadClass("com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout")
+        val fit = calc.getDeclaredMethod("computeMaxKeyguardNotifications", stack, Float::class.java, Float::class.java, Float::class.java)
+        val height = calc.getDeclaredMethod("computeHeight", stack, Int::class.java, Float::class.java)
+        m.hook(fit).intercept { chain ->
+            if (measuring || clockBottom == 0f || prefs.clockMode() != Mode.DYNAMIC) return@intercept chain.proceed()
+            val shelf = chain.getArg(3) as Float
+            // With room for everything: how many the policy shows and their height (fit sets the stack's save-space flag).
+            val all = try { measuring = true; fit.invoke(chain.thisObject, chain.getArg(0), 1e6f, shelf, shelf) as Int } finally { measuring = false }
+            val wanted = height.invoke(chain.thisObject, chain.getArg(0), all, shelf) as Float
+            val result = chain.proceed()
+            val lowest = clockBottom + GAP_DP * density + chain.getArg(1) as Float
+            if (Math.abs(lowest - limit) > 1) { limit = lowest; relayout() }
+            if (Math.abs(wanted - wantTarget) > 1) animateWant(wanted)
+            result
+        }
         val root = cl.loadClass("com.android.systemui.keyguard.ui.view.KeyguardRootView")
         val constraint = cl.loadClass("androidx.constraintlayout.widget.ConstraintLayout")
         m.hook(constraint.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
@@ -62,6 +85,20 @@ object ClockLayoutHook {
                 }
             }
     }
+
+    /** The clock follows the stack as notifications come and go, with the stack's own motion. */
+    private fun animateWant(to: Float) {
+        wantTarget = to
+        wantAnim?.cancel()
+        wantAnim = ValueAnimator.ofFloat(want, to).apply {
+            duration = 360
+            interpolator = PathInterpolator(0.4f, 0f, 0f, 1f)
+            addUpdateListener { want = it.animatedValue as Float; relayout() }
+            start()
+        }
+    }
+
+    private fun relayout() = FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } }
 
     private fun pinWidgets(root: View) {
         if (boxBottom == 0f) return
@@ -73,7 +110,9 @@ object ClockLayoutHook {
     private fun target(v: View, prefs: SharedPreferences): Pair<Mode, Frame>? {
         if (FaceCreateHook.faceOf[v] == null || !isLockClock(v)) return null
         val mode = prefs.clockMode() ?: return null
-        return box(v, mode)?.let { mode to ClockBox.frame(it, ClockBox.read(prefs.all, mode)) }
+        val f = box(v, mode)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, mode)) } ?: return null
+        if (mode != Mode.DYNAMIC || limit == 0f) return mode to f
+        return mode to ClockBox.collapse(f, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
     }
 
     /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */

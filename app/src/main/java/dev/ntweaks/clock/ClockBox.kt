@@ -53,6 +53,19 @@ object ClockBox {
         Mode.DYNAMIC -> screenH * 0.5f
     }
 
+    /**
+     * Dynamic: the clock at [f] gives up only the room [notifications] (their full height) lack above [limit], keeping its
+     * top, horizontal centre and aspect, and never shrinking below [floor] tall.
+     */
+    fun collapse(f: Frame, limit: Float, notifications: Float, gap: Float, floor: Float): Frame {
+        if (notifications <= 0f) return f
+        val b = (limit - notifications - gap).coerceIn(minOf(f.t + floor, f.b), f.b)
+        if (b == f.b) return f
+        val w = f.w * (b - f.t) / f.h
+        val cx = (f.l + f.r) / 2
+        return Frame(cx - w / 2, f.t, cx + w / 2, b)
+    }
+
     // ponytail: measured on the Phone 2 (default face slot 145dp, widgets 187dp), read Nothing's sizes if other devices differ
     const val SLOT_DP = 145
     private const val STOCK_AREA_DP = 333

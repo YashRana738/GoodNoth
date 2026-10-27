@@ -40,4 +40,25 @@ class ClockBoxTest {
     @Test fun staticBoxIsStockArea() = assertEquals(1125f, ClockBox.bottom(Mode.STATIC, 251f, 2.625f, 2412), 1f)
 
     @Test fun dynamicBoxIsHalfScreen() = assertEquals(1206f, ClockBox.bottom(Mode.DYNAMIC, 251f, 2.625f, 2412), 0.01f)
+
+    private val saved = Frame(0f, 100f, 1000f, 500f)
+
+    @Test fun fittingNotificationsLeaveClock() {
+        assertEquals(saved, ClockBox.collapse(saved, limit = 1000f, notifications = 300f, gap = 10f, floor = 150f))
+        assertEquals(saved, ClockBox.collapse(saved, limit = 1000f, notifications = 0f, gap = 10f, floor = 150f))
+    }
+
+    @Test fun collapseShrinksToFit() = assertEquals(390f, ClockBox.collapse(saved, 1000f, 600f, 10f, 150f).b, 0.01f)
+
+    @Test fun collapseStopsAtFloor() = assertEquals(250f, ClockBox.collapse(saved, 1000f, 900f, 10f, 150f).b, 0.01f)
+
+    @Test fun floorAboveSavedHeightKeepsClock() =
+        assertEquals(Frame(0f, 100f, 1000f, 200f), ClockBox.collapse(Frame(0f, 100f, 1000f, 200f), 1000f, 900f, 10f, 150f))
+
+    @Test fun collapseKeepsCentreAndAspect() {
+        val f = ClockBox.collapse(Frame(200f, 100f, 800f, 500f), 1000f, 600f, 10f, 150f)
+        assertEquals(100f, f.t, 0.01f)
+        assertEquals(500f, (f.l + f.r) / 2, 0.01f)
+        assertEquals(600f / 400f, f.w / f.h, 0.001f)
+    }
 }
