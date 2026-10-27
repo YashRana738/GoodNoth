@@ -12,7 +12,7 @@ sealed interface Ink {
     data class Solid(override val color: Int) : Ink
     data class Gradient(override val color: Int, val to: Int, val vertical: Boolean) : Ink
     /** Frosted wallpaper fill; [color] is the plain fallback when there's no wallpaper frame. */
-    data class Glass(override val color: Int) : Ink
+    data class Glass(override val color: Int, val opacity: Int = 255) : Ink
 }
 
 /** Material You tones generated from a seed colour, as Android builds system_accent1. */

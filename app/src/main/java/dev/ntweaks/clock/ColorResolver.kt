@@ -46,7 +46,7 @@ object ColorResolver {
             "custom" -> Ink.Solid(a(p.color))
             "monet" -> Ink.Solid(a(if (p.monetSource == "accent") MonetTones.tone(p.seed, if (regionDark) 80 else 40) else wallpaperMonet(regionDark)))
             "gradient" -> Ink.Gradient(a(p.color), a(p.color2), p.vertical)
-            "glass" -> Ink.Glass(a(WHITE, 0.35f))
+            "glass" -> Ink.Glass(a(WHITE, 0.35f), (255 * p.alpha / 100f).roundToInt())
             else -> Ink.Solid(a(nothingColor))
         }
         return if (!dozing) ink else when (ink) {

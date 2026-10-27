@@ -21,6 +21,7 @@ import dev.ntweaks.render.DepthRenderer
 import dev.ntweaks.render.DotSecondsRenderer
 import dev.ntweaks.render.FaceRenderer
 import dev.ntweaks.render.FaceState
+import dev.ntweaks.render.GlassFill
 import io.github.libxposed.api.XposedModule
 import java.util.Calendar
 import java.util.WeakHashMap
@@ -84,9 +85,9 @@ object FaceDrawHook {
                 val s = FaceState(cal, is24, asleepNow, dark(v), st.doze ?: if (asleepNow) 1f else 0f, st.prev, progress, style.anim)
 
                 val nothing = if (s.regionDark || s.dozing) -1 else -0x1000000
-                val color = ColorResolver.resolve(colors(), nothing, s.regionDark, s.dozing, monet(v, true), monet(v, false))
+                val ink = ColorResolver.ink(colors(), nothing, s.regionDark, s.dozing) { monet(v, it) }
                 if (r is DepthRenderer) { watchMoves(v, st); warpIfSettled(v, st, r, text, cal, asleepNow, style) }
-                r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, color)
+                r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, ink, glass(m, prefs, v, ink))
                 if (progress < 1f) v.postInvalidateOnAnimation()
             }
             drawn.exceptionOrNull()?.let {
@@ -183,6 +184,14 @@ object FaceDrawHook {
     private fun rest(v: View): IntArray = DepthMask.locate(v).also {
         it[0] = WarpKey.resting(it[0], v.translationX)
         it[1] = WarpKey.resting(it[1], v.translationY)
+    }
+
+    /** The wallpaper behind [v] for glass ink, or null (no glass, or no frame yet: the plain fallback draws). */
+    private fun glass(m: XposedModule, prefs: SharedPreferences, v: View, ink: dev.ntweaks.clock.Ink): GlassFill? {
+        if (ink !is dev.ntweaks.clock.Ink.Glass) return null
+        val small = GlassSource.frame(m, prefs.getLong(Keys.GLASS_VERSION, 0L)) ?: return null
+        val at = DepthMask.locate(v)
+        return GlassFill(small, v.resources.displayMetrics.widthPixels / small.width.toFloat(), at[0], at[1])
     }
 
     private fun monet(v: View, dark: Boolean) =

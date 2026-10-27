@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import dev.ntweaks.clock.DotSeconds
+import dev.ntweaks.clock.Ink
 import java.util.Calendar
 import kotlin.math.min
 
@@ -15,7 +16,8 @@ class DotSecondsRenderer(typeface: Typeface) : FaceRenderer {
     override fun text(s: FaceState) =
         DotSeconds.timeText(s.now.get(Calendar.HOUR_OF_DAY), s.now.get(Calendar.MINUTE), s.is24)
 
-    override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, color: Int) {
+    override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlassFill?) {
+        val color = ink.color
         val time = text(s)
         val showDots = !s.dozing
         val rows = if (w / 60f < 12f) 2 else 1 // the small clock is too narrow for one row of 60
@@ -24,7 +26,7 @@ class DotSecondsRenderer(typeface: Typeface) : FaceRenderer {
         val dotsH = if (showDots) pitch * rows + pitch else 0f
         val textH = h - dotsH
 
-        text.color = color
+        InkPaint.fill(text, ink, w, h, glass)
         text.textSize = 100f
         text.textSize = min(100f * w * 0.9f / text.measureText(time), textH / 0.75f)
         val fm = text.fontMetrics

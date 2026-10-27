@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.DepthWarp
+import dev.ntweaks.clock.Ink
 import java.util.Calendar
 
 /**
@@ -35,9 +36,12 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
         }
     }
 
-    override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, color: Int) {
+    private var edge: Paint? = null // glass outline pass
+
+    override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlassFill?) {
         val time = text(s)
-        paint.color = color
+        InkPaint.fill(paint, ink, w, h, glass)
+        edge = InkPaint.outline(paint, ink, glass, density)
         val (xs, fit) = layout(w, time)
         val now = warped
         val old = before ?: now
@@ -61,8 +65,10 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
             if (ch == ':') {
                 val ref = minOf(heights[i - 1], heights[i + 1]) // scaled to the shorter neighbour
                 val r = adv * 0.22f
-                canvas.drawCircle(xs[i] + adv / 2, ref * 0.32f, r, paint)
-                canvas.drawCircle(xs[i] + adv / 2, ref * 0.68f, r, paint)
+                for (p in listOfNotNull(paint, edge)) {
+                    canvas.drawCircle(xs[i] + adv / 2, ref * 0.32f, r, p)
+                    canvas.drawCircle(xs[i] + adv / 2, ref * 0.68f, r, p)
+                }
                 return@forEachIndexed
             }
             DigitPainter.animate(canvas, paint, s.anim, s.progress, prev?.get(i) ?: ch, ch, xs[i], xs[i] + adv, h.toFloat()) { c, dy, a ->
@@ -92,6 +98,7 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
         canvas.translate(x + (adv - bounds.width() * fit) / 2, dy)
         canvas.scale(fit, height / bounds.height())
         canvas.drawText(str, -bounds.left.toFloat(), -bounds.top.toFloat(), paint)
+        edge?.let { e -> e.alpha = (0x73 * alpha).toInt(); canvas.drawText(str, -bounds.left.toFloat(), -bounds.top.toFloat(), e) }
         canvas.restore()
         paint.alpha = base
     }
