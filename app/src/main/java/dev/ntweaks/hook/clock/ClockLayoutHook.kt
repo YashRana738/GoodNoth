@@ -20,7 +20,7 @@ object ClockLayoutHook {
         m.hook(env.baseView.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
             .intercept { chain -> chain.proceed().also { apply(chain.thisObject as View, prefs, chain.getArg(1) as Int, chain.getArg(2) as Int) } }
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in Keys.CLOCK_KEYS) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } } // re-measure (NTweaks faces), then onLayout applies
+            if (Keys.isClock(key)) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } } // re-measure (NTweaks faces), then onLayout applies
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
@@ -36,7 +36,7 @@ object ClockLayoutHook {
         if (!isLarge(v)) return
         large = WeakReference(v)
         val face = FaceCreateHook.faceOf[v]
-        val style = ClockStyle.read(prefs.all, face)
+        val style = ClockStyle.read(prefs.all, FaceCreateHook.idOf[v] ?: face)
         val screen = v.resources.displayMetrics
         val scale = if (face != null) 1f else style.scale // NTweaks faces already measured at this scale
         v.pivotX = v.width / 2f

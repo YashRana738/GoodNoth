@@ -37,6 +37,12 @@ object Keys {
         CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, PREVIEW_SHIFT, GLASS_VERSION,
     )
 
+    /** Size and position are stored per face: `clock_scale@NSEGMENTS`. The bare keys are Depth's from before. */
+    fun perFace(key: String, face: String?) = if (face == null) key else "$key@$face"
+
+    /** A clock setting, including a per-face one. */
+    fun isClock(key: String?) = key != null && key.substringBefore('@') in CLOCK_KEYS
+
     const val SHORTCUT_START = "shortcut_start" // affordance id | none; absent = unchanged
     const val SHORTCUT_END = "shortcut_end"
 

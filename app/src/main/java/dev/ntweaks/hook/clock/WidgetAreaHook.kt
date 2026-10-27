@@ -40,7 +40,7 @@ object WidgetAreaHook {
             if (hide) chain.proceed(arrayOf(View.GONE)) else chain.proceed()
         }
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in Keys.CLOCK_KEYS) container?.get()?.let { c -> c.post { update(c, prefs) } }
+            if (Keys.isClock(key)) container?.get()?.let { c -> c.post { update(c, prefs) } }
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 

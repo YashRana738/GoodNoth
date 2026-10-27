@@ -59,4 +59,24 @@ class ClockStyleTest {
     }
 
     @Test fun blurAnimationAccepted() = assertEquals("blur", ClockStyle.read(mapOf("clock_anim" to "blur"), null).anim)
+
+    @Test fun layoutIsPerFace() {
+        val all = mapOf("clock_scale@NSEGMENTS" to 1.4f, "clock_dy@NSEGMENTS" to 0.1f, "clock_scale" to 3f)
+        assertEquals(1.4f, ClockStyle.read(all, "NSEGMENTS").scale)
+        assertEquals(0.1f, ClockStyle.read(all, "NSEGMENTS").dy)
+        assertEquals(1.0f, ClockStyle.read(all, "DEFAULT").scale)
+    }
+
+    @Test fun legacyLayoutBelongsToDepth() {
+        val all = mapOf("clock_scale" to 3f, "clock_dx" to 0.1f)
+        assertEquals(3f, ClockStyle.read(all, "NTWEAKS_DEPTH").scale)
+        assertEquals(0.1f, ClockStyle.read(all, "NTWEAKS_DEPTH").dx)
+        assertEquals(0f, ClockStyle.read(all, "GRAPHIC").dx)
+    }
+
+    @Test fun perFaceKeysAreClockKeys() {
+        assertEquals("clock_scale@GRAPHIC", dev.ntweaks.Keys.perFace(dev.ntweaks.Keys.CLOCK_SCALE, "GRAPHIC"))
+        assertEquals(true, dev.ntweaks.Keys.isClock("clock_dx@GRAPHIC"))
+        assertEquals(false, dev.ntweaks.Keys.isClock("date_show"))
+    }
 }

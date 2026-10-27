@@ -132,7 +132,7 @@ object FaceDrawHook {
         }
 
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in Keys.CLOCK_KEYS) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.invalidate() } }
+            if (Keys.isClock(key)) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.invalidate() } }
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 

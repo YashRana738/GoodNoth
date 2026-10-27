@@ -10,18 +10,19 @@ import java.util.WeakHashMap
 
 /**
  * Nothing's providers build NType 16B for IDs they don't know. While that runs for one of our IDs, swap the
- * inflated layout for the unlocked face's, or tag the views as one of NTweaks' faces for the draw hook.
+ * inflated layout for the unlocked face's, or tag the views as one of NTweaks' faces for the draw hook. Every
+ * face's views are tagged with its ID ([idOf]) for its own size and position.
  */
 object FaceCreateHook {
     val faceOf = WeakHashMap<View, String>()
+    val idOf = WeakHashMap<View, String>()
     val liveViews: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
     private val pending = ThreadLocal<String?>()
 
     fun install(m: XposedModule, env: ClockEnv) {
         val createClock = env.provider.declaredMethods.first { it.name == "createClock" && it.parameterCount == 1 }
         m.hook(createClock).intercept { chain ->
-            val id = stringField(chain.getArg(0))
-            if (id !in FaceList.EXTRA) return@intercept chain.proceed()
+            val id = stringField(chain.getArg(0)) ?: return@intercept chain.proceed()
             pending.set(id)
             try { chain.proceed() } finally { pending.remove() }
         }
@@ -41,7 +42,10 @@ object FaceCreateHook {
                 val result = chain.proceed()
                 val view = chain.thisObject as View
                 liveViews += view
-                pending.get()?.takeIf { it in FaceList.CUSTOM }?.let { faceOf[view] = it }
+                pending.get()?.let { id ->
+                    idOf[view] = id
+                    if (id in FaceList.CUSTOM) faceOf[view] = id
+                }
                 result
             }
         }

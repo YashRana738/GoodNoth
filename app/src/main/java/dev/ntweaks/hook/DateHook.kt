@@ -59,7 +59,7 @@ object DateHook {
 
         val main = Handler(Looper.getMainLooper())
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key !in Keys.DATE_KEYS && key !in Keys.CLOCK_KEYS) return@OnSharedPreferenceChangeListener
+            if (key !in Keys.DATE_KEYS && !Keys.isClock(key)) return@OnSharedPreferenceChangeListener
             main.post {
                 runCatching { attached.invoke(null)?.let { p -> synchronized(p) { update.invoke(p) } } } // new text → rebind
                 views.keys.toList().forEach { style(m, it, prefs) } // same text: restyle in place

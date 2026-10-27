@@ -43,11 +43,14 @@ data class ClockStyle(
         fun read(all: Map<String, *>, face: String?): ClockStyle {
             fun float(k: String, def: Float, lo: Float, hi: Float) = (all[k] as? Float)?.takeIf { it in lo..hi } ?: def
             fun int(k: String, def: Int, lo: Int, hi: Int) = (all[k] as? Int)?.takeIf { it in lo..hi } ?: def
+            // This face's own size/position; the bare keys predate per-face layout and were set on Depth.
+            fun layout(k: String, def: Float, lo: Float, hi: Float) = (all[Keys.perFace(k, face)] as? Float)?.takeIf { it in lo..hi }
+                ?: if (face == FaceList.DEPTH || face == null) float(k, def, lo, hi) else def
             fun choice(k: String, def: String, of: Set<String>) = (all[k] as? String)?.takeIf { it in of } ?: def
             return ClockStyle(
-                scale = float(Keys.CLOCK_SCALE, if (face == FaceList.DEPTH) 2.2f else 1.0f, 0.5f, 3.0f),
-                dx = float(Keys.CLOCK_DX, 0f, -0.5f, 0.5f),
-                dy = float(Keys.CLOCK_DY, 0f, -0.5f, 0.5f),
+                scale = layout(Keys.CLOCK_SCALE, if (face == FaceList.DEPTH) 2.2f else 1.0f, 0.5f, 3.0f),
+                dx = layout(Keys.CLOCK_DX, 0f, -0.5f, 0.5f),
+                dy = layout(Keys.CLOCK_DY, 0f, -0.5f, 0.5f),
                 font = FontSpec.parse(all[Keys.CLOCK_FONT] as? String),
                 weight = int(Keys.CLOCK_WEIGHT, 600, 100, 900),
                 warp = all[Keys.CLOCK_WARP] as? Boolean ?: true,
