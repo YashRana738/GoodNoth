@@ -112,7 +112,7 @@ object FaceDrawHook {
     private fun renderer(face: String, prefs: SharedPreferences): FaceRenderer = when (face) {
         DOT -> dotRenderer ?: DotSecondsRenderer(Typeface.createFromFile("/system/fonts/Ndot-57.otf")).also { dotRenderer = it }
         else -> {
-            val weight = prefs.getInt(Keys.DEPTH_WEIGHT, 800)
+            val weight = prefs.getInt(Keys.DEPTH_WEIGHT, 500)
             depthRenderer?.takeIf { it.first == weight }?.second
                 ?: DepthRenderer(weight).also { depthRenderer = weight to it }
         }

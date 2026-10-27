@@ -25,7 +25,7 @@ class DepthRenderer(weight: Int) : FaceRenderer {
 
     override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, color: Int) {
         val time = DepthWarp.timeText(s.now.get(Calendar.HOUR_OF_DAY), s.now.get(Calendar.MINUTE), s.is24)
-        val margin = w * 0.02f
+        val margin = w * 0.10f // side padding keeps the digits slim
         val gapX = w * 0.02f
         val colonW = w * 0.05f
         val slotW = (w - 2 * margin - colonW - 4 * gapX) / 4 // d gap d gap : gap d gap d

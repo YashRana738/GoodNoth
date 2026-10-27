@@ -41,7 +41,7 @@
         <SeekBarPreference
             app:key="depth_weight"
             app:title="@string/depth_weight"
-            app:defaultValue="800"
+            app:defaultValue="500"
             app:min="100"
             android:max="900"
             app:seekBarIncrement="50"
