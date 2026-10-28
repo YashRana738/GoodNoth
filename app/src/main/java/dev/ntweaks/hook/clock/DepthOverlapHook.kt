@@ -6,8 +6,9 @@ import io.github.libxposed.api.XposedModule
 import org.json.JSONObject
 
 /**
- * The Wallpaper app refuses the depth effect when the subject covers too much of the clock (EXCEEDED).
- * The Depth face is meant to sit behind the subject, so while it's the face being edited, EXCEEDED passes.
+ * The Wallpaper app refuses the depth effect when the subject covers too much of the clock (EXCEEDED) or none of it
+ * (NO_OPAQUE: the subject sits too low). The Depth face is meant to sit behind the subject, so while it's the face
+ * being edited, EXCEEDED passes. NO_OPAQUE always passes: a subject below the clock only draws over its own spot.
  */
 object DepthOverlapHook {
     private const val DEPTH = "NTWEAKS_DEPTH"
@@ -16,7 +17,8 @@ object DepthOverlapHook {
     fun install(m: XposedModule, cl: ClassLoader, app: () -> Application?) {
         val util = cl.loadClass("com.nothing.wallpaper.common.bitmap.BitmapOpaqueUtil")
         val percentage = util.declaredClasses.first { it.isEnum && it.simpleName == "OpaquePercentage" }
-        val satisfied = percentage.enumConstants!!.first { (it as Enum<*>).name == "SATISFIED" }
+        val values = percentage.enumConstants!!.associateBy { (it as Enum<*>).name }
+        val satisfied = values.getValue("SATISFIED")
         // R8 renames the method (e(Bitmap, Rect, float, int) on 1.8.24); its return type stays.
         val check = util.declaredMethods.first { it.returnType == percentage && it.parameterCount == 4 }
 
@@ -32,8 +34,16 @@ object DepthOverlapHook {
             val result = try { chain.proceed() } catch (e: IllegalStateException) {
                 if (bitmap?.isRecycled == true) return@intercept satisfied else throw e
             }
-            if ((result as Enum<*>).name == "EXCEEDED" && currentFace(app()) == DEPTH) satisfied else result
+            val name = (result as Enum<*>).name
+            if (name == "SATISFIED") result else values[verdict(name, currentFace(app()))] ?: result
         }
+    }
+
+    /** What the overlap check [result] becomes with [face] being edited. */
+    fun verdict(result: String, face: String?): String = when {
+        result == "NO_OPAQUE" -> "SATISFIED"
+        result == "EXCEEDED" && face == DEPTH -> "SATISFIED"
+        else -> result
     }
 
     private fun currentFace(app: Application?): String? = pickerFace ?: runCatching {
