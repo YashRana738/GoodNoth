@@ -14,35 +14,34 @@ The custom clock's digits look like the liquid glass bubble in KernelSU's floati
 
 ## The look
 
-Each digit gets the five layers of the bubble (`FloatingBottomBar.kt`, the pressed indicator), shaped to the glyph instead of a rounded rectangle:
+Revised after the first device build (owner: "match the iOS liquid glass clock"; squircle corners must stay squircle; the effect belongs at the edges). The iOS 26 Glass clock has bold, clear numerals with strong refraction that changes with the wallpaper, and light that glints as the phone tilts.
 
-| Layer | The bubble | Clock at Strength 50 |
-|---|---|---|
-| Refraction: the wallpaper bends near the edge | height 10dp, amount 14dp | bevel 10dp, amount 14dp |
-| Chromatic aberration on the bent edge | 0.5 | 0.5 |
-| Specular rim that follows phone tilt | `BloomStroke`, gravity-rotated | a rim lit from the tilt angle, in the shader |
-| Vibrancy | saturation 1.5 | saturation 1.5 |
-| Inner shadow | — | a dark edge on the side away from the light, 15% black |
-
-Strength scales the bevel and the amount linearly: Strength 100 is double the values above, and Strength 0 turns liquid glass off. The clock's colour (any mode: default, custom, Monet, gradient) tints the glass at 15% opacity, so the colour settings still mean something. There is no blur: the lens is clear.
+- **Clear inside.** The wallpaper shows through the middle of each digit unchanged, lifted 6% towards white. No tint, no blur, saturation 1.1.
+- **Edge band.** Along the outline, a band 12dp wide (Strength 50) bends the wallpaper inward by up to 20dp, using KernelSU's lens profile. The bend splits into colours (dispersion 0.4).
+- **Rim.** A thin rim (2.5dp) of light runs along the outline. It is brightest on the edges facing the light (from the tilt angle) and at 45% on the opposite edges. The far side of the band darkens by up to 12%.
+- **The font's shape.** The bevel follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
+- **Strength** scales the band and the bend linearly. 100 doubles them.
 
 The digit animations (slide, fade, roll, blur), the depth warp, and the morph to always-on keep working. The glass follows whatever shape the digits have in each frame.
 
 ## How it works
 
-### Glyph lens (GPU height field)
+### Glyph depth (distance maps)
 
-KernelSU's lens uses an exact signed distance function, which only exists for a rounded rectangle. For glyphs, the surface of the glass is the digit mask blurred on the GPU. The blurred alpha is high in the middle of a stroke and slopes down to its edges, so its slope gives the edge normal.
+`GlyphDepth` keeps one depth map per digit:
+- an exact Euclidean distance transform (`DistanceField`) of the glyph as it is drawn, after the clock's stretch;
+- built at half size, depth up to 24dp stored as alpha;
+- cached per character and 16 px height step, 16 maps at most.
+
+The colon dots get an analytic radial ramp instead.
 
 In `DepthRenderer.draw`, on the hardware canvas:
 
-1. A `RenderNode` records the digits in white: the same `drawDigits` call, so animation and warp come for free. Its render effect is a chain: a blur of bevel radius, then a `RuntimeShader`. The shader:
-   - reads the slope of the blurred mask with four taps;
-   - samples the wallpaper (`content`, a `BitmapShader` uniform) at the refracted position, three times for colour split;
-   - adds vibrancy, the rim from the light angle, the inner shadow and the 15% tint.
-2. The node's output is clipped to the sharp digits: the node is drawn inside a layer, and a `DST_IN` layer holding the digits is drawn on top of it. This keeps hairlines and the edge exact, even for strokes thinner than the bevel.
-
-The node is drawn only when its input changes: a new wallpaper frame, a light-angle step, an animation frame, or the minute.
+1. A `RenderNode` records the depth maps in the digits' places. This is the same `drawDigits` pass, so animation and warp come for free. Its render effect is the glass `RuntimeShader`, which:
+   - reads the depth's slope for the edge normal;
+   - samples the wallpaper (`content`) at the bent position, three times for the colour split;
+   - adds the lift, the rim and the far-side shade.
+2. The node's output is clipped to the sharp digits with a `DST_IN` layer, so the outline is the font's own.
 
 ### Wallpaper pixels (`WallpaperFeed`)
 
@@ -81,11 +80,11 @@ Dozing draws today's plain digits. During the wake and sleep morph, the glass fa
 
 These are the acceptance criteria, measured on the device with the Atmosphere wallpaper:
 
-1. **Gate closed:** with the screen off, the always-on display, unlocked, occluded, or Strength 0:
+1. **Gate closed:** with the screen off, the always-on display, unlocked, occluded, or another colour style:
    - zero captures, read from a capture counter logged at debug level;
    - no GoodNoth sensor listener in `dumpsys sensorservice`.
-2. **Lock screen idle for 60 s with Strength 50:** SystemUI's CPU time (`utime + stime` from `/proc/<pid>/stat`) rises by no more than 15% over the same 60 s at Strength 0.
-3. **Smoothness:** the janky-frame percentage in `dumpsys gfxinfo com.android.systemui` is no more than 2 points above the Strength 0 run over the same 60 s.
+2. **Lock screen idle for 60 s with Strength 50:** SystemUI's CPU time (`utime + stime` from `/proc/<pid>/stat`) rises by no more than 15% over the same 60 s with the Default colour style.
+3. **Smoothness:** the janky-frame percentage in `dumpsys gfxinfo com.android.systemui` is no more than 2 points above the Default colour style run over the same 60 s.
 4. **Photo wallpaper:** the clock draws only on the minute, animation frames and tilt steps. No continuous frames.
 
 If budget 2 or 3 fails at 30 fps, the cap drops (20 fps, then 15 fps) until it passes. If it still fails at 15 fps, the spike's no-go path applies.
@@ -103,28 +102,32 @@ The first plan task is a throwaway probe, run in SystemUI. It answers three ques
 
 ## Settings
 
-The setting lives in Nothing's editor, Colour section, under the existing **See-through** caption. Clock face settings stay in Nothing's editor.
+Liquid glass is its own colour style in Nothing's editor (owner's request). The Custom row reads **Solid · Monet · Gradient · Liquid glass**, two per row.
 
 | Key | Value |
 |---|---|
-| `clock_liquid` | Int 0..100, Strength. 0 = off (the default) |
+| `clock_color_mode` | adds `glass` |
+| `clock_liquid` | Int 1..100, Strength in glass mode. Missing or invalid reads 50 |
 
-- It is a slider labelled **Liquid glass**, from 0 to 100%.
-- When it is above 0, the Transparency and Blur sliders are hidden, because liquid glass replaces frosted see-through.
+- In glass mode a **Strength** slider (1–100%) shows under the row.
+- The See-through section (Transparency, Blur) is hidden, and the ink is full opacity. Glass is see-through already.
+- On the always-on display the clock draws Nothing's plain colour, white by default.
 - The key goes in `Keys.CLOCK_KEYS`, is staged in the editor's draft like the other clock keys, and is committed on Done.
 
 ## Units
 
 | Unit | File | Does |
 |---|---|---|
-| `GlassParams` | `clock/GlassParams.kt` | Strength and density give the bevel, refraction, dispersion and tint alpha. Pure, tested. |
+| `GlassParams` | `clock/GlassParams.kt` | Strength and density give the band, the bend and the dispersion. Pure, tested. |
+| `DistanceField` | `clock/DistanceField.kt` | Exact distance transform. Pure, tested (square corners stay square). |
+| `GlyphDepth` | `render/GlyphDepth.kt` | Depth maps per digit, and the dots' ramps. |
 | `TiltMath` | `clock/TiltMath.kt` | Gravity to angle, the low-pass, and the 2° step. Pure, tested. |
 | `FeedGate` | `clock/FeedGate.kt` | The gate's conditions as a data class, giving open or closed. Pure, tested. |
 | `GlassShader` | `render/GlassShader.kt` | The AGSL source and its uniforms. |
 | Glass path | `render/DepthRenderer.kt` | The node, the clip and the fade, alongside the frosted path. |
 | `WallpaperFeed` | `hook/clock/WallpaperFeed.kt` | Live capture, or the fallback to `Backdrop`. Owns the `Choreographer` pacing. |
 | `TiltLight` | `hook/clock/TiltLight.kt` | The sensor's lifetime, tied to `FeedGate`. |
-| Editor slider | `hook/stock/CustomSections.kt` | The **Liquid glass** slider. |
+| Editor | `hook/stock/CustomSections.kt` | The **Liquid glass** colour style and its Strength slider. |
 
 `FaceDrawHook` wires these together: it reads `clock_liquid`, opens or closes the gate each draw, and hands the feed's shader and the light angle to the renderer.
 
@@ -138,10 +141,10 @@ The setting lives in Nothing's editor, Colour section, under the existing **See-
 
 - **Unit tests (JVM):** `GlassParams` mapping, `TiltMath` (angle, filter, 2° step), `FeedGate` (every closing condition on its own, and all-open), and the `clock_liquid` read with out-of-range fallback.
 - **On the device, under the existing phone rules:**
-  - lock screen shots cropped to the clock, with Strength 0, 50 and 100;
+  - lock screen shots cropped to the clock, in the Default style and in Liquid glass at Strength 1, 50 and 100;
   - the editor preview;
   - the four budget measurements above;
-  - the gate closing for screen off, always-on display, unlock, camera over the lock screen, and Strength 0.
+  - the gate closing for screen off, always-on display, unlock, camera over the lock screen, and another colour style.
 
 ## Out of scope
 
