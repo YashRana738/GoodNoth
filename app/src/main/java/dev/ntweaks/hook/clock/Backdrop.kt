@@ -1,27 +1,33 @@
 package dev.ntweaks.hook.clock
 
-import android.app.WallpaperManager
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
-import android.graphics.drawable.BitmapDrawable
-import android.os.SystemClock
+import android.util.Log
 import android.view.View
+import dev.ntweaks.Keys
 
 /**
  * What see-through digits show: the wallpaper behind the clock, blurred like frosted glass. In Nothing's
- * editor it's the preview's own image (it pans and can be a wallpaper not yet applied); elsewhere the lock wallpaper,
- * centre-cropped to the screen as it's shown.
+ * editor it's the preview's own image (it pans and can be a wallpaper not yet applied); on the lock screen a snapshot
+ * of the wallpaper layer alone, taken once each time the screen wakes. Nothing's lock wallpaper is a live one with no
+ * image to read, and the snapshot holds no notifications or clock: they're SystemUI's own windows, above it.
  */
 object Backdrop {
     private var key: Any? = null
     private var small: Bitmap? = null
-    private var lock: Bitmap? = null
-    private var lockId = Int.MIN_VALUE
-    private var lockChecked = 0L
+    @Volatile private var lock: Bitmap? = null
+    @Volatile private var stale = true
+    @Volatile private var taking = false
+    @Volatile private var lastTry = 0L
+    private var lockFailed = false
+    private val shots by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+
+    /** The screen went off or to AOD: the next wake takes a fresh snapshot (the wallpaper may have changed). */
+    fun asleep() { stale = true }
 
     /** Screen px per backdrop px for [blur] 0..100: the downscale is the blur. */
     fun down(blur: Int) = 2 + blur * 46 / 100
@@ -31,7 +37,7 @@ object Backdrop {
         val down = down(blur)
         val screen = v.resources.displayMetrics.let { maxOf(it.widthPixels, v.rootView.width) to maxOf(it.heightPixels, v.rootView.height) }
         val (bmp, map, k) = DepthMask.editor(v, read = false, name = "wallpaper_image")?.let { Triple(it.bmp, floatArrayOf(it.sx, it.tx, it.sy, it.ty), it.key) }
-            ?: lockWallpaper(v, screen)?.let { b -> Triple(b, centreCrop(b, screen), System.identityHashCode(b)) }
+            ?: lockWallpaper(v)?.let { b -> Triple(b, centreCrop(b, screen), System.identityHashCode(b)) }
             ?: return null
         val loc = DepthMask.locate(v)
         // Unblurred: the wallpaper itself at full resolution, mapped onto the clock; no copy.
@@ -49,21 +55,30 @@ object Backdrop {
         }
     }
 
-    // ponytail: decodes on the UI thread when the wallpaper changes (checked every 5 s); move off it if that janks
-    private fun lockWallpaper(v: View, screen: Pair<Int, Int>): Bitmap? = runCatching {
-        val wm = WallpaperManager.getInstance(v.context)
-        val now = SystemClock.uptimeMillis()
-        if (lock == null || now - lockChecked > 5000) {
-            lockChecked = now
-            val id = wm.getWallpaperId(WallpaperManager.FLAG_LOCK).takeIf { it > 0 } ?: wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
-            if (id != lockId || lock == null) {
-                val d = wm.getDrawable(WallpaperManager.FLAG_LOCK) ?: wm.getDrawable(WallpaperManager.FLAG_SYSTEM)
-                lock = (d as? BitmapDrawable)?.bitmap
-                lockId = id
+    /**
+     * The last wallpaper snapshot; when stale, a new one is taken off the main thread and the clock redrawn with it.
+     * Only SystemUI may take it (READ_FRAME_BUFFER); elsewhere it stays null.
+     */
+    private fun lockWallpaper(v: View): Bitmap? {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (stale && !taking && !lockFailed && now - lastTry > 1000) {
+            taking = true
+            stale = false
+            lastTry = now
+            shots.execute {
+                runCatching {
+                    val wms = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
+                    wms.javaClass.getMethod("screenshotWallpaper").invoke(wms) as Bitmap?
+                }.onSuccess { b ->
+                    // Null while the wallpaper isn't showing yet (just woken): try again on a later frame.
+                    if (b != null) { lock = b; v.postInvalidate() } else { stale = true; v.postInvalidateDelayed(1100) }
+                    Log.i(Keys.TAG, "wallpaper snapshot ${b?.let { "${it.width}x${it.height} ${it.config}" }}")
+                }.onFailure { if (!lockFailed) { lockFailed = true; Log.e(Keys.TAG, "wallpaper snapshot failed", it) } }
+                taking = false
             }
         }
-        lock
-    }.getOrNull()
+        return lock
+    }
 
     /** Display -> bitmap (sx, tx, sy, ty) for [b] centre-cropped over [screen]. */
     private fun centreCrop(b: Bitmap, screen: Pair<Int, Int>): FloatArray {

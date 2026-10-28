@@ -47,16 +47,11 @@ In `DepthRenderer.draw`, on the hardware canvas:
    - adds the lift and the highlight.
 2. The node's output is clipped to the sharp digits with a `DST_IN` layer, so the outline is the font's own.
 
-### Wallpaper pixels (`WallpaperFeed`)
+### Wallpaper pixels (`Backdrop`)
 
-`WallpaperFeed` gives the renderer a shader holding the wallpaper under the clock, in the clock's own coordinates. The box is padded by the maximum refraction amount, because the glass samples outside the digits.
-
-- **Live wallpaper on the lock screen (SystemUI):**
-  - It captures the display without SystemUI's own notification shade window, which leaves only the wallpaper. SystemUI holds `READ_FRAME_BUFFER` and `CAPTURE_BLACKOUT_CONTENT` (checked on the device).
-  - The capture is cropped to the padded clock box, at half resolution, and asynchronous. It never blocks SystemUI's main thread.
-  - Captures are paced by `Choreographer` at a capped rate. The default cap is 30 fps; the spike sets the final value.
-- **Photo wallpaper, the editor preview, or any time a live capture fails:** today's `Backdrop` still image, with the blur set to its minimum. No captures run.
-- Captured frames live only in memory, as hardware buffers. They are never written to disk or logged.
+- **Lock screen (SystemUI):** a snapshot of the wallpaper layer alone (`IWindowManager.screenshotWallpaper()`, which SystemUI may call). Nothing's lock wallpaper is a live one (Atmosphere, home and lock), so there is no image file to read; the snapshot holds no notifications or clock, because those are SystemUI's own windows above the wallpaper. One snapshot per wake, taken off the main thread; a null result (wallpaper not showing yet) retries after a second. The owner's wallpaper is static, so no stream is needed (owner: "just take a snapshot").
+- **Editor preview:** the preview's own image.
+- Snapshots live only in memory. They are never written to disk or logged.
 
 ### When anything runs (battery)
 

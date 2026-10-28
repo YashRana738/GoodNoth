@@ -56,6 +56,7 @@ object FaceDrawHook {
     }
     private var fonts: FontLoader? = null
     private var loggedFailure = false
+    private var loggedGlass = false // why the glass is or isn't drawn, once a process
     private var glassFailed = false // a shader or node failure turns liquid glass off for this process, logged once
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
@@ -94,6 +95,7 @@ object FaceDrawHook {
                 watchMoves(v, st)
                 warpIfSettled(v, st, r, text, cal, asleepNow, style)
                 // Liquid glass shows the wallpaper sharp, or blurred by its frost; with no wallpaper to show it falls back to frosted or plain.
+                if (s.dozing) Backdrop.asleep()
                 r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density, colors.bend, colors.curve)?.let { p ->
                     Backdrop.shader(v, colors.frost)?.let {
                         GlassInput(p, it, TiltMath.EDITOR, 1f - (st.doze ?: 0f), colors.frost / 100f, colors.tint, colors.tintAmount / 100f)
@@ -102,6 +104,10 @@ object FaceDrawHook {
                 val frosted = { if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null }
                 r.backdrop = if (r.glass == null) frosted() else null
                 val canvas = chain.getArg(0) as Canvas
+                if (colors.mode == "glass" && !s.dozing && !loggedGlass) {
+                    loggedGlass = true
+                    Log.i(Keys.TAG, "liquid glass: ${if (r.glass == null) "no wallpaper yet" else "on"}, hardware canvas ${canvas.isHardwareAccelerated}")
+                }
                 val saved = canvas.saveCount
                 try {
                     r.draw(canvas, v.width, v.height, s, ink)
