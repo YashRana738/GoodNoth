@@ -94,8 +94,11 @@ object EditorBox {
 
     private fun top(h: View): Float? {
         val date = h.findViewById<View>(NtViews.id(h.context, "top_area"))?.takeIf { it.isLaidOut } ?: return null
-        return (ClockLayoutHook.resting(date)[1] + date.height).toFloat()
+        return ClockLayoutHook.resting(date)[1] + date.height - DATE_PAD_DP * h.resources.displayMetrics.density
     }
+
+    // ponytail: measured on the Phone 2 (preview date 5px taller below its text than the lock screen's); measure the text if it drifts
+    private const val DATE_PAD_DP = 2f // the preview date's extra room under its text, so the box starts where the lock screen's does
 
     private fun target(h: View, mode: Mode, top: Float) =
         ClockBox.bottom(mode, top, h.resources.displayMetrics.density, h.rootView.height, ClockLayoutHook.fodTop())
