@@ -26,6 +26,7 @@ data class ColorPrefs(
     val tintAmount: Int = 0,
     val white: Int = 0,
     val split: Int = 50,
+    val tilt: Boolean = true,
 ) {
     companion object {
         private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
@@ -52,6 +53,7 @@ data class ColorPrefs(
                 tintAmount = (all[Keys.CLOCK_LIQUID_TINT_AMOUNT] as? Int)?.takeIf { it in 0..100 } ?: def.tintAmount,
                 white = (all[Keys.CLOCK_LIQUID_WHITE] as? Int)?.takeIf { it in 0..100 } ?: def.white,
                 split = (all[Keys.CLOCK_LIQUID_SPLIT] as? Int)?.takeIf { it in 0..100 } ?: def.split,
+                tilt = all[Keys.CLOCK_LIQUID_TILT] as? Boolean ?: def.tilt,
             )
         }
     }

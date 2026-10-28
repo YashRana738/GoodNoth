@@ -17,20 +17,21 @@ class TiltLightTest {
     @Test fun gravityRedrawsOnlyOnTwoDegreeStep() {
         val t = TiltLight()
         assertFalse(t.onGravity(0f, 9.8f, 0f))
-        assertFalse(t.onGravity(0.5f, 9.8f, 0f))
+        assertFalse(t.onGravity(0.03f, 9.8f, 0f))
         assertTrue(t.onGravity(9.8f, 0f, 0f))
         assertTrue(t.angle != TiltMath.EDITOR)
     }
 
     @Test fun pitchingPhoneForwardAndBackStepsLight() {
         val t = TiltLight()
-        t.onGravity(0.5f, 8.5f, 4.9f)
-        val upright = t.angle
-        // Pitching the phone down toward flat (gy drops, gz rises, gx stays near 0) must move the light and redraw.
+        // First reading anchors the holding posture at EDITOR (-135°).
+        assertFalse(t.onGravity(0.2f, 8.8f, 4.1f))
+        assertEquals(TiltMath.EDITOR, t.angle, 0.5f)
+        // A small 12° wrist pitch from that posture sweeps the light by more than 45°.
         var redrew = false
-        repeat(5) { if (t.onGravity(0.5f, 2.5f, 9.5f)) redrew = true }
+        repeat(5) { if (t.onGravity(0.2f, 7.2f, 6.6f)) redrew = true }
         assertTrue(redrew)
-        assertTrue(kotlin.math.abs(t.angle - upright) > 15f)
+        assertTrue(kotlin.math.abs(t.angle - TiltMath.EDITOR) > 45f)
     }
 
     @Test fun hiddenSlotDoesNotCloseShownSlot() {

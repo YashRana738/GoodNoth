@@ -79,12 +79,12 @@ object FaceDrawHook {
 
         fun colors() = ColorPrefs.read(prefs.all)
         val tilt = if (env.provider.name.startsWith("com.nothing.systemui")) TiltLight() else null
-        fun updateTilt(v: View, st: ViewState, liquid: Int = colors().liquid, asleepNow: Boolean = dozing(v)) {
+        fun updateTilt(v: View, st: ViewState, c: ColorPrefs = colors(), asleepNow: Boolean = dozing(v)) {
             val t = tilt ?: return
             val pm = power ?: v.context.getSystemService(android.os.PowerManager::class.java).also { power = it }
             val doze = if (asleepNow) 1f else (st.doze ?: 0f)
             val shown = FaceCreateHook.faceOf[v] != null && v.isAttachedToWindow && v.isShown && v.windowVisibility == View.VISIBLE
-            t.update(v, GateState(liquid, pm?.isInteractive == true, doze, shown, liveWallpaper = false))
+            t.update(v, GateState(if (c.tilt) c.liquid else 0, pm?.isInteractive == true, doze, shown, liveWallpaper = false))
         }
         onCheckTilt = { v -> states[v]?.let { updateTilt(v, it) } }
 
@@ -111,10 +111,11 @@ object FaceDrawHook {
                 warpIfSettled(v, st, r, text, cal, asleepNow, style)
                 // Liquid glass shows the wallpaper sharp, or blurred by its frost; with no wallpaper to show it falls back to frosted or plain.
                 if (s.dozing) Backdrop.asleep()
-                updateTilt(v, st, colors.liquid, asleepNow)
+                updateTilt(v, st, colors, asleepNow)
+                val lightDeg = if (colors.tilt) (tilt?.angle ?: TiltMath.EDITOR) else TiltMath.EDITOR
                 r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density, colors.bend, colors.curve, colors.split)?.let { p ->
                     Backdrop.shader(v, colors.frost)?.let {
-                        GlassInput(p, it, tilt?.angle ?: TiltMath.EDITOR, 1f - (st.doze ?: 0f), colors.tint, colors.tintAmount / 100f, colors.white / 100f)
+                        GlassInput(p, it, lightDeg, 1f - (st.doze ?: 0f), colors.tint, colors.tintAmount / 100f, colors.white / 100f)
                     }
                 }
                 val frosted = { if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null }

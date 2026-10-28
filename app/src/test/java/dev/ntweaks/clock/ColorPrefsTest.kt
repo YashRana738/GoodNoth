@@ -95,4 +95,10 @@ class ColorPrefsTest {
     }
 
     @Test fun liquidIsAClockKey() = assertTrue(dev.ntweaks.Keys.isClock("clock_liquid"))
+
+    @Test fun tiltDefaultsOnAndReads() {
+        assertTrue(ColorPrefs.read(glass).tilt)
+        assertFalse(ColorPrefs.read(glass + mapOf("clock_liquid_tilt" to false)).tilt)
+        assertTrue(dev.ntweaks.Keys.isClock("clock_liquid_tilt"))
+    }
 }

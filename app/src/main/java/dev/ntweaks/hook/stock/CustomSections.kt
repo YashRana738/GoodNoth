@@ -72,6 +72,9 @@ object CustomSections {
         col.addView(slider(ctx, "White", 0, 100, 1, "%", Keys.CLOCK_LIQUID_WHITE) { ColorPrefs.read(it).white })
         col.addView(colourRow(ctx, "Tint", Keys.CLOCK_LIQUID_TINT) { it.tint })
         col.addView(slider(ctx, "Tint strength", 0, 100, 1, "%", Keys.CLOCK_LIQUID_TINT_AMOUNT) { ColorPrefs.read(it).tintAmount })
+        val tilt = NtViews.switchRow(ctx, "Tilt light", "Moves the light and reflection as you tilt the phone.", true) { put(Keys.CLOCK_LIQUID_TILT to it) }
+        col.addView(tilt, gapAbove(ctx))
+        refreshers += { NtViews.switchOf(tilt).isChecked = ColorPrefs.read(draft.all).tilt }
     }
 
     private fun put(vararg kv: Pair<String, Any>) = put(kv.toMap())

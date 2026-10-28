@@ -41,12 +41,13 @@ object Keys {
     const val CLOCK_LIQUID_TINT_AMOUNT = "clock_liquid_tint_amount" // 0..100, how strongly it tints (default 0)
     const val CLOCK_LIQUID_WHITE = "clock_liquid_white" // 0..100, the liquid glass face's white wash (default 0, clear)
     const val CLOCK_LIQUID_SPLIT = "clock_liquid_split" // 0..100, chromatic aberration at the edge (default 50)
+    const val CLOCK_LIQUID_TILT = "clock_liquid_tilt"   // Boolean, whether the liquid glass light moves with tilt (default true)
     const val PREVIEW_SHIFT = "preview_shift_min"       // Int -1..1, editor only, never committed
     val CLOCK_KEYS = setOf(
         CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_COLOR_AOD,
         CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM,
         CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_GLASS_CLEAR, CLOCK_GLASS_BLUR, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, CLOCK_LIQUID, CLOCK_FROST, PREVIEW_SHIFT,
-        CLOCK_LIQUID_BEND, CLOCK_LIQUID_CURVE, CLOCK_LIQUID_TINT, CLOCK_LIQUID_TINT_AMOUNT, CLOCK_LIQUID_WHITE, CLOCK_LIQUID_SPLIT,
+        CLOCK_LIQUID_BEND, CLOCK_LIQUID_CURVE, CLOCK_LIQUID_TINT, CLOCK_LIQUID_TINT_AMOUNT, CLOCK_LIQUID_WHITE, CLOCK_LIQUID_SPLIT, CLOCK_LIQUID_TILT,
     )
 
     private val LAYOUT_KEYS = setOf(CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_WIDTH)

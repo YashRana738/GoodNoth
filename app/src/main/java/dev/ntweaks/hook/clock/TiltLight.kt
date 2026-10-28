@@ -24,6 +24,10 @@ class TiltLight {
     var angle: Float = TiltMath.EDITOR
         private set
     private var drawnAngle: Float = TiltMath.EDITOR
+    private var anchored = false
+    private var baseX = 0f
+    private var baseY = 0f
+    private var baseZ = 0f
     private val openViews: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
     private val edge = Edge().apply { changed(false) }
     private var sensors: SensorManager? = null
@@ -39,9 +43,19 @@ class TiltLight {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
-    /** Updates [angle] from gravity [gx], [gy], [gz]; true when it moved at least a 2° step from the last drawn angle. */
+    /**
+     * Updates [angle] from gravity [gx], [gy], [gz] relative to the posture when the gate opened, so a small wrist
+     * pitch or roll from any holding angle sweeps the light across the clock; true on a ≥ 2° step.
+     */
     fun onGravity(gx: Float, gy: Float, gz: Float = 0f): Boolean {
-        angle = TiltMath.lowPass(angle, TiltMath.angle(gx, gy, gz))
+        if (!anchored) {
+            baseX = gx; baseY = gy; baseZ = gz
+            anchored = true
+            return false
+        }
+        val dx = (gx - baseX) * 4f
+        val dy = ((gy - gz) - (baseY - baseZ)) * 3f + 2f
+        angle = TiltMath.lowPass(angle, TiltMath.angle(dx, dy), 0.35f)
         if (!TiltMath.stepped(drawnAngle, angle)) return false
         drawnAngle = angle
         return true
@@ -52,13 +66,17 @@ class TiltLight {
         if (FeedGate.tilt(state)) openViews += key else openViews -= key
         openViews.removeAll { it is View && (!it.isAttachedToWindow || !it.isShown || it.windowVisibility != View.VISIBLE) }
         val open = openViews.isNotEmpty()
-        return if (edge.changed(open)) open else null
+        return if (edge.changed(open)) {
+            if (!open) reset()
+            open
+        } else null
     }
 
     fun update(v: View, state: GateState) {
         watchScreenOff(v.context.applicationContext)
         when (gate(v, state)) {
             true -> {
+                reset()
                 val sm = sensors ?: v.context.getSystemService(SensorManager::class.java)?.also { sensors = it } ?: return
                 val gravity = sm.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: return
                 sm.registerListener(listener, gravity, SensorManager.SENSOR_DELAY_UI)
@@ -71,7 +89,14 @@ class TiltLight {
     /** Closes the gate for every view at once (screen off). */
     fun stop() {
         openViews.clear()
+        reset()
         if (edge.changed(false)) sensors?.unregisterListener(listener)
+    }
+
+    private fun reset() {
+        anchored = false
+        angle = TiltMath.EDITOR
+        drawnAngle = TiltMath.EDITOR
     }
 
     private fun watchScreenOff(app: Context) {
