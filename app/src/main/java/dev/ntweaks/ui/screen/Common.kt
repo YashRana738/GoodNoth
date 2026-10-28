@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import dev.ntweaks.R
 import dev.ntweaks.ui.component.BlurredBar
 import dev.ntweaks.ui.component.floatingBarBottomPadding
 import dev.ntweaks.ui.component.rememberBlurBackdrop
@@ -84,7 +86,7 @@ fun ListPage(title: String, onBack: (() -> Unit)? = null, bottom: Boolean = true
                     scrollBehavior = scroll,
                     navigationIcon = {
                         if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.padding(start = 16.dp).focusRing(CircleShape)) {
-                            Icon(MiuixIcons.Back, contentDescription = "Back")
+                            Icon(MiuixIcons.Back, contentDescription = stringResource(R.string.back))
                         }
                     },
                 )
