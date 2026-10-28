@@ -1,6 +1,8 @@
 package dev.ntweaks.clock
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class DepthWarpTest {
@@ -30,10 +32,11 @@ class DepthWarpTest {
         assertEquals(120, DepthWarp.minHeight(120, 2.625f)) // never taller than the clock
     }
 
-    @Test fun clearance() {
-        assertEquals(1f, DepthWarp.clearance(null, clockTop = 300, height = 800, gap = 20))
-        assertEquals(0.6f, DepthWarp.clearance(800, clockTop = 300, height = 800, gap = 20))
-        assertEquals(-0.125f, DepthWarp.clearance(200, clockTop = 300, height = 800, gap = 0)) // subject above the clock
+    @Test fun clears() {
+        assertTrue(DepthWarp.clears(null, clockTop = 300, h = 800, gap = 20, density = 2f))
+        assertTrue(DepthWarp.clears(465, clockTop = 300, h = 800, gap = 20, density = 2f)) // 145 = half of 145dp at 2x
+        assertFalse(DepthWarp.clears(464, clockTop = 300, h = 800, gap = 20, density = 2f))
+        assertTrue(DepthWarp.clears(400, clockTop = 300, h = 80, gap = 20, density = 2f)) // a clock shorter than the floor
     }
 
     @Test fun timeAlwaysFourDigits() {

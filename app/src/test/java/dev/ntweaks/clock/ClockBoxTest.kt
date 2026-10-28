@@ -8,7 +8,7 @@ import org.junit.Test
 
 class ClockBoxTest {
     private val box = Frame(0f, 100f, 1000f, 500f)
-    private val clear = { _: Frame -> 1f }
+    private val clear = { _: Frame -> true }
 
     @Test fun defaultFillsBox() = assertEquals(box, ClockBox.frame(box, ClockBox.Layout()))
 
@@ -19,7 +19,7 @@ class ClockBoxTest {
         assertFalse(ClockBox.valid(box, ClockBox.Layout(scale = 0.5f, dy = 0.6f), clear))
         assertFalse(ClockBox.valid(box, ClockBox.Layout(scale = 0.2f), clear))
         assertFalse(ClockBox.valid(box, ClockBox.Layout(width = 0.3f, dx = 0.3f), clear)) // centre at 0.8 of the width
-        assertFalse(ClockBox.valid(box, ClockBox.Layout(), { 0.4f }))
+        assertFalse(ClockBox.valid(box, ClockBox.Layout()) { false })
     }
 
     @Test fun readsLayoutKeys() = assertEquals(ClockBox.Layout(0.1f, 0.2f, 0.5f, 0.6f),
@@ -62,4 +62,24 @@ class ClockBoxTest {
 
     @Test fun collapseShrinksOnlyHeight() =
         assertEquals(Frame(200f, 100f, 800f, 390f), ClockBox.collapse(Frame(200f, 100f, 800f, 500f), 1000f, 600f, 10f, 150f))
+
+    @Test fun edgeKeepsInsideBox() = assertEquals(0f, ClockBox.limit(ClockBox.Layout(), ClockBox.Layout(dy = 0.4f)) { ClockBox.valid(box, it) }.dy, 0.01f)
+
+    @Test fun edgeSlidesAlongAnEdge() {
+        val l = ClockBox.limit(ClockBox.Layout(scale = 0.5f, width = 0.5f), ClockBox.Layout(dx = 0.1f, dy = 0.9f, scale = 0.5f, width = 0.5f)) { ClockBox.valid(box, it) }
+        assertEquals(0.1f, l.dx, 0.01f)
+        assertEquals(0.5f, l.dy, 0.01f)
+    }
+
+    @Test fun topCornerMovesTheTop() {
+        val l = ClockBox.dragged(box, ClockBox.Layout(), cx = 1, cy = -1, dx = -100f, dy = 100f)
+        assertEquals(0.8f, l.width, 0.001f) // about the centre: both sides in by 100
+        assertEquals(0.75f, l.scale, 0.001f)
+        assertEquals(0.25f, l.dy, 0.001f) // the bottom stays
+    }
+
+    @Test fun rubberNeverReachesWanted() {
+        val r = ClockBox.rubber(box, ClockBox.Layout(), ClockBox.Layout(dy = 1f), offsetPx = 120f, size = 0.3f)
+        assertTrue(r.dy > 0f && r.dy * box.h < 120f)
+    }
 }

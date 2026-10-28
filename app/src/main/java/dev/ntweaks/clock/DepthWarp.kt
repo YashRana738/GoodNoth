@@ -8,9 +8,9 @@ object DepthWarp {
     /** The shortest digit in px for a clock [h] tall: half the small clock (its slot), whatever the mode's size. */
     fun minHeight(h: Int, density: Float): Int = minOf(h, (MIN_FRACTION * ClockBox.SLOT_DP * density).toInt())
 
-    /** How far down the clock (0 top, 1 bottom) the subject starts, less [gap]; no subject is 1. */
-    fun clearance(subjectTop: Int?, clockTop: Int, height: Int, gap: Int): Float =
-        if (subjectTop == null) 1f else (subjectTop - gap - clockTop) / height.coerceAtLeast(1).toFloat()
+    /** Whether a clock [h] tall at [clockTop] leaves its digits [minHeight] above the subject starting at [subjectTop] (less [gap]). */
+    fun clears(subjectTop: Int?, clockTop: Int, h: Int, gap: Int, density: Float): Boolean =
+        subjectTop == null || subjectTop - gap - clockTop >= minHeight(h, density)
 
     /** A digit's height between its warped size ([eased] 0, awake) and the plain full size (1, AOD). */
     fun morphHeight(warp: Float, full: Float, eased: Float): Float = warp + (full - warp) * eased.coerceIn(0f, 1f)

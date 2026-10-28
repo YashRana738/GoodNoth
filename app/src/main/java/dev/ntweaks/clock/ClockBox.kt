@@ -33,15 +33,40 @@ object ClockBox {
         return Frame(left, top, left + w, top + h)
     }
 
-    /** [clearance] is the Depth subject rule for a clock at that frame (DepthWarp.clearance). */
-    fun valid(box: Frame, l: Layout, clearance: (Frame) -> Float): Boolean {
+    /** [fits] is the Depth subject rule for a clock at that frame (DepthWarp.clears). */
+    fun valid(box: Frame, l: Layout, fits: (Frame) -> Boolean = { true }): Boolean {
         if (l.scale !in 0.3f..1f || l.width !in 0.3f..1f) return false
         val f = frame(box, l)
         val cx = (f.l + f.r) / 2
         return f.l >= box.l - 1 && f.r <= box.r + 1 && f.t >= box.t - 1 && f.b <= box.b + 1 &&
             cx in box.l + box.w / 4..box.r - box.w / 4 &&
-            clearance(f) >= DepthWarp.MIN_FRACTION
+            fits(f)
     }
+
+    fun lerp(a: Layout, b: Layout, t: Float) =
+        Layout(a.dx + (b.dx - a.dx) * t, a.dy + (b.dy - a.dy) * t, a.scale + (b.scale - a.scale) * t, a.width + (b.width - a.width) * t)
+
+    /**
+     * [l] dragged by ([dx], [dy]) px in [box]: moved, or resized from corner ([cx], [cy]) (-1 left/top, 1 right/bottom;
+     * cx 0 moves). Width changes about the centre, height from the opposite edge, so a top corner moves the top.
+     */
+    fun dragged(box: Frame, l: Layout, cx: Int, cy: Int, dx: Float, dy: Float): Layout =
+        if (cx == 0) l.copy(dx = l.dx + dx / box.w, dy = l.dy + dy / box.h)
+        else l.copy(width = l.width + 2 * cx * dx / box.w, scale = l.scale + cy * dy / box.h, dy = if (cy < 0) l.dy + dy / box.h else l.dy)
+
+    /** As far from [good] towards [wanted] as [ok] allows, horizontally then vertically, so a drag slides along an edge. */
+    fun limit(good: Layout, wanted: Layout, ok: (Layout) -> Boolean): Layout {
+        val x = EditorGeometry.edge(good, good.copy(dx = wanted.dx, width = wanted.width), ::lerp, ok)
+        return EditorGeometry.edge(x, x.copy(dy = wanted.dy, scale = wanted.scale), ::lerp, ok)
+    }
+
+    /** [good] plus the rubber-banded rest of the way to [wanted]: [offsetPx] for moves, [size] for scale and width. */
+    fun rubber(box: Frame, good: Layout, wanted: Layout, offsetPx: Float, size: Float) = Layout(
+        dx = good.dx + EditorGeometry.rubber((wanted.dx - good.dx) * box.w, offsetPx) / box.w,
+        dy = good.dy + EditorGeometry.rubber((wanted.dy - good.dy) * box.h, offsetPx) / box.h,
+        scale = good.scale + EditorGeometry.rubber(wanted.scale - good.scale, size),
+        width = good.width + EditorGeometry.rubber(wanted.width - good.width, size),
+    )
 
     /**
      * The bottom of [mode]'s box starting at [top]. SMALL is Nothing's clock slot, STATIC the area its clock and widgets
