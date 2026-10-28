@@ -2,6 +2,7 @@ package dev.ntweaks.clock
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ColorPrefsTest {
@@ -19,4 +20,16 @@ class ColorPrefsTest {
         assertEquals("wallpaper", p.monetSource)
         assertEquals(0xFF4285F4.toInt(), p.seed)
     }
+
+    @Test fun liquidDefaultsOff() = assertEquals(0, ColorPrefs.read(emptyMap<String, Any>()).liquid)
+
+    @Test fun liquidReads() = assertEquals(70, ColorPrefs.read(mapOf("clock_liquid" to 70)).liquid)
+
+    @Test fun liquidOutOfRangeIsOff() {
+        assertEquals(0, ColorPrefs.read(mapOf("clock_liquid" to -5)).liquid)
+        assertEquals(0, ColorPrefs.read(mapOf("clock_liquid" to 300)).liquid)
+        assertEquals(0, ColorPrefs.read(mapOf("clock_liquid" to "50")).liquid)
+    }
+
+    @Test fun liquidIsAClockKey() = assertTrue(dev.ntweaks.Keys.isClock("clock_liquid"))
 }

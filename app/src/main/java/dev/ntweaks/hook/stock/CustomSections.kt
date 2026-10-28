@@ -128,10 +128,17 @@ object CustomSections {
 
         // See-through digits show the wallpaper behind them, blurred; blur only shows through see-through digits.
         col.addView(NtViews.caption(ctx, "See-through"))
-        col.addView(slider(ctx, "Transparency", 0, 80, 1, "%", Keys.CLOCK_GLASS_CLEAR) { 100 - ColorPrefs.read(it).alpha })
+        val clear = slider(ctx, "Transparency", 0, 80, 1, "%", Keys.CLOCK_GLASS_CLEAR) { 100 - ColorPrefs.read(it).alpha }
+        col.addView(clear)
         val blur = slider(ctx, "Blur", 0, 100, 1, "%", Keys.CLOCK_GLASS_BLUR) { ColorPrefs.read(it).blur }
         col.addView(blur)
-        refreshers += { blur.visibility = shown(ColorPrefs.read(draft.all).alpha < 100) }
+        // Liquid glass replaces the frosted look, so its two sliders go while it's on.
+        col.addView(slider(ctx, "Liquid glass", 0, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid })
+        refreshers += {
+            val c = ColorPrefs.read(draft.all)
+            clear.visibility = shown(c.liquid == 0)
+            blur.visibility = shown(c.alpha < 100 && c.liquid == 0)
+        }
         col.addView(NtViews.caption(ctx, "Always-on display"))
         val aods = listOf("follow", "white")
         val aod = NtViews.options(ctx, listOf("Same colour", "White"), perRow = 2) { i -> put(Keys.CLOCK_COLOR_AOD to aods[i]) }

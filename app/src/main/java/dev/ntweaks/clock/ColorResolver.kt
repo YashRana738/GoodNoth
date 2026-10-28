@@ -7,12 +7,14 @@ import kotlin.math.roundToInt
  * The clock colour settings: [mode] default|custom|monet|gradient, [alpha] 20..100 (100 less the Transparency
  * setting), [aod] follow|white; gradient runs [color] → [color2]; Monet comes from the wallpaper or from [seed]
  * ([monetSource] accent). Where the colour is see-through, the wallpaper shows blurred by [blur] (0..100).
+ * [liquid] 1..100 turns the digits into liquid glass at that strength; 0 is off.
  */
 data class ColorPrefs(
     val mode: String, val color: Int, val alpha: Int, val aod: String,
     val color2: Int = 0xFF7C4DFF.toInt(), val vertical: Boolean = true,
     val monetSource: String = "wallpaper", val seed: Int = 0xFF4285F4.toInt(),
     val blur: Int = 50,
+    val liquid: Int = 0,
 ) {
     companion object {
         private val MODES = setOf("default", "custom", "monet", "gradient")
@@ -29,6 +31,7 @@ data class ColorPrefs(
                 monetSource = (all[Keys.CLOCK_MONET_SOURCE] as? String)?.takeIf { it == "accent" } ?: def.monetSource,
                 seed = all[Keys.CLOCK_MONET_SEED] as? Int ?: def.seed,
                 blur = (all[Keys.CLOCK_GLASS_BLUR] as? Int)?.takeIf { it in 0..100 } ?: def.blur,
+                liquid = (all[Keys.CLOCK_LIQUID] as? Int)?.takeIf { it in 0..100 } ?: 0,
             )
         }
     }
