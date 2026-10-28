@@ -226,7 +226,7 @@ object BoxGestures {
         if (outline == mode) box(f.inside(), solid = false)
         else if (ClockSheet.isOpen()) {
             EditorBox.date()?.let { box(it.inside(), ClockSheet.focus == ClockSheet.Part.DATE) }
-            box(f.inside(), ClockSheet.focus == ClockSheet.Part.CLOCK)
+            box(f.inside(), ClockSheet.focus == ClockSheet.Part.CLOCK || ClockSheet.focus == ClockSheet.Part.GLASS)
         }
         val l = f.l - at[0]; val t = f.t - at[1]; val r = f.r - at[0]; val b = f.b - at[1]
         val reach = (CORNER_DP * density).toInt()

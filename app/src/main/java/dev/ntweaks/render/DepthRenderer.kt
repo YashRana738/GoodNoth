@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.DepthWarp
+import dev.ntweaks.clock.DigitAnim
 import dev.ntweaks.clock.Ink
 import java.util.Calendar
 
@@ -52,6 +53,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
     /** Liquid glass digits, or null for plain or frosted ones; set before each draw. */
     var glass: GlassInput? = null
     private var glassNode: android.graphics.RenderNode? = null
+    private var blurNode: android.graphics.RenderNode? = null
     private val clipPaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     private val fadePaint = android.graphics.Paint()
     private val depth by lazy { GlyphDepth(typeface, density) }
@@ -74,6 +76,8 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
     /**
      * The digits' depth goes into a node whose effect turns it into glass over [g]'s wallpaper; the digits drawn
      * again with DST_IN clip it to the font's exact outline. Plain digits sit underneath while the glass fades in from AOD.
+     * The blur animation can't smear glass (overlapping faint depths make false edges that warp the wallpaper): the
+     * changing digits' glass goes through a real blur on a node of its own instead.
      */
     private fun drawLiquid(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, g: GlassInput) {
         val fade = g.fade.coerceIn(0f, 1f)
@@ -84,16 +88,35 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
         ridges.fill(0f); splits.fill(Float.MAX_VALUE)
         drawDigits(rc, w, h, s, Ink.Solid(-1), depth)
         node.endRecording()
-        node.setRenderEffect(GlassShader.effect(g.params, g.content, g.lightDeg, g.frost, depth.maxPx, density, ridges, splits))
+        node.setRenderEffect(GlassShader.effect(g, depth.maxPx, density, ridges, splits))
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), fadePaint.apply { alpha = (fade * 255).toInt() })
-        canvas.drawRenderNode(node)
-        canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), clipPaint)
-        drawDigits(canvas, w, h, s, Ink.Solid(-1))
+        val time = text(s)
+        val prev = s.prev?.takeIf { it.length == time.length }
+        val blurring = s.anim == "blur" && s.progress < 1f && prev != null && time.indices.any { prev[it] != time[it] }
+        fun clipped(c: Canvas, moving: Boolean) {
+            c.drawRenderNode(node)
+            val clip = c.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), clipPaint)
+            drawDigits(c, w, h, s, Ink.Solid(-1), keep = { !blurring || it == moving })
+            c.restoreToCount(clip)
+        }
+        clipped(canvas, moving = false)
+        if (blurring) {
+            val r = DigitAnim.blur(s.progress).radius * w * 0.94f / time.length // as wide as the smear
+            val b = blurNode ?: android.graphics.RenderNode("ntweaks-glass-blur").also { blurNode = it }
+            b.setPosition(0, 0, w, h)
+            clipped(b.beginRecording(w, h), moving = true)
+            b.endRecording()
+            b.setRenderEffect(if (r < 0.5f) null else android.graphics.RenderEffect.createBlurEffect(r, r / 4, android.graphics.Shader.TileMode.DECAL))
+            canvas.drawRenderNode(b)
+        }
         canvas.restoreToCount(layer)
     }
 
-    /** The digits in [ink], or with [glass] their depth maps in the same places, sizes and animation steps. */
-    private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlyphDepth? = null) {
+    /**
+     * The digits in [ink], or with [glass] their depth maps in the same places, sizes and animation steps. With [keep]
+     * (the glass's clip), only the characters it keeps by whether they're changing; glass never smears.
+     */
+    private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlyphDepth? = null, keep: ((moving: Boolean) -> Boolean)? = null) {
         val time = text(s)
         InkPaint.fill(paint, ink, w, h)
         val (xs, fit) = layout(w, time)
@@ -117,6 +140,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
         time.forEachIndexed { i, ch ->
             val adv = paint.measureText(time, i, i + 1) * fit
             if (glass != null && i < splits.size) splits[i] = xs[i] + adv
+            if (keep != null && !keep(prev != null && prev[i] != ch && s.progress < 1f)) return@forEachIndexed
             if (ch == ':') {
                 val ref = minOf(heights[i - 1], heights[i + 1]) // scaled to the shorter neighbour
                 val r = adv * 0.22f
@@ -126,7 +150,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
                 if (glass != null && i < GlassShader.SLOTS) ridges[i] = r
                 return@forEachIndexed
             }
-            DigitPainter.animate(canvas, paint, s.anim, s.progress, prev?.get(i) ?: ch, ch, xs[i], xs[i] + adv, h.toFloat()) { c, dy, a ->
+            DigitPainter.animate(canvas, paint, s.anim, s.progress, prev?.get(i) ?: ch, ch, xs[i], xs[i] + adv, h.toFloat(), smear = glass == null && keep == null) { c, dy, a ->
                 if (glass != null) {
                     paint.getTextBounds(c.toString(), 0, 1, bounds)
                     val gw = bounds.width() * fit

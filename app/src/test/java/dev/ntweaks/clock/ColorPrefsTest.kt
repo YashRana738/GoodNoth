@@ -48,5 +48,37 @@ class ColorPrefsTest {
 
     @Test fun frostIsAClockKey() = assertTrue(dev.ntweaks.Keys.isClock("clock_frost"))
 
+    private val glass = mapOf("clock_color_mode" to "glass")
+
+    // The liquid glass page: curve 25 sits between the creased chamfer and the fully rounded edge the owner rejected.
+    @Test fun glassPageDefaults() {
+        val c = ColorPrefs.read(glass)
+        assertEquals(50, c.bend)
+        assertEquals(25, c.curve)
+        assertEquals(-1, c.tint)
+        assertEquals(0, c.tintAmount)
+    }
+
+    @Test fun glassPageReads() {
+        val c = ColorPrefs.read(glass + mapOf("clock_liquid_bend" to 80, "clock_liquid_curve" to 0, "clock_liquid_tint" to 0xFF336699.toInt(), "clock_liquid_tint_amount" to 30))
+        assertEquals(80, c.bend)
+        assertEquals(0, c.curve)
+        assertEquals(0xFF336699.toInt(), c.tint)
+        assertEquals(30, c.tintAmount)
+    }
+
+    @Test fun glassPageBadValuesAreDefaults() {
+        for (bad in listOf<Any>(-1, 101, "50")) {
+            val c = ColorPrefs.read(glass + mapOf("clock_liquid_bend" to bad, "clock_liquid_curve" to bad, "clock_liquid_tint_amount" to bad))
+            assertEquals(50, c.bend)
+            assertEquals(25, c.curve)
+            assertEquals(0, c.tintAmount)
+        }
+    }
+
+    @Test fun glassPageKeysAreClockKeys() {
+        for (k in listOf("clock_liquid_bend", "clock_liquid_curve", "clock_liquid_tint", "clock_liquid_tint_amount")) assertTrue(k, dev.ntweaks.Keys.isClock(k))
+    }
+
     @Test fun liquidIsAClockKey() = assertTrue(dev.ntweaks.Keys.isClock("clock_liquid"))
 }

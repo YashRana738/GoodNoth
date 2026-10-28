@@ -1,6 +1,8 @@
 package dev.ntweaks.clock
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DigitAnimTest {
@@ -37,5 +39,13 @@ class DigitAnimTest {
     @Test fun blurNeverLeavesTheSlotEmpty() = (0..100).forEach { i ->
         val s = DigitAnim.blur(i / 100f)
         assertEquals("at ${i / 100f}", 1f, maxOf(s.oldAlpha, s.newAlpha), 1e-4f)
+    }
+
+    // Liquid glass can't overlap faint copies (their depths add up to false edges that warp the wallpaper): it shows
+    // one digit at a time, swapping where the blur is widest.
+    @Test fun glassBlurSwapsAtTheWidestBlur() {
+        assertFalse(DigitAnim.blurShowsNew(0.49f))
+        assertTrue(DigitAnim.blurShowsNew(0.5f))
+        assertEquals(0.1f, DigitAnim.blur(0.5f).radius, 0f)
     }
 }

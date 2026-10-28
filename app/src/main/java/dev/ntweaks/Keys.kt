@@ -35,11 +35,16 @@ object Keys {
     const val CLOCK_GRADIENT_DIR = "clock_gradient_dir" // vertical | horizontal
     const val CLOCK_LIQUID = "clock_liquid"             // 1..100, liquid glass strength in the "glass" colour mode (default 50)
     const val CLOCK_FROST = "clock_frost"               // 0..100, how frosted the liquid glass face is (default 0, clear)
+    const val CLOCK_LIQUID_BEND = "clock_liquid_bend"   // 0..100, how far the liquid glass edge bends the wallpaper (default 50)
+    const val CLOCK_LIQUID_CURVE = "clock_liquid_curve" // 0..100, how much of the edge rounds into the face (default 25)
+    const val CLOCK_LIQUID_TINT = "clock_liquid_tint"   // ARGB int, the liquid glass tint (default white)
+    const val CLOCK_LIQUID_TINT_AMOUNT = "clock_liquid_tint_amount" // 0..100, how strongly it tints (default 0)
     const val PREVIEW_SHIFT = "preview_shift_min"       // Int -1..1, editor only, never committed
     val CLOCK_KEYS = setOf(
         CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_COLOR_AOD,
         CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM,
         CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_GLASS_CLEAR, CLOCK_GLASS_BLUR, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, CLOCK_LIQUID, CLOCK_FROST, PREVIEW_SHIFT,
+        CLOCK_LIQUID_BEND, CLOCK_LIQUID_CURVE, CLOCK_LIQUID_TINT, CLOCK_LIQUID_TINT_AMOUNT,
     )
 
     private val LAYOUT_KEYS = setOf(CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_WIDTH)

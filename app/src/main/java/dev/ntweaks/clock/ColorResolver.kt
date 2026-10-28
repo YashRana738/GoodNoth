@@ -8,7 +8,9 @@ import kotlin.math.roundToInt
  * setting), [aod] follow|white; gradient runs [color] → [color2]; Monet comes from the wallpaper or from [seed]
  * ([monetSource] accent). Where the colour is see-through, the wallpaper shows blurred by [blur] (0..100).
  * In glass mode the digits are liquid glass at strength [liquid] (1..100, default 50; 0 in every other mode) and
- * Transparency doesn't apply; its face is frosted by [frost] (0..100, default 0: clear).
+ * Transparency doesn't apply; its face is frosted by [frost] (0..100, default 0: clear). Its edge bends the wallpaper
+ * by [bend] (0..100, default 50) and rounds into the face over [curve] (0..100, default 25); [tint] colours it by
+ * [tintAmount] (0..100, default 0).
  */
 data class ColorPrefs(
     val mode: String, val color: Int, val alpha: Int, val aod: String,
@@ -17,6 +19,10 @@ data class ColorPrefs(
     val blur: Int = 50,
     val liquid: Int = 0,
     val frost: Int = 0,
+    val bend: Int = 50,
+    val curve: Int = 25,
+    val tint: Int = -1,
+    val tintAmount: Int = 0,
 ) {
     companion object {
         private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
@@ -37,6 +43,10 @@ data class ColorPrefs(
                 blur = (all[Keys.CLOCK_GLASS_BLUR] as? Int)?.takeIf { it in 0..100 } ?: def.blur,
                 liquid = if (!glass) 0 else (all[Keys.CLOCK_LIQUID] as? Int)?.takeIf { it in 1..100 } ?: 50,
                 frost = if (!glass) 0 else (all[Keys.CLOCK_FROST] as? Int)?.takeIf { it in 0..100 } ?: 0,
+                bend = (all[Keys.CLOCK_LIQUID_BEND] as? Int)?.takeIf { it in 0..100 } ?: def.bend,
+                curve = (all[Keys.CLOCK_LIQUID_CURVE] as? Int)?.takeIf { it in 0..100 } ?: def.curve,
+                tint = all[Keys.CLOCK_LIQUID_TINT] as? Int ?: def.tint,
+                tintAmount = (all[Keys.CLOCK_LIQUID_TINT_AMOUNT] as? Int)?.takeIf { it in 0..100 } ?: def.tintAmount,
             )
         }
     }

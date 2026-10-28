@@ -47,8 +47,8 @@ object CustomSections {
 
     private fun refresh() = refreshers.forEach { it() }
 
-    /** The style pane, the rest of the layout pane (Size, Depth) and its Date section. */
-    fun build(ctx: Context, m: XposedInterface): Triple<View, View, View> {
+    /** The style pane, the rest of the layout pane (Size, Depth), its Date section and the Liquid glass page. */
+    fun build(ctx: Context, m: XposedInterface): List<View> {
         refreshers.clear()
         draft.unregisterOnSharedPreferenceChangeListener(listener)
         draft.registerOnSharedPreferenceChangeListener(listener)
@@ -57,8 +57,19 @@ object CustomSections {
         val style = column().apply { font(ctx, m, this); colour(ctx, this); animation(ctx, this) }
         val layout = column().apply { size(ctx, this); depth(ctx, this) }
         val date = column().apply { date(ctx, this) }
+        val glass = column().apply { liquid(ctx, this) }
         refresh()
-        return Triple(style, layout, date)
+        return listOf(style, layout, date, glass)
+    }
+
+    /** Liquid glass, a page of its own: the edge's height, curve and refraction, then frost and tint. */
+    private fun liquid(ctx: Context, col: LinearLayout) {
+        col.addView(slider(ctx, "Height", 1, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid })
+        col.addView(slider(ctx, "Curve", 0, 100, 1, "%", Keys.CLOCK_LIQUID_CURVE) { ColorPrefs.read(it).curve })
+        col.addView(slider(ctx, "Refraction", 0, 100, 1, "%", Keys.CLOCK_LIQUID_BEND) { ColorPrefs.read(it).bend })
+        col.addView(slider(ctx, "Frost", 0, 100, 1, "%", Keys.CLOCK_FROST) { ColorPrefs.read(it).frost })
+        col.addView(colourRow(ctx, "Tint", Keys.CLOCK_LIQUID_TINT) { it.tint })
+        col.addView(slider(ctx, "Tint strength", 0, 100, 1, "%", Keys.CLOCK_LIQUID_TINT_AMOUNT) { ColorPrefs.read(it).tintAmount })
     }
 
     private fun put(vararg kv: Pair<String, Any>) = put(kv.toMap())
@@ -115,12 +126,9 @@ object CustomSections {
         gradient.addView(dir, gapAbove(ctx))
         col.addView(gradient)
 
-        // Liquid glass: clear digits that bend the wallpaper at their edges; Strength sets how wide and how far,
-        // Frost how blurred and milky the face is.
-        val glass = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        glass.addView(slider(ctx, "Strength", 1, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid })
-        glass.addView(slider(ctx, "Frost", 0, 100, 1, "%", Keys.CLOCK_FROST) { ColorPrefs.read(it).frost })
-        col.addView(glass, gapAbove(ctx))
+        // Liquid glass: clear digits that bend the wallpaper at their edges, set up on a page of their own.
+        val glass = row(ctx, "Liquid glass", "›") { ClockSheet.focus(ClockSheet.Part.GLASS) }
+        col.addView(glass)
 
         refreshers += {
             val c = ColorPrefs.read(draft.all)
@@ -310,6 +318,22 @@ object CustomSections {
     /** A tile with [label] and the colour [read] gives; tapping it opens [ColourPicker] for [key]. */
     private fun colourRow(ctx: Context, label: String, key: String, read: (ColorPrefs) -> Int): View {
         val dot = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(NtViews.dp(ctx, 1), 0x33FFFFFF) }
+        refreshers += { dot.setColor(read(ColorPrefs.read(draft.all))) }
+        return row(ctx, label, View(ctx).apply { background = dot }, NtViews.dp(ctx, 28)) {
+            ColourPicker.show(ctx, read(ColorPrefs.read(draft.all))) { put(key to it) }
+        }
+    }
+
+    /** A tappable tile: [label], then [end] text. */
+    private fun row(ctx: Context, label: String, end: String, onClick: () -> Unit) = row(ctx, label, TextView(ctx).apply {
+        setTextAppearance(NtViews.id(ctx, "ntRobotoMediumTextAppearance.Primary", "style"))
+        text = end
+        textSize = 20f
+        gravity = Gravity.CENTER
+    }, -2, onClick)
+
+    /** A tappable tile: [label], then [end] at [endSize] square (-2: its own size). */
+    private fun row(ctx: Context, label: String, end: View, endSize: Int, onClick: () -> Unit): View {
         val pad = NtViews.dp(ctx, 20)
         val row = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -319,10 +343,9 @@ object CustomSections {
                 setTextAppearance(NtViews.id(ctx, "ntRobotoMediumTextAppearance.Primary", "style"))
                 text = label
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(View(ctx).apply { background = dot }, LinearLayout.LayoutParams(NtViews.dp(ctx, 28), NtViews.dp(ctx, 28)))
-            setOnClickListener { ColourPicker.show(ctx, read(ColorPrefs.read(draft.all))) { put(key to it) } }
+            addView(end, LinearLayout.LayoutParams(endSize, endSize))
+            setOnClickListener { onClick() }
         }
-        refreshers += { dot.setColor(read(ColorPrefs.read(draft.all))) }
         return LinearLayout(ctx).apply { addView(row, LinearLayout.LayoutParams(-1, NtViews.dp(ctx, 56))); setPadding(0, NtViews.dp(ctx, 8), 0, 0) }
     }
 

@@ -24,6 +24,9 @@ object DigitAnim {
         )
     }
 
+    /** For a digit that can't be smeared (liquid glass): whether the new one shows yet, from where the blur is widest. */
+    fun blurShowsNew(progress: Float) = progress >= 0.5f
+
     private const val BLUR_MAX = 0.1f
     private const val SWAP = 0.15f // each digit's fade, either side of the midpoint
 

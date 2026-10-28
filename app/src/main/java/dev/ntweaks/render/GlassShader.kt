@@ -2,6 +2,7 @@
 // (https://github.com/Kyant0/AndroidLiquidGlass, Apache 2.0), as in ui/component/liquid/Lens.kt.
 package dev.ntweaks.render
 
+import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -13,7 +14,10 @@ import kotlin.math.sin
  * What the liquid glass digits need for one draw: the look, the wallpaper behind (clock coordinates, already blurred
  * when frosted), the light, how much glass shows over the plain digits, and the frost 0..1.
  */
-class GlassInput(val params: GlassParams, val content: Shader, val lightDeg: Float, val fade: Float, val frost: Float = 0f)
+class GlassInput(
+    val params: GlassParams, val content: Shader, val lightDeg: Float, val fade: Float, val frost: Float = 0f,
+    val tint: Int = -1, val tintAmount: Float = 0f,
+)
 
 object GlassPath {
     /** RenderNodes only draw on a hardware canvas; anything else keeps the plain or frosted digits. */
@@ -24,19 +28,21 @@ object GlassPath {
  * Liquid glass for any shape, after the iOS glass clock and Kyant's glass clock. Each character is a glass slab
  * whose edge is sharp at the outline and curves smoothly into a flat face. The edge is [GlassParams.bevelPx] wide,
  * or narrower on thin strokes ([GlassParams.share] of the character's own stroke half-width). It bends the
- * wallpaper inward by 2.5x its width: an even slope that softly rounds into the face. The edge direction
+ * wallpaper inward ([GlassParams.amountPx]): an even slope whose inner [GlassParams.round] share rounds softly into
+ * the face. The edge direction
  * comes from a wide ring of depth taps: it turns smoothly round curves and fades out where a stroke's two edges
  * meet. The colours split toward diagonal edges.
  *
  * The face is a pane, not a hole. The shader
  * applies a material after Kyant's: softer contrast, saturation 1.25, a 15% white wash that Frost thickens. The
- * curve brightens facing the light and darkens a little facing away; a thin glint runs on the outline. The depth comes from [GlyphDepth]: true distances, so the edge keeps the font's corners.
+ * curve brightens facing the light and darkens a little facing away; a thin glint runs on the outline. A tint
+ * multiplies the glass toward its colour with a little of it washed in. The depth comes from [GlyphDepth]: true distances, so the edge keeps the font's corners.
  */
 object GlassShader {
     /** Characters with their own stroke width: HH:mm. */
     const val SLOTS = 5
 
-    val UNIFORMS = listOf("maxDepth", "bevel", "bend", "share", "dispersion", "light", "rim", "haze", "saturation", "ridgeA", "ridgeB", "splits")
+    val UNIFORMS = listOf("maxDepth", "bevel", "bend", "share", "dispersion", "light", "rim", "haze", "saturation", "ridgeA", "ridgeB", "splits", "rounded", "tint")
 
     const val SOURCE = """
 uniform shader mask;
@@ -53,6 +59,8 @@ uniform float saturation;
 uniform float4 ridgeA;
 uniform float ridgeB;
 uniform float4 splits;
+uniform float rounded;
+uniform float4 tint;
 
 float circleMap(float x) { return 1.0 - sqrt(1.0 - x * x); }
 
@@ -63,7 +71,8 @@ half3 material(half3 c) {
     c = (c - 0.5) * 0.85 + 0.5 - 0.04;
     half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
     c = mix(half3(lum), c, half(saturation));
-    return mix(c, half3(1.0), half(haze));
+    c = mix(c, half3(1.0), half(haze));
+    return mix(c, c * half3(tint.rgb) + half3(tint.rgb) * 0.15, half(tint.a));
 }
 
 float ridgeAt(float x) {
@@ -94,9 +103,9 @@ half4 main(float2 p) {
     float slope = length(g);
     float2 n = slope > 0.001 ? -g / slope : float2(0.0);
     // An angled edge: one even slope (one even bend, lit as one facet) that softly rounds into the flat face over
-    // its inner 40%. The outline itself stays crisp: the clip is the font's own.
+    // its inner [rounded] share. The outline itself stays crisp: the clip is the font's own.
     float t = clamp(depth / edge, 0.0, 1.0);
-    float curve = 1.0 - smoothstep(0.6, 1.0, t);
+    float curve = 1.0 - smoothstep(1.0 - clamp(rounded, 0.03, 1.0), 1.0, t);
     float d = curve * edge * bend * clamp(slope * 2.0, 0.0, 1.0);
     float2 s = p - n * d;
     float split = d * dispersion * clamp(abs(n.x * n.y) * 2.0, 0.0, 1.0) * 0.5;
@@ -118,13 +127,11 @@ half4 main(float2 p) {
      * The render effect for a node holding the digits' depth ([GlyphDepth]: [maxDepth] px at full alpha). [ridges]
      * holds each character's stroke half-width, left to right ([SLOTS]); [splits] where each character's slot ends.
      */
-    fun effect(
-        p: GlassParams, content: Shader, lightDeg: Float, frost: Float, maxDepth: Float, density: Float,
-        ridges: FloatArray, splits: FloatArray,
-    ): RenderEffect {
+    fun effect(g: GlassInput, maxDepth: Float, density: Float, ridges: FloatArray, splits: FloatArray): RenderEffect {
+        val p = g.params
         val s = shader ?: RuntimeShader(SOURCE).also { shader = it }
-        val a = Math.toRadians(lightDeg.toDouble())
-        s.setInputShader("content", content)
+        val a = Math.toRadians(g.lightDeg.toDouble())
+        s.setInputShader("content", g.content)
         s.setFloatUniform("maxDepth", maxDepth)
         s.setFloatUniform("bevel", p.bevelPx)
         s.setFloatUniform("bend", p.amountPx / p.bevelPx)
@@ -132,7 +139,9 @@ half4 main(float2 p) {
         s.setFloatUniform("dispersion", p.dispersion)
         s.setFloatUniform("light", cos(a).toFloat(), sin(a).toFloat())
         s.setFloatUniform("rim", 1f * density)
-        s.setFloatUniform("haze", 0.15f + 0.2f * frost.coerceIn(0f, 1f))
+        s.setFloatUniform("haze", 0.15f + 0.2f * g.frost.coerceIn(0f, 1f))
+        s.setFloatUniform("rounded", p.round)
+        s.setFloatUniform("tint", Color.red(g.tint) / 255f, Color.green(g.tint) / 255f, Color.blue(g.tint) / 255f, g.tintAmount.coerceIn(0f, 1f))
         s.setFloatUniform("saturation", 1.25f)
         s.setFloatUniform("ridgeA", ridges[0], ridges[1], ridges[2], ridges[3])
         s.setFloatUniform("ridgeB", ridges[4])

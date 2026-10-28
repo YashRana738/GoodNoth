@@ -17,11 +17,12 @@ The custom clock's digits look like the liquid glass bubble in KernelSU's floati
 Revised after the first device builds. The owner asked to match the iOS liquid glass clock: squircle corners stay squircle and the effect sits at the edges. Each digit is a slab with a flat face whose sides bend the light. The edges must curve smoothly, with no facets, like KernelSU's moving bottom-bar pill (the owner's reference). The iOS 26 Glass clock has bold, clear numerals with strong refraction that changes with the wallpaper, and light that glints as the phone tilts.
 
 - **The face is a pane.** The wallpaper shows at full resolution (the wallpaper bitmap itself, mapped onto the clock; no copy), with softer contrast, saturation 1.25 and a 15% white wash, after Kyant's glass clock. A perfectly plain face made each digit vanish into an outline.
-- **Angled edge.** From the owner's iOS screenshots and notes ("angled and softly curve around edges"): an even slope that bends the wallpaper by one even amount and is lit as one facet, softly rounding into the face over its inner 40% (1 − smoothstep(0.6, 1, depth / band)). The outline itself stays crisp, because the clip is the font's own. At Strength 50 the band is 6dp, or less on thin strokes: at most 45% of the character's own stroke half-width, measured as the median depth of its distance-map ridge. The bend is 2.5× the band, a little less than iOS's 3× at the owner's request. The colours split toward diagonal edges (chromatic aberration 0.5).
+- **Angled edge.** From the owner's iOS screenshots and notes ("angled and softly curve around edges"): an even slope that bends the wallpaper by one even amount and is lit as one facet, softly rounding into the face over its inner Curve share (1 − smoothstep(1 − curve, 1, depth / band); default 25%, between the creased chamfer and the 40% the owner found "too much again"). The outline itself stays crisp, because the clip is the font's own. At Height 50 the band is 6dp, or less on thin strokes: at most 45% of the character's own stroke half-width, measured as the median depth of its distance-map ridge. At Refraction 50 the bend is 4× the band (owner: 2.5× was "too low"); 100 is 8×. The colours split toward diagonal edges (chromatic aberration 0.5).
 - **Smooth turning.** The edge direction comes from a ring of 8 depth taps half the band away (at least 2 px). It turns smoothly round curves and fades out where a stroke's two edges meet.
 - **Light.** The edge brightens by up to 40% facing the light (from the tilt angle) and darkens by up to 15% facing away. A thin glint runs on the outline along the light, the far side at half, and a faint 1dp line (6%) keeps the outline elsewhere.
 - **The font's shape.** The lip follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
-- **Strength** scales the band, the bend and the stroke share linearly. 100 doubles them.
+- **Height** scales the band, the bend and the stroke share linearly. 100 doubles them.
+- **Tint** (any colour, Tint strength 0..100, default 0) multiplies the glass toward the colour with 15% of it washed in.
 - **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and adds up to 20% more white wash.
 
 The digit animations (slide, fade, roll, blur), the depth warp, and the morph to always-on keep working. The glass follows whatever shape the digits have in each frame.
@@ -61,7 +62,7 @@ In `DepthRenderer.draw`, on the hardware canvas:
 
 `FeedGate` is a pure function deciding whether the tilt sensor and the live capture run. The tilt sensor runs only when the first three conditions hold; the capture also needs the fourth:
 
-- Strength > 0;
+- Height > 0;
 - the screen is on and not dozing (doze amount < 1);
 - the clock view is attached, shown, and its window is visible. This covers unlocked, occluded (camera over the lock screen), and the shade pulled down over the clock;
 - the lock wallpaper is a live wallpaper. A photo wallpaper never captures.
@@ -86,7 +87,7 @@ These are the acceptance criteria, measured on the device with the Atmosphere wa
 1. **Gate closed:** with the screen off, the always-on display, unlocked, occluded, or another colour style:
    - zero captures, read from a capture counter logged at debug level;
    - no GoodNoth sensor listener in `dumpsys sensorservice`.
-2. **Lock screen idle for 60 s with Strength 50:** SystemUI's CPU time (`utime + stime` from `/proc/<pid>/stat`) rises by no more than 15% over the same 60 s with the Default colour style.
+2. **Lock screen idle for 60 s with Height 50:** SystemUI's CPU time (`utime + stime` from `/proc/<pid>/stat`) rises by no more than 15% over the same 60 s with the Default colour style.
 3. **Smoothness:** the janky-frame percentage in `dumpsys gfxinfo com.android.systemui` is no more than 2 points above the Default colour style run over the same 60 s.
 4. **Photo wallpaper:** the clock draws only on the minute, animation frames and tilt steps. No continuous frames.
 
@@ -110,9 +111,14 @@ Liquid glass is its own colour style in Nothing's editor (owner's request). The 
 | Key | Value |
 |---|---|
 | `clock_color_mode` | adds `glass` |
-| `clock_liquid` | Int 1..100, Strength in glass mode. Missing or invalid reads 50 |
+| `clock_liquid` | Int 1..100, Height in glass mode. Missing or invalid reads 50 |
+| `clock_liquid_curve` | Int 0..100, the edge's rounded share. Default 25 |
+| `clock_liquid_bend` | Int 0..100, Refraction. Default 50 (4× the band) |
+| `clock_liquid_tint` | ARGB Int, the tint colour. Default white |
+| `clock_liquid_tint_amount` | Int 0..100, Tint strength. Default 0 |
 
-- In glass mode a **Strength** slider (1–100%) shows under the row.
+- In glass mode a **Liquid glass ›** row opens a page of its own (owner's request): Height, Curve, Refraction, Frost, Tint and Tint strength. Back returns to the Style tab.
+- **Blur animation.** Glass never smears: overlapping faint depth copies make false edges that warp the wallpaper. It shows one digit at a time, swapping at the widest blur, and the changing digits' glass goes through a real RenderEffect blur.
 - The See-through section (Transparency, Blur) is hidden, and the ink is full opacity. Glass is see-through already.
 - On the always-on display the clock draws Nothing's plain colour, white by default.
 - The key goes in `Keys.CLOCK_KEYS`, is staged in the editor's draft like the other clock keys, and is committed on Done.
@@ -121,7 +127,7 @@ Liquid glass is its own colour style in Nothing's editor (owner's request). The 
 
 | Unit | File | Does |
 |---|---|---|
-| `GlassParams` | `clock/GlassParams.kt` | Strength and density give the band, the bend and the dispersion. Pure, tested. |
+| `GlassParams` | `clock/GlassParams.kt` | Height, Refraction, Curve and density give the band, the bend, the rounded share and the dispersion. Pure, tested. |
 | `DistanceField` | `clock/DistanceField.kt` | Exact distance transform. Pure, tested (square corners stay square). |
 | `GlyphDepth` | `render/GlyphDepth.kt` | Depth maps per digit, and the dots' ramps. |
 | `TiltMath` | `clock/TiltMath.kt` | Gravity to angle, the low-pass, and the 2° step. Pure, tested. |
@@ -130,7 +136,7 @@ Liquid glass is its own colour style in Nothing's editor (owner's request). The 
 | Glass path | `render/DepthRenderer.kt` | The node, the clip and the fade, alongside the frosted path. |
 | `WallpaperFeed` | `hook/clock/WallpaperFeed.kt` | Live capture, or the fallback to `Backdrop`. Owns the `Choreographer` pacing. |
 | `TiltLight` | `hook/clock/TiltLight.kt` | The sensor's lifetime, tied to `FeedGate`. |
-| Editor | `hook/stock/CustomSections.kt` | The **Liquid glass** colour style and its Strength slider. |
+| Editor | `hook/stock/CustomSections.kt` | The **Liquid glass** colour style and its own page (Height, Curve, Refraction, Frost, Tint). |
 
 `FaceDrawHook` wires these together: it reads `clock_liquid`, opens or closes the gate each draw, and hands the feed's shader and the light angle to the renderer.
 
@@ -144,7 +150,7 @@ Liquid glass is its own colour style in Nothing's editor (owner's request). The 
 
 - **Unit tests (JVM):** `GlassParams` mapping, `TiltMath` (angle, filter, 2° step), `FeedGate` (every closing condition on its own, and all-open), and the `clock_liquid` read with out-of-range fallback.
 - **On the device, under the existing phone rules:**
-  - lock screen shots cropped to the clock, in the Default style and in Liquid glass at Strength 1, 50 and 100;
+  - lock screen shots cropped to the clock, in the Default style and in Liquid glass at Height 1, 50 and 100;
   - the editor preview;
   - the four budget measurements above;
   - the gate closing for screen off, always-on display, unlock, camera over the lock screen, and another colour style.
@@ -153,4 +159,4 @@ Liquid glass is its own colour style in Nothing's editor (owner's request). The 
 
 - Liquid glass on Nothing's own clock faces, the date, or the status bar clock.
 - Live capture in the editor preview: it uses the still preview image.
-- A per-layer settings panel (separate rim, dispersion or tint controls). Strength is the one control.
+- Separate rim or dispersion controls.

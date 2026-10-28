@@ -10,11 +10,12 @@ internal object DigitPainter {
 
     /**
      * [draw] paints a character at a vertical offset with an alpha factor. While [progress] < 1 the old
-     * character [from] leaves and [to] arrives; the slot [left]..[right] x 0..[height] clips both.
+     * character [from] leaves and [to] arrives; the slot [left]..[right] x 0..[height] clips both. Without [smear]
+     * the blur shows one sharp digit at a time and the caller blurs it.
      */
     inline fun animate(
         canvas: Canvas, paint: Paint, anim: String, progress: Float, from: Char, to: Char,
-        left: Float, right: Float, height: Float, draw: (ch: Char, dy: Float, alpha: Float) -> Unit,
+        left: Float, right: Float, height: Float, smear: Boolean = true, draw: (ch: Char, dy: Float, alpha: Float) -> Unit,
     ) {
         if (progress >= 1f || from == to) { draw(to, 0f, 1f); return }
         val base = paint.alpha
@@ -22,6 +23,7 @@ internal object DigitPainter {
         if (anim != "blur") canvas.clipRect(left, 0f, right, height) // a blur halo would be cut to hard edges
         when (anim) {
             "fade" -> { draw(from, 0f, 1 - progress); draw(to, 0f, progress) }
+            "blur" if !smear -> draw(if (DigitAnim.blurShowsNew(progress)) to else from, 0f, 1f)
             "blur" -> {
                 // A soft sideways smear of faint copies, not a BlurMaskFilter: that blurs the glyph at its text size and
                 // the digit is drawn stretched (8x and more on a tall clock), so the blur showed as a hard-edged box.

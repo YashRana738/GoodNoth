@@ -1,20 +1,25 @@
 package dev.ntweaks.clock
 
 /**
- * The liquid glass look at a strength: each digit is a glass slab with a flat face and rounded edges. The edge,
- * [bevelPx] wide, bends the wallpaper by up to [amountPx] at the outline and splits it by [dispersion]; the face shows
- * it straight through. A glyph's edge is at most [share] of its own stroke half-width, so thin fonts keep a face. 50 is a 6dp angled edge softly rounding into the face, bending 2.5x its width, with the pill's 0.5 split; 100 doubles the edge and bend.
+ * The liquid glass look: each digit is a glass slab with a flat face and an angled edge. The edge, [bevelPx] wide,
+ * bends the wallpaper by up to [amountPx] at the outline and splits it by [dispersion]; its inner [round] share curves
+ * softly into the face, which shows the wallpaper straight through. A glyph's edge is at most [share] of its own
+ * stroke half-width, so thin fonts keep a face.
  */
-data class GlassParams(val bevelPx: Float, val amountPx: Float, val dispersion: Float, val share: Float = 1f) {
+data class GlassParams(val bevelPx: Float, val amountPx: Float, val dispersion: Float, val share: Float = 1f, val round: Float = 0.25f) {
     companion object {
         /** Distance maps are kept this deep: past the widest edge, for the inner shadow and the edge direction. */
         const val MAX_BEVEL_DP = 20f
 
-        /** Null at strength 0 or below: liquid glass is off. */
-        fun of(strength: Int, density: Float): GlassParams? {
+        /**
+         * Height [strength] 50 is a 6dp edge, 100 doubles it; Refraction [bend] 50 bends 4x the edge's width, 100 8x;
+         * [curve] is the rounded share in percent. Null at height 0 or below: liquid glass is off.
+         */
+        fun of(strength: Int, density: Float, bend: Int = 50, curve: Int = 25): GlassParams? {
             val s = strength.coerceAtMost(100)
             if (s <= 0) return null
-            return GlassParams(6 * density * s / 50, 15 * density * s / 50, 0.5f, 0.45f * s / 50)
+            val bevel = 6 * density * s / 50
+            return GlassParams(bevel, bevel * 8 * bend.coerceIn(0, 100) / 100, 0.5f, 0.45f * s / 50, curve.coerceIn(0, 100) / 100f)
         }
     }
 }

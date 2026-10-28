@@ -35,7 +35,7 @@ object ClockSheet {
     private val STOCK = listOf("clock_style_text", "clockListView", "clock_size_text", "clockSize", "clock_align_text", "clockAlign")
 
     /** A part of the preview whose settings the page can narrow to. */
-    enum class Part { CLOCK, DATE }
+    enum class Part { CLOCK, DATE, GLASS }
 
     /** The part the page shows the settings of; null for all of them. */
     var focus: Part? = null
@@ -46,6 +46,7 @@ object ClockSheet {
     private var stylePane: View? = null
     private var settingsPane: View? = null
     private var datePane: View? = null
+    private var glassPane: View? = null
     private var tab = 0
     private var back: View? = null
     private var body: View? = null
@@ -170,7 +171,7 @@ object ClockSheet {
 
         val pad = NtViews.dp(ctx, 24)
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, 0, pad, pad) }
-        val (style, rest, date) = CustomSections.build(ctx, m)
+        val (style, rest, date, glass) = CustomSections.build(ctx, m)
         val settings = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         settings.addView(NtViews.header(ctx, "Clock area"))
         expandRow = NtViews.switchRow(ctx, "Expand clock area", "Turn on to expand the clock area and hide widgets.",
@@ -181,12 +182,12 @@ object ClockSheet {
         settings.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
             "and gives up height when notifications need the room.").also { modesTip = WeakReference(it) })
         settings.addView(rest)
-        stylePane = style; settingsPane = settings; datePane = date
+        stylePane = style; settingsPane = settings; datePane = date; glassPane = glass
         val tabs = NtViews.options(ctx, listOf("Style", "Layout"), perRow = 2) { i -> tab = i; show() }
         this.tabs = tabs
         tab = 0
         column.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = NtViews.dp(ctx, 4) })
-        listOf(style, settings, date).forEach(column::addView)
+        listOf(style, settings, date, glass).forEach(column::addView)
         show()
         body = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
@@ -212,15 +213,19 @@ object ClockSheet {
         EditorBox.redrawBorder()
     }
 
-    /** Shows the panes for [tab] and [focus]: the date on its own, the clock without the date, or everything. */
+    /**
+     * Shows the panes for [tab] and [focus]: the date or the liquid glass on its own, the clock without the date, or
+     * everything.
+     */
     private fun show() {
-        val datePart = focus == Part.DATE
-        tabs?.let { NtViews.select(it, tab); it.visibility = if (datePart) View.GONE else View.VISIBLE }
-        stylePane?.visibility = if (!datePart && tab == 0) View.VISIBLE else View.GONE
-        settingsPane?.visibility = if (!datePart && tab == 1) View.VISIBLE else View.GONE
-        datePane?.visibility = if (datePart || (focus == null && tab == 1)) View.VISIBLE else View.GONE
+        val alone = focus == Part.DATE || focus == Part.GLASS
+        tabs?.let { NtViews.select(it, tab); it.visibility = if (alone) View.GONE else View.VISIBLE }
+        stylePane?.visibility = if (!alone && tab == 0) View.VISIBLE else View.GONE
+        settingsPane?.visibility = if (!alone && tab == 1) View.VISIBLE else View.GONE
+        datePane?.visibility = if (focus == Part.DATE || (focus == null && tab == 1)) View.VISIBLE else View.GONE
+        glassPane?.visibility = if (focus == Part.GLASS) View.VISIBLE else View.GONE
         page?.get()?.findViewById<TextView>(NtViews.id(page!!.get()!!.context, "clock_title"))?.takeIf { body?.visibility == View.VISIBLE }
-            ?.text = when (focus) { Part.DATE -> "Date"; Part.CLOCK -> "Clock"; null -> "Custom clock" }
+            ?.text = when (focus) { Part.DATE -> "Date"; Part.CLOCK -> "Clock"; Part.GLASS -> "Liquid glass"; null -> "Custom clock" }
         (body as? ScrollView)?.scrollTo(0, 0)
     }
 
