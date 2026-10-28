@@ -23,4 +23,8 @@
     <string name="restart_systemui_summary">Applies hook changes that need a restart</string>
     <string name="customise">Customise</string>
     <string name="applied">Applied</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_lock">Lock screen</string>
+    <string name="tab_system">System</string>
+    <string name="tab_settings">Settings</string>
 </resources>
