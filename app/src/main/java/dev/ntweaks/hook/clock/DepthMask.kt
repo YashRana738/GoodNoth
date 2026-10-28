@@ -14,6 +14,8 @@ import java.lang.ref.WeakReference
  * The wallpaper subject as Nothing cut it out for its depth effect. On the lock screen: an ImageView of the
  * subject (transparent elsewhere) laid over it by NTDepthEffectWallpaperController. In Nothing's editor: the
  * `wallpaper_depth_image` SubsamplingScaleImageView over the preview, which pans and zooms with the wallpaper.
+ * With the depth effect off neither shows, but the subject Nothing cut out when it was last on is still stored
+ * (`depth_effect_wallpaper`), so Warp works without the subject drawn over the clock.
  */
 object DepthMask {
     private var controller: WeakReference<Any>? = null
@@ -47,7 +49,36 @@ object DepthMask {
         return firstOpaque(l.bmp, l.sx, l.tx, l.sy, l.ty, x0, x1, fromY, toY)
     }
 
-    private fun layer(v: View, read: Boolean): Layer? = lockScreen(read) ?: editor(v, read)
+    private fun layer(v: View, read: Boolean): Layer? = lockScreen(read) ?: editor(v, read) ?: stored(v, read)
+
+    private var storedBitmap: Bitmap? = null
+    private var storedId = Int.MIN_VALUE
+    private var storedChecked = 0L
+
+    // ponytail: reads the file on the UI thread when the lock wallpaper changes (checked every 5 s); move off it if that janks
+    /** The subject stored for the lock wallpaper, laid out as SystemUI lays its depth view: 1:1, centred on the screen. */
+    private fun stored(v: View, read: Boolean): Layer? = runCatching {
+        val wm = android.app.WallpaperManager.getInstance(v.context)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - storedChecked > 5000) {
+            storedChecked = now
+            val id = wm.getWallpaperId(android.app.WallpaperManager.FLAG_LOCK)
+            if (id != storedId) {
+                storedId = id
+                storedBitmap = wm.javaClass.getMethod("getDepthEffectWallpaperBitmapAsUser", Int::class.java, Boolean::class.java)
+                    .invoke(wm, android.os.Process.myUid() / 100000, false) as Bitmap?
+            }
+        }
+        val src = storedBitmap ?: return null
+        val metrics = v.resources.displayMetrics
+        val screenW = maxOf(metrics.widthPixels, v.rootView.width)
+        val screenH = maxOf(metrics.heightPixels, v.rootView.height)
+        // NTDepthEffectWallpaperController.getDepthEffectWallpaperPosition: a larger subject is shifted by this much.
+        val big = src.width > screenW && src.height > screenH
+        val x = if (big) (screenW * 0.1 / 2).toInt() else 0
+        val y = if (big) (src.height - screenH) / 2 else 0
+        Layer(if (read) readable(src, v) else src, 1f, x.toFloat(), 1f, y.toFloat(), Triple(System.identityHashCode(src), -x, -y))
+    }.getOrNull()
 
     private fun lockScreen(read: Boolean): Layer? {
         val view = controller?.get()?.let { viewField.get(it) as ImageView? } ?: return null
