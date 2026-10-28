@@ -54,6 +54,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
     var glass: GlassInput? = null
     private var glassNode: android.graphics.RenderNode? = null
     private var blurNode: android.graphics.RenderNode? = null
+    private var movingNode: android.graphics.RenderNode? = null // the changing digits' glass, under the blur
     private val clipPaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     private val fadePaint = android.graphics.Paint()
     private val depth by lazy { GlyphDepth(typeface, density) }
@@ -77,7 +78,8 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
      * The digits' depth goes into a node whose effect turns it into glass over [g]'s wallpaper; the digits drawn
      * again with DST_IN clip it to the font's exact outline. Plain digits sit underneath while the glass fades in from AOD.
      * The blur animation can't smear glass (overlapping faint depths make false edges that warp the wallpaper): the
-     * changing digits' glass goes through a real blur on a node of its own instead.
+     * changing digits' glass goes through a real blur on a node of its own instead. Each glass node is drawn once a
+     * frame: drawn in two places, the renderer dropped one (the clock flickered).
      */
     private fun drawLiquid(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, g: GlassInput) {
         val fade = g.fade.coerceIn(0f, 1f)
@@ -93,20 +95,25 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
         val time = text(s)
         val prev = s.prev?.takeIf { it.length == time.length }
         val blurring = s.anim == "blur" && s.progress < 1f && prev != null && time.indices.any { prev[it] != time[it] }
-        fun clipped(c: Canvas, moving: Boolean) {
-            c.drawRenderNode(node)
+        fun clipped(c: Canvas, glass: android.graphics.RenderNode, moving: Boolean) {
+            c.drawRenderNode(glass)
             val clip = c.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), clipPaint)
             drawDigits(c, w, h, s, Ink.Solid(-1), keep = { !blurring || it == moving })
             c.restoreToCount(clip)
         }
-        clipped(canvas, moving = false)
+        clipped(canvas, node, moving = false)
         if (blurring) {
             val r = DigitAnim.blur(s.progress).radius * w * 0.94f / time.length // as wide as the smear
             val b = blurNode ?: android.graphics.RenderNode("ntweaks-glass-blur").also { blurNode = it }
             b.setPosition(0, 0, w, h)
-            clipped(b.beginRecording(w, h), moving = true)
+            val mv = movingNode ?: android.graphics.RenderNode("ntweaks-glass-moving").also { movingNode = it }
+            mv.setPosition(0, 0, w, h)
+            drawDigits(mv.beginRecording(w, h), w, h, s, Ink.Solid(-1), depth, keep = { it })
+            mv.endRecording()
+            mv.setRenderEffect(GlassShader.effect(g, depth.maxPx, density, ridges, splits))
+            clipped(b.beginRecording(w, h), mv, moving = true)
             b.endRecording()
-            b.setRenderEffect(if (r < 0.5f) null else android.graphics.RenderEffect.createBlurEffect(r, r / 4, android.graphics.Shader.TileMode.DECAL))
+            b.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(maxOf(r, 0.5f), maxOf(r / 4, 0.5f), android.graphics.Shader.TileMode.DECAL))
             canvas.drawRenderNode(b)
         }
         canvas.restoreToCount(layer)
