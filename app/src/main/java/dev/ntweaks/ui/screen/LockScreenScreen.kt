@@ -37,7 +37,7 @@ fun LockScreenScreen(module: ModuleState) {
                         text = stringResource(R.string.lock_editor_open),
                         enabled = active,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).focusRing(gap = true),
                         onClick = {
                             runCatching { ctx.startActivity(Intent().setClassName(WALLPAPER, LOCK_EDITOR)) }
                         },

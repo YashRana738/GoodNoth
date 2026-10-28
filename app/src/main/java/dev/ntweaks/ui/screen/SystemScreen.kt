@@ -28,7 +28,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -51,6 +51,7 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
         item {
             Card {
                 ArrowPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.sb_clock_pattern),
                     summary = when {
                         prefs == null -> stringResource(R.string.status_inactive)
@@ -66,6 +67,7 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
         item {
             Card {
                 ArrowPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.fabricate_qs_columns),
                     summary = stringResource(R.string.fabricate_qs_columns_summary),
                     enabled = !applying,
@@ -84,6 +86,7 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
         item {
             Card {
                 SwitchPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.overlay_test),
                     summary = stringResource(R.string.overlay_test_summary),
                     checked = overlay == true,
@@ -112,7 +115,7 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
 private fun PatternDialog(show: Boolean, current: String, onDismiss: () -> Unit, save: (String) -> Boolean) {
     var value by remember(show) { mutableStateOf(TextFieldValue(current)) }
     var invalid by remember(show) { mutableStateOf(false) }
-    OverlayDialog(
+    WindowDialog(
         show = show,
         title = stringResource(R.string.sb_clock_pattern_title),
         summary = stringResource(R.string.sb_clock_pattern_hint),
@@ -132,13 +135,13 @@ private fun PatternDialog(show: Boolean, current: String, onDismiss: () -> Unit,
             modifier = Modifier.padding(top = 8.dp, start = 4.dp),
         )
         Row(Modifier.padding(top = 16.dp)) {
-            TextButton(text = stringResource(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
+            TextButton(text = stringResource(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f).focusRing())
             Spacer(Modifier.width(16.dp))
             TextButton(
                 text = stringResource(R.string.save),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 onClick = { if (!save(value.text.trim())) invalid = true },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).focusRing(gap = true),
             )
         }
     }

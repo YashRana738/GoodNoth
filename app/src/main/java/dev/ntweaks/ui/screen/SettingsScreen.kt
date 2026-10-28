@@ -26,7 +26,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
@@ -44,6 +44,7 @@ fun SettingsScreen(open: (Page) -> Unit) {
         item { SmallTitle(stringResource(R.string.appearance)) }
         item {
             TabRow(
+                modifier = Modifier.focusRing(),
                 tabs = listOf(stringResource(R.string.theme_system), stringResource(R.string.theme_light), stringResource(R.string.theme_dark)),
                 selectedTabIndex = a.mode.ordinal,
                 onTabSelected = { set(a.copy(mode = ThemeMode.entries[it])) },
@@ -52,6 +53,7 @@ fun SettingsScreen(open: (Page) -> Unit) {
         item {
             Card(card) {
                 SwitchPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.monet),
                     summary = stringResource(R.string.monet_summary),
                     checked = a.monet,
@@ -59,19 +61,22 @@ fun SettingsScreen(open: (Page) -> Unit) {
                 )
                 AnimatedVisibility(a.monet) {
                     Column {
-                        OverlayDropdownPreference(
+                        WindowDropdownPreference(
+                            modifier = Modifier.focusRing(),
                             title = stringResource(R.string.accent),
                             items = listOf(stringResource(R.string.accent_monet)) + ACCENTS.map { it.label },
                             selectedIndex = a.accent?.let { c -> ACCENTS.indexOfFirst { it.swatch[0] == c } + 1 }?.coerceAtLeast(0) ?: 0,
                             onSelectedIndexChange = { set(a.copy(accent = if (it == 0) null else ACCENTS[it - 1].swatch[0])) },
                         )
-                        OverlayDropdownPreference(
+                        WindowDropdownPreference(
+                            modifier = Modifier.focusRing(),
                             title = stringResource(R.string.color_style),
                             items = ThemePaletteStyle.entries.map { words(it.name) },
                             selectedIndex = a.style.ordinal,
                             onSelectedIndexChange = { set(a.copy(style = ThemePaletteStyle.entries[it])) },
                         )
-                        OverlayDropdownPreference(
+                        WindowDropdownPreference(
+                            modifier = Modifier.focusRing(),
                             title = stringResource(R.string.color_spec),
                             items = ThemeColorSpec.entries.map { it.name.removePrefix("Spec") },
                             selectedIndex = a.spec.ordinal,
@@ -84,12 +89,14 @@ fun SettingsScreen(open: (Page) -> Unit) {
         item {
             Card(card) {
                 SwitchPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.blur),
                     summary = stringResource(R.string.blur_summary),
                     checked = a.blur,
                     onCheckedChange = { set(a.copy(blur = it)) },
                 )
                 SwitchPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.floating_bar),
                     summary = stringResource(R.string.floating_bar_summary),
                     checked = a.floatingBar,
@@ -97,6 +104,7 @@ fun SettingsScreen(open: (Page) -> Unit) {
                 )
                 AnimatedVisibility(a.floatingBar) {
                     SwitchPreference(
+                        modifier = Modifier.focusRing(),
                         title = stringResource(R.string.glass),
                         summary = stringResource(R.string.glass_summary),
                         checked = a.glass,
@@ -108,12 +116,14 @@ fun SettingsScreen(open: (Page) -> Unit) {
         item {
             Card(card) {
                 SwitchPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.predictive_back),
                     summary = stringResource(R.string.predictive_back_summary),
                     checked = a.predictiveBack,
                     onCheckedChange = { set(a.copy(predictiveBack = it)) },
                 )
-                OverlayDropdownPreference(
+                WindowDropdownPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.pager_gesture),
                     items = listOf(stringResource(R.string.pager_default), stringResource(R.string.pager_cross_axis), stringResource(R.string.pager_ios)),
                     selectedIndex = a.pager.ordinal,
@@ -125,7 +135,7 @@ fun SettingsScreen(open: (Page) -> Unit) {
         item { SmallTitle(stringResource(R.string.about), modifier = Modifier.padding(top = 12.dp)) }
         item {
             Card {
-                ArrowPreference(title = stringResource(R.string.about_title), onClick = { open(Page.ABOUT) })
+                ArrowPreference(title = stringResource(R.string.about_title), modifier = Modifier.focusRing(), onClick = { open(Page.ABOUT) })
             }
         }
     }
@@ -136,6 +146,7 @@ fun SettingsScreen(open: (Page) -> Unit) {
 private fun PageScale(scale: Float, onChange: (Float) -> Unit) {
     var value by remember(scale) { mutableFloatStateOf(scale) }
     BasicComponent(
+        modifier = Modifier.focusRing(),
         title = stringResource(R.string.page_scale),
         summary = stringResource(R.string.page_scale_summary),
         endActions = { Text("${(value * 100).toInt()}%", color = colorScheme.onSurfaceVariantActions) },

@@ -1,6 +1,7 @@
 package dev.ntweaks.ui.screen
 
 import android.widget.Toast
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,12 +16,25 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import dev.ntweaks.ui.component.BlurredBar
 import dev.ntweaks.ui.component.floatingBarBottomPadding
@@ -69,7 +83,7 @@ fun ListPage(title: String, onBack: (() -> Unit)? = null, bottom: Boolean = true
                     color = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
                     scrollBehavior = scroll,
                     navigationIcon = {
-                        if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.padding(start = 16.dp)) {
+                        if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.padding(start = 16.dp).focusRing(CircleShape)) {
                             Icon(MiuixIcons.Back, contentDescription = "Back")
                         }
                     },
@@ -91,6 +105,32 @@ fun ListPage(title: String, onBack: (() -> Unit)? = null, bottom: Boolean = true
             )
         }
     }
+}
+
+/**
+ * A 2dp accent ring while this control, or the clickable inside it, has keyboard focus. Miuix's own focus
+ * highlight is a slight lightening (about 1.2:1), too faint to find with a keyboard. [gap] draws the ring 5dp
+ * outside the control, for buttons filled with the accent the ring would otherwise vanish into.
+ */
+@Composable
+fun Modifier.focusRing(shape: Shape = RoundedCornerShape(16.dp), gap: Boolean = false): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val ring = MiuixTheme.colorScheme.primary
+    return onFocusChanged { focused = it.hasFocus }.then(
+        when {
+            !focused -> Modifier
+            !gap -> Modifier.border(2.dp, ring, shape)
+            // Drawn outside the bounds so the button keeps its size.
+            else -> Modifier.drawWithContent {
+                drawContent()
+                val out = 5.dp.toPx()
+                drawRoundRect(
+                    ring, Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out),
+                    CornerRadius(size.height / 2 + out), style = Stroke(2.dp.toPx()),
+                )
+            }
+        },
+    )
 }
 
 /** Shows a root failure (or any short message) the system way. */

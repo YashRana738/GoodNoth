@@ -34,6 +34,7 @@ fun HomeScreen(module: ModuleState, actions: Actions, open: (Page) -> Unit) {
         item {
             Card(modifier = Modifier.padding(top = 12.dp)) {
                 ArrowPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.restart_systemui),
                     summary = stringResource(R.string.restart_systemui_summary),
                     enabled = !restarting,
@@ -47,6 +48,7 @@ fun HomeScreen(module: ModuleState, actions: Actions, open: (Page) -> Unit) {
                     },
                 )
                 ArrowPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.feature_status),
                     summary = stringResource(R.string.feature_status_summary),
                     onClick = { open(Page.FEATURE_STATUS) },
