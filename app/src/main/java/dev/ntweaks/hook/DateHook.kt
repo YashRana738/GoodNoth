@@ -1,5 +1,6 @@
 package dev.ntweaks.hook
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Handler
@@ -55,7 +56,7 @@ object DateHook {
             val tv = chain.thisObject as TextView
             val o = views[tv] ?: return@intercept chain.proceed()
             o.color = chain.getArg(0) as Int
-            chain.proceed(arrayOf(color(tv, o, prefs)))
+            chain.proceed(arrayOf(color(tv.context, o.color ?: Color.WHITE, settings(prefs))))
         }
 
         val main = Handler(Looper.getMainLooper())
@@ -94,13 +95,13 @@ object DateHook {
         tv.setTextColor(o.color ?: tv.currentTextColor) // goes through the setTextColor hook
     }
 
-    private fun color(tv: TextView, o: Original, prefs: SharedPreferences): Int {
-        val nothing = o.color ?: Color.WHITE
-        val s = DateStyle.read(settings(prefs))
+    /** The date's colour under the custom clock's settings [all], given Nothing's own ([nothing]). */
+    fun color(ctx: Context, nothing: Int, all: Map<String, *>): Int {
+        val s = DateStyle.read(all)
         return when (s.colorMode) {
             "custom" -> s.color
-            "clock" -> ColorResolver.ink(ColorPrefs.read(settings(prefs)), nothing, Color.luminance(nothing) > 0.5f, false) { dark ->
-                tv.context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
+            "clock" -> ColorResolver.ink(ColorPrefs.read(all), nothing, Color.luminance(nothing) > 0.5f, false) { dark ->
+                ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
             }.color
             else -> nothing
         }

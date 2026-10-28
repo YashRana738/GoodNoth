@@ -17,6 +17,7 @@ import dev.ntweaks.hook.clock.FaceDrawHook
 import dev.ntweaks.hook.clock.FaceListHook
 import dev.ntweaks.hook.clock.WidgetAreaHook
 import dev.ntweaks.hook.stock.ClockSheet
+import dev.ntweaks.hook.stock.PreviewDate
 import dev.ntweaks.hook.stock.StockEditor
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
@@ -46,7 +47,7 @@ class ModuleMain : XposedModule() {
             }
             "com.nothing.wallpaper" -> listOf(
                 // The custom clock is edited here, staged in StockEditor.draft until Nothing's Done.
-                Feature(Keys.F_STOCK_EDITOR) { StockEditor.install(this, cl); ClockSheet.install(this, cl) },
+                Feature(Keys.F_STOCK_EDITOR) { StockEditor.install(this, cl); ClockSheet.install(this, cl); PreviewDate.install(this, cl, StockEditor.draft) },
                 Feature(Keys.F_CLOCK_WALLPAPER) {
                     ClockEnvLocator.wallpaper(this, cl, onMissing = { fail(listOf(Keys.F_CLOCK_WALLPAPER)) }) { env ->
                         install(clockFeatures(StockEditor.draft) { env } + Feature(Keys.F_CLOCK_DEPTH) { DepthOverlapHook.install(this, env.classLoader) { app } })

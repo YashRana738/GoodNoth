@@ -12,7 +12,7 @@ import java.io.FileOutputStream
 
 /** The fonts the editor offers, and importing one: SystemUI reads it from the module's remote files. */
 object FontImport {
-    private const val PREFIX = "font_"
+    const val PREFIX = "font_"
     val BUNDLED = listOf("InterTight", "Outfit", "Manrope").map(FontSpec::Bundled)
 
     fun remoteName(displayName: String?) = PREFIX + (displayName ?: "font.ttf").replace(Regex("[^A-Za-z0-9._-]"), "_")

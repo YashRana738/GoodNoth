@@ -24,9 +24,9 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /**
- * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile;
- * tapping it once selects it, tapping it while selected opens the custom clock's options over the stock sections — Expand clock area, Static / Dynamic, then
- * [sections] (the custom clock's settings).
+ * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile.
+ * Tapping it once selects it; tapping it while selected opens its options over the stock sections: Expand clock area,
+ * Static / Dynamic, then [sections] ([CustomSections]).
  */
 object ClockSheet {
     private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
@@ -80,10 +80,25 @@ object ClockSheet {
         val pageClass = cl.loadClass("$VIEWS.ClockPickerPage")
         val params = cl.loadClass(PARAMS)
         m.hook(pageClass.getDeclaredConstructor(Context::class.java, android.util.AttributeSet::class.java, Int::class.java))
-            .intercept { chain -> chain.proceed().also { build(chain.thisObject as ViewGroup, params) } }
+            .intercept { chain -> chain.proceed().also { build(chain.thisObject as ViewGroup, params, m) } }
+
+        // The sheet drags down to close unless a touch starts on the preview clock; on our page scrolled down, the
+        // drag scrolls it back up instead (`D` is Launcher's AbstractSlideInView.mNoIntercept).
+        val noIntercept = cl.loadClass("com.android.launcher3.views.e").getDeclaredField("D").apply { isAccessible = true }
+        m.hook(cl.loadClass("$VIEWS.ClockPickerBottomSheet").getDeclaredMethod("k", MotionEvent::class.java)).intercept { chain ->
+            chain.proceed().also {
+                val e = chain.getArg(0) as MotionEvent
+                val b = body
+                if (e.actionMasked == MotionEvent.ACTION_DOWN && b != null && b.isShown && b.canScrollVertically(-1) && over(b, e)) {
+                    noIntercept.setBoolean(chain.thisObject, true)
+                }
+            }
+        }
 
         StockEditor.onExpandChanged = { refresh() }
     }
+
+    private fun over(v: View, e: MotionEvent) = android.graphics.Rect().let { v.getGlobalVisibleRect(it) && it.contains(e.rawX.toInt(), e.rawY.toInt()) }
 
     private fun decorate(tile: View, custom: Boolean) {
         val had = pencils[tile]
@@ -108,9 +123,12 @@ object ClockSheet {
         }
     }
 
-    private fun build(page: ViewGroup, params: Class<*>) {
+    private fun build(page: ViewGroup, params: Class<*>, m: XposedModule) {
         this.page = WeakReference(page)
         val ctx = page.context
+        // A sheet dismissed with our page open leaves its back callback behind.
+        onBack?.let { activity(ctx)?.onBackInvokedDispatcher?.unregisterOnBackInvokedCallback(it) }
+        onBack = null
         fun id(name: String) = NtViews.id(ctx, name)
         fun lp(w: Int, h: Int, vararg c: Pair<String, Int>) =
             (params.getConstructor(Int::class.java, Int::class.java).newInstance(w, h) as ViewGroup.MarginLayoutParams)
@@ -132,17 +150,11 @@ object ClockSheet {
         expandRow = NtViews.switchRow(ctx, "Expand clock area", "Turn on to expand the clock area and hide widgets.",
             StockEditor.expand != 0) { on -> StockEditor.setExpand(if (on) lastMode else 0) }
         column.addView(expandRow)
-        modes = NtViews.options(ctx, listOf("Static", "Dynamic")) { i -> lastMode = i + 1; StockEditor.setExpand(i + 1) }
+        modes = NtViews.options(ctx, listOf("Static", "Dynamic"), perRow = 2) { i -> lastMode = i + 1; StockEditor.setExpand(i + 1) }
         column.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
-        column.addView(TextView(ctx).apply {
-            setTextAppearance(NtViews.id(ctx, "ntRobotoTextAppearance", "style"))
-            setTextColor(ctx.getColor(NtViews.id(ctx, "material_color_on_surface_variant", "color")))
-            text = "Static keeps the stock clock and widget area. Dynamic can reach half the screen and gives up height " +
-                "when notifications need the room."
-            setPadding(NtViews.dp(ctx, 16), NtViews.dp(ctx, 8), NtViews.dp(ctx, 16), 0)
-            modesTip = WeakReference(this)
-        })
-        sections = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic can reach half the screen " +
+            "and gives up height when notifications need the room.").also { modesTip = WeakReference(it) })
+        sections = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(CustomSections.build(ctx, m)) }
         column.addView(sections)
         body = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
