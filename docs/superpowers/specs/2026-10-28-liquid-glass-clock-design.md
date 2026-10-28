@@ -57,7 +57,7 @@ The node is drawn only when its input changes: a new wallpaper frame, a light-an
 
 ### When anything runs (battery)
 
-`FeedGate` is a pure function deciding whether the live capture and the tilt sensor run. Both run only when **all** of these hold:
+`FeedGate` is a pure function deciding whether the tilt sensor and the live capture run. The tilt sensor runs only when the first three conditions hold; the capture also needs the fourth:
 
 - Strength > 0;
 - the screen is on and not dozing (doze amount < 1);
@@ -71,7 +71,7 @@ When the gate closes, the `Choreographer` callback and the sensor listener are r
 - It reads the gravity sensor at `SENSOR_DELAY_UI`, only while `FeedGate` is open.
 - The angle is `atan2` of gravity x and y, then low-pass filtered.
 - The clock redraws only when the filtered angle moves by 2° or more. A phone lying still redraws nothing.
-- The editor preview uses a fixed light from the top left (−45°) and registers no sensor.
+- The angle is offset by −45°, as the bubble's is, so an upright phone is lit from the top left. The editor preview uses that fixed top-left light and registers no sensor.
 
 ### Always-on display
 
