@@ -23,7 +23,7 @@ Revised after the first device builds. The owner asked to match the iOS liquid g
 - **The font's shape.** The lip follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
 - **Height** scales the band, the bend and the stroke share linearly. 100 doubles them.
 - **Tint** (any colour, Tint strength 0..100, default 0) multiplies the glass toward the colour with 15% of it washed in.
-- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and adds up to 20% more white wash.
+- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and washes it white, up to 35%. At Frost 0 the face is completely clear: no wash, contrast or saturation change (owner: "weird whitish tint, make it completely clear").
 
 The digit animations (slide, fade, roll, blur), the depth warp, and the morph to always-on keep working. The glass follows whatever shape the digits have in each frame.
 

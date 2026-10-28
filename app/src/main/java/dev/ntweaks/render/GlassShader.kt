@@ -33,8 +33,8 @@ object GlassPath {
  * comes from a wide ring of depth taps: it turns smoothly round curves and fades out where a stroke's two edges
  * meet. The colours split toward diagonal edges.
  *
- * The face is a pane, not a hole. The shader
- * applies a material after Kyant's: softer contrast, saturation 1.25, a 15% white wash that Frost thickens. The
+ * The face is clear: at Frost 0 it shows the wallpaper exactly (owner: no "whitish tint"); Frost washes it white,
+ * up to 35%. The
  * curve brightens facing the light and darkens a little facing away; a thin glint runs on the outline. A tint
  * multiplies the glass toward its colour with a little of it washed in. The depth comes from [GlyphDepth]: true distances, so the edge keeps the font's corners.
  */
@@ -42,7 +42,7 @@ object GlassShader {
     /** Characters with their own stroke width: HH:mm. */
     const val SLOTS = 5
 
-    val UNIFORMS = listOf("maxDepth", "bevel", "bend", "share", "dispersion", "light", "rim", "haze", "saturation", "ridgeA", "ridgeB", "splits", "rounded", "tint")
+    val UNIFORMS = listOf("maxDepth", "bevel", "bend", "share", "dispersion", "light", "rim", "haze", "ridgeA", "ridgeB", "splits", "rounded", "tint")
 
     const val SOURCE = """
 uniform shader mask;
@@ -55,7 +55,6 @@ uniform float dispersion;
 uniform float2 light;
 uniform float rim;
 uniform float haze;
-uniform float saturation;
 uniform float4 ridgeA;
 uniform float ridgeB;
 uniform float4 splits;
@@ -66,11 +65,8 @@ float circleMap(float x) { return 1.0 - sqrt(1.0 - x * x); }
 
 float depthAt(float2 p) { return mask.eval(p).a * maxDepth; }
 
-// After Kyant's glass clock, so the face reads as a pane: softer contrast, a touch darker, more colour, a wash.
+// The face: Frost's white wash, then the tint.
 half3 material(half3 c) {
-    c = (c - 0.5) * 0.85 + 0.5 - 0.04;
-    half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
-    c = mix(half3(lum), c, half(saturation));
     c = mix(c, half3(1.0), half(haze));
     return mix(c, c * half3(tint.rgb) + half3(tint.rgb) * 0.15, half(tint.a));
 }
@@ -121,6 +117,9 @@ half4 main(float2 p) {
 }
 """
 
+    /** The face's white wash for [frost] 0..1: none when clear. */
+    fun haze(frost: Float) = 0.35f * frost.coerceIn(0f, 1f)
+
     private var shader: RuntimeShader? = null
 
     /**
@@ -139,10 +138,9 @@ half4 main(float2 p) {
         s.setFloatUniform("dispersion", p.dispersion)
         s.setFloatUniform("light", cos(a).toFloat(), sin(a).toFloat())
         s.setFloatUniform("rim", 1f * density)
-        s.setFloatUniform("haze", 0.15f + 0.2f * g.frost.coerceIn(0f, 1f))
+        s.setFloatUniform("haze", haze(g.frost))
         s.setFloatUniform("rounded", p.round)
         s.setFloatUniform("tint", Color.red(g.tint) / 255f, Color.green(g.tint) / 255f, Color.blue(g.tint) / 255f, g.tintAmount.coerceIn(0f, 1f))
-        s.setFloatUniform("saturation", 1.25f)
         s.setFloatUniform("ridgeA", ridges[0], ridges[1], ridges[2], ridges[3])
         s.setFloatUniform("ridgeB", ridges[4])
         s.setFloatUniform("splits", splits[0], splits[1], splits[2], splits[3])
