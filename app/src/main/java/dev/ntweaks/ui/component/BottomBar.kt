@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -21,6 +22,7 @@ import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.Lock
@@ -41,19 +43,31 @@ enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
 fun floatingBarBottomPadding(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
 
-/** KernelSU's floating glass bar, or with [Appearance.floatingBar] off a solid bar docked to the bottom edge. */
+/**
+ * KernelSU's floating glass bar refracting [backdrop], or with [Appearance.floatingBar] off a bar docked to the
+ * bottom edge, frosted over [blurBackdrop] when there is one.
+ */
 @Composable
-fun BottomBar(selected: Int, onSelect: (Int) -> Unit, backdrop: Backdrop, appearance: Appearance, modifier: Modifier = Modifier) {
+fun BottomBar(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    backdrop: Backdrop,
+    blurBackdrop: LayerBackdrop?,
+    appearance: Appearance,
+    modifier: Modifier = Modifier,
+) {
     if (!appearance.floatingBar) {
-        NavigationBar(modifier = modifier, color = MiuixTheme.colorScheme.surface) {
-            Tab.entries.forEachIndexed { i, tab ->
-                NavigationBarItem(
-                    modifier = Modifier.weight(1f),
-                    icon = tab.icon,
-                    label = stringResource(tab.label),
-                    selected = selected == i,
-                    onClick = { onSelect(i) },
-                )
+        BlurredBar(blurBackdrop, modifier) {
+            NavigationBar(color = if (blurBackdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface) {
+                Tab.entries.forEachIndexed { i, tab ->
+                    NavigationBarItem(
+                        modifier = Modifier.weight(1f),
+                        icon = tab.icon,
+                        label = stringResource(tab.label),
+                        selected = selected == i,
+                        onClick = { onSelect(i) },
+                    )
+                }
             }
         }
         return

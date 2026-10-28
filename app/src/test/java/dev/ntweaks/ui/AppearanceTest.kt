@@ -8,6 +8,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import top.yukonga.miuix.kmp.theme.ThemeColorSpec
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 
 class AppearanceTest {
     @Test fun defaultsWhenEmpty() = assertEquals(Appearance(), Appearance.read(emptyMap<String, Any>()))
@@ -15,6 +18,29 @@ class AppearanceTest {
     @Test fun roundTrips() {
         val a = Appearance(ThemeMode.DARK, 0xFF34C759.toInt(), floatingBar = false, glass = false)
         assertEquals(a, Appearance.read(a.toMap()))
+    }
+
+    @Test fun roundTripsKernelSuOptions() {
+        val a = Appearance(
+            monet = false, style = ThemePaletteStyle.Vibrant, spec = ThemeColorSpec.Spec2021, blur = false,
+            predictiveBack = false, pager = PagerInterceptionMode.TapToHalt, pageScale = 0.9f,
+        )
+        assertEquals(a, Appearance.read(a.toMap()))
+    }
+
+    @Test fun kernelSuDefaults() {
+        val a = Appearance()
+        assertTrue(a.monet)
+        assertEquals(ThemePaletteStyle.TonalSpot, a.style)
+        assertEquals(ThemeColorSpec.Spec2025, a.spec)
+        assertEquals(PagerInterceptionMode.CrossAxisInterceptor, a.pager)
+        assertEquals(1f, a.pageScale)
+    }
+
+    @Test fun unknownStyleAndOutOfRangeScaleFallBack() {
+        val a = Appearance.read(mapOf("palette_style" to "Plaid", "page_scale" to 3f))
+        assertEquals(ThemePaletteStyle.TonalSpot, a.style)
+        assertEquals(1.1f, a.pageScale)
     }
 
     @Test fun monetHasNoAccentKey() = assertNull(Appearance().toMap()["accent"])

@@ -15,12 +15,12 @@ import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
-/** Miuix themed from [appearance]: the picked accent, or the wallpaper's (Material's dynamic colours) for Monet. */
+/** Miuix themed from [appearance]: its own colours, or with Monet a scheme from the accent (or the wallpaper's, via Material's dynamic colours). */
 @Composable
 fun AppTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = appearance.isDark(isSystemInDarkTheme())
-    val monet = appearance.accent == null
+    val monet = appearance.monet
     val key = appearance.accent?.let(::Color)
         ?: (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).primary
     val mode = when (appearance.mode) {
@@ -28,7 +28,7 @@ fun AppTheme(appearance: Appearance, content: @Composable () -> Unit) {
         ThemeMode.LIGHT -> if (monet) ColorSchemeMode.MonetLight else ColorSchemeMode.Light
         ThemeMode.DARK -> if (monet) ColorSchemeMode.MonetDark else ColorSchemeMode.Dark
     }
-    MiuixTheme(controller = ThemeController(mode, keyColor = key, isDark = dark)) {
+    MiuixTheme(controller = ThemeController(mode, keyColor = if (monet) key else null, colorSpec = appearance.spec, paletteStyle = appearance.style, isDark = dark)) {
         LaunchedEffect(dark) {
             val window = (context as? Activity)?.window ?: return@LaunchedEffect
             WindowInsetsControllerCompat(window, window.decorView).apply {

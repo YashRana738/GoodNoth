@@ -1,6 +1,7 @@
 package dev.ntweaks.ui.screen
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -19,16 +20,21 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.ntweaks.ui.component.BlurredBar
 import dev.ntweaks.ui.component.floatingBarBottomPadding
+import dev.ntweaks.ui.component.rememberBlurBackdrop
 import io.github.libxposed.service.XposedService
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** Pages that open over the tabs. */
@@ -39,6 +45,9 @@ data class ModuleState(val checking: Boolean = true, val service: XposedService?
 
 /** Whether the bar floats (true) or is docked; tab lists leave room for it. */
 val LocalFloatingBar = compositionLocalOf { true }
+
+/** Whether bars blur what scrolls under them. */
+val LocalBlur = compositionLocalOf { true }
 
 /** Bottom room for a tab's list so its last row scrolls clear of the bar. */
 @Composable
@@ -51,27 +60,36 @@ private val BAR_HEIGHT = 64.dp
 @Composable
 fun ListPage(title: String, onBack: (() -> Unit)? = null, bottom: Boolean = true, content: LazyListScope.() -> Unit) {
     val scroll = MiuixScrollBehavior()
+    val backdrop = rememberBlurBackdrop(LocalBlur.current)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = title,
-                scrollBehavior = scroll,
-                navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.padding(start = 16.dp)) {
-                        Icon(MiuixIcons.Back, contentDescription = "Back")
-                    }
-                },
-            )
+            BlurredBar(backdrop) {
+                TopAppBar(
+                    title = title,
+                    color = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
+                    scrollBehavior = scroll,
+                    navigationIcon = {
+                        if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.padding(start = 16.dp)) {
+                            Icon(MiuixIcons.Back, contentDescription = "Back")
+                        }
+                    },
+                )
+            }
         },
+        // Popups are hosted once at the app root, so dialogs outside a page's Scaffold show too.
+        popupHost = {},
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { inner ->
         val bottomPad = if (bottom) listBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
-        LazyColumn(
-            modifier = Modifier.fillMaxHeight().overScrollVertical().nestedScroll(scroll.nestedScrollConnection).padding(horizontal = 12.dp),
-            contentPadding = PaddingValues(top = inner.calculateTopPadding(), bottom = bottomPad),
-            overscrollEffect = null,
-            content = content,
-        )
+        // The list is the top bar's blur source.
+        Box(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier.fillMaxHeight().overScrollVertical().nestedScroll(scroll.nestedScrollConnection).padding(horizontal = 12.dp),
+                contentPadding = PaddingValues(top = inner.calculateTopPadding(), bottom = bottomPad),
+                overscrollEffect = null,
+                content = content,
+            )
+        }
     }
 }
 

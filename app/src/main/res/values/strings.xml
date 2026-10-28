@@ -39,16 +39,29 @@
     <string name="overlay_test_summary">Taller Quick Settings tiles, for testing overlays</string>
 
     <string name="appearance">Appearance</string>
-    <string name="theme">Theme</string>
-    <string name="theme_system">Follow system</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="accent">Accent colour</string>
-    <string name="accent_monet">Wallpaper (Monet)</string>
+    <string name="monet">Monet colours</string>
+    <string name="monet_summary">Off uses Miuix\'s own colours</string>
+    <string name="accent">Key colour</string>
+    <string name="accent_monet">Wallpaper</string>
+    <string name="color_style">Colour style</string>
+    <string name="color_spec">Colour spec</string>
+    <string name="blur">Blur</string>
+    <string name="blur_summary">Frosts what scrolls under the top and bottom bars</string>
     <string name="floating_bar">Floating bar</string>
     <string name="floating_bar_summary">Off docks the bar to the bottom edge</string>
     <string name="glass">Glass on the bar</string>
     <string name="glass_summary">Blur and lens effect behind the floating bar</string>
+    <string name="predictive_back">Predictive back</string>
+    <string name="predictive_back_summary">Pages follow the back gesture before they close</string>
+    <string name="pager_gesture">Tab swipe</string>
+    <string name="pager_default">Default</string>
+    <string name="pager_cross_axis">Cross-axis</string>
+    <string name="pager_ios">iOS-like</string>
+    <string name="page_scale">Page scale</string>
+    <string name="page_scale_summary">Size of everything in the app</string>
     <string name="about">About</string>
 
     <string name="about_title">About GoodNoth</string>

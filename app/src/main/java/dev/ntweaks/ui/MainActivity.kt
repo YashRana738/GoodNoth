@@ -3,6 +3,7 @@ package dev.ntweaks.ui
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -10,7 +11,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -18,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,13 +29,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import dev.ntweaks.App
 import dev.ntweaks.Keys
 import dev.ntweaks.ui.component.BottomBar
 import dev.ntweaks.ui.component.Tab
+import dev.ntweaks.ui.component.rememberBlurBackdrop
 import dev.ntweaks.ui.screen.AboutScreen
 import dev.ntweaks.ui.screen.FeatureStatusScreen
 import dev.ntweaks.ui.screen.HomeScreen
+import dev.ntweaks.ui.screen.LocalBlur
 import dev.ntweaks.ui.screen.SettingsScreen
 import dev.ntweaks.ui.screen.SystemScreen
 import dev.ntweaks.ui.screen.LocalFloatingBar
@@ -41,11 +50,17 @@ import dev.ntweaks.ui.screen.Page
 import dev.ntweaks.ui.theme.AppTheme
 import dev.ntweaks.ui.theme.AppearanceStore
 import io.github.libxposed.service.XposedService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
+import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
+import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
+import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 
 class MainActivity : ComponentActivity() {
     private val module = mutableStateOf(ModuleState())
@@ -86,25 +101,48 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
         val scope = rememberCoroutineScope()
         val surface = MiuixTheme.colorScheme.surface
         val backdrop = rememberLayerBackdrop { drawRect(surface); drawContent() }
-        CompositionLocalProvider(LocalFloatingBar provides appearance.floatingBar) {
+        val blurBackdrop = rememberBlurBackdrop(appearance.blur)
+        val intercept = appearance.pager == PagerInterceptionMode.CrossAxisInterceptor
+        // How far the predictive back gesture has pulled the open page, 0 to 1.
+        var back by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(page) { if (page != null) back = 0f }
+        val systemDensity = LocalDensity.current
+        val density = remember(systemDensity, appearance.pageScale) {
+            Density(systemDensity.density * appearance.pageScale, systemDensity.fontScale)
+        }
+        CompositionLocalProvider(
+            LocalDensity provides density,
+            LocalFloatingBar provides appearance.floatingBar,
+            LocalBlur provides appearance.blur,
+        ) {
             Box(Modifier.fillMaxSize().background(surface)) {
-                HorizontalPager(
-                    state = pager,
-                    beyondViewportPageCount = Tab.entries.size - 1,
-                    // The glass bar refracts what's under it: the pager is its backdrop.
-                    modifier = Modifier.fillMaxSize().then(if (appearance.floatingBar && appearance.glass) Modifier.layerBackdrop(backdrop) else Modifier),
-                ) { i ->
-                    when (Tab.entries[i]) {
-                        Tab.HOME -> HomeScreen(module, actions) { page = it }
-                        Tab.LOCK -> LockScreenScreen(module)
-                        Tab.SYSTEM -> SystemScreen(module, actions)
-                        Tab.SETTINGS -> SettingsScreen { page = it }
+                // The docked bar blurs the pager; the floating glass bar refracts it.
+                Box(if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
+                    HorizontalPager(
+                        state = pager,
+                        beyondViewportPageCount = Tab.entries.size - 1,
+                        modifier = Modifier.fillMaxSize()
+                            .pagerGestureOverride(pager, appearance.pager, enabled = true)
+                            .then(if (appearance.floatingBar && appearance.glass) Modifier.layerBackdrop(backdrop) else Modifier),
+                        overscrollEffect = null,
+                        userScrollEnabled = !intercept,
+                        pageNestedScrollConnection = if (intercept) PagerGestureNestedScrollConnection
+                            else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal),
+                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec),
+                    ) { i ->
+                        when (Tab.entries[i]) {
+                            Tab.HOME -> HomeScreen(module, actions) { page = it }
+                            Tab.LOCK -> LockScreenScreen(module)
+                            Tab.SYSTEM -> SystemScreen(module, actions)
+                            Tab.SETTINGS -> SettingsScreen { page = it }
+                        }
                     }
                 }
                 BottomBar(
                     selected = pager.targetPage,
                     onSelect = { scope.launch { pager.animateScrollToPage(it) } },
                     backdrop = backdrop,
+                    blurBackdrop = blurBackdrop,
                     appearance = appearance,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -113,11 +151,23 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                     enter = slideInHorizontally { it },
                     exit = slideOutHorizontally { it },
                 ) {
-                    BackHandler { page = null }
+                    if (appearance.predictiveBack) PredictiveBackHandler { events ->
+                        try {
+                            events.collect { back = it.progress }
+                            page = null
+                        } catch (e: CancellationException) {
+                            back = 0f
+                            throw e
+                        }
+                    } else BackHandler { page = null }
                     // Keep the last page while the exit slide runs: page is already null by then.
                     var shown by remember { mutableStateOf(page) }
                     page?.let { shown = it }
-                    Box(Modifier.fillMaxSize().background(surface)) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { translationX = back * size.width / 3; scaleX = 1f - back * 0.08f; scaleY = scaleX }
+                            .background(surface),
+                    ) {
                         when (shown) {
                             Page.FEATURE_STATUS -> FeatureStatusScreen { page = null }
                             Page.ABOUT -> AboutScreen { page = null }
@@ -125,6 +175,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                         }
                     }
                 }
+                MiuixPopupUtils.MiuixPopupHost()
             }
         }
     }
