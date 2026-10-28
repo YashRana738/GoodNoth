@@ -22,7 +22,7 @@ object DepthMask {
     private var pixels: Bitmap? = null // software copy: the decoded bitmap may be HARDWARE, which can't be read
 
     /** The subject bitmap and its display -> bitmap mapping: bx = x * sx + tx, by = y * sy + ty. */
-    private class Layer(val bmp: Bitmap, val sx: Float, val tx: Float, val sy: Float, val ty: Float, val key: Triple<Int, Int, Int>)
+    class Layer(val bmp: Bitmap, val sx: Float, val tx: Float, val sy: Float, val ty: Float, val key: Triple<Int, Int, Int>)
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val c = cl.loadClass("com.nothing.wallpaper.NTDepthEffectWallpaperController")
@@ -67,9 +67,9 @@ object DepthMask {
     // SubsamplingScaleImageView's own fields (the library keeps its names): source = (view - vTranslate) / scale.
     private var ssiv: List<java.lang.reflect.Field>? = null
 
-    /** The editor's subject, while its depth preview shows over clock [v]'s preview. */
-    private fun editor(v: View, read: Boolean): Layer? {
-        val id = v.resources.getIdentifier("wallpaper_depth_image", "id", "com.nothing.wallpaper").takeIf { it != 0 } ?: return null
+    /** The editor's subject, while its depth preview shows over clock [v]'s preview; [name] picks another of its images. */
+    fun editor(v: View, read: Boolean, name: String = "wallpaper_depth_image"): Layer? {
+        val id = v.resources.getIdentifier(name, "id", "com.nothing.wallpaper").takeIf { it != 0 } ?: return null
         val view = v.rootView.findViewById<View>(id)?.takeIf { it.isShown } ?: return null
         val (bitmapF, scaleF, transF) = ssiv ?: generateSequence<Class<*>>(view.javaClass) { it.superclass }
             .first { it.name == "com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView" }

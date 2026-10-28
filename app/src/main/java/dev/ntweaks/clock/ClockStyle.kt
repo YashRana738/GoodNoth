@@ -17,7 +17,7 @@ sealed interface FontSpec {
     }
 
     companion object {
-        val DEFAULT = Bundled("InterTight")
+        val DEFAULT = Bundled("SofiaCondensed") // tall and rounded, like HyperOS 3's lock screen clock
 
         fun parse(s: String?): FontSpec {
             val (kind, value) = s?.split(':', limit = 2)?.takeIf { it.size == 2 && it[1].isNotEmpty() } ?: return DEFAULT

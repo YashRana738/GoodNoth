@@ -13,7 +13,7 @@ import java.io.FileOutputStream
 /** The fonts the editor offers, and importing one: SystemUI reads it from the module's remote files. */
 object FontImport {
     const val PREFIX = "font_"
-    val BUNDLED = listOf("InterTight", "Outfit", "Manrope").map(FontSpec::Bundled)
+    val BUNDLED = listOf("SofiaCondensed", "BigShoulders", "InterTight", "Outfit", "Manrope").map(FontSpec::Bundled)
     const val STOCK_PKG = "com.nothing.wallpaper"
 
     private val STOCK_NAMES = mapOf("nsegments_1_vf.otf" to "Segments", "space_age.ttf" to "Space Age")

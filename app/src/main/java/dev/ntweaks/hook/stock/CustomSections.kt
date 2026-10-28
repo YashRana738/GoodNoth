@@ -84,8 +84,8 @@ object CustomSections {
         refreshers += { NtViews.select(circles, presets.indexOfFirst { it.id == ColorPresets.selected(draft.all, presets) }) }
 
         col.addView(NtViews.caption(ctx, "Custom"))
-        val modes = listOf("custom", "monet", "gradient")
-        val custom = NtViews.options(ctx, listOf("Solid", "Monet", "Gradient")) { i -> put(Keys.CLOCK_COLOR_MODE to modes[i]) }
+        val modes = listOf("custom", "monet", "gradient", "glass")
+        val custom = NtViews.options(ctx, listOf("Solid", "Monet", "Gradient", "Glass"), perRow = 4) { i -> put(Keys.CLOCK_COLOR_MODE to modes[i]) }
         col.addView(custom)
         val solid = colourRow(ctx, "Colour", Keys.CLOCK_COLOR) { it.color }
         col.addView(solid)

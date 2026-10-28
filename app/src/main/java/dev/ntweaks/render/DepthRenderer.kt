@@ -36,7 +36,22 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
         }
     }
 
+    /** The blurred wallpaper behind the clock in its own coordinates, for [Ink.Glass]; set before each draw. */
+    var backdrop: android.graphics.Shader? = null
+    private val glassPaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN) }
+
     override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink) {
+        val glass = backdrop?.takeIf { ink is Ink.Glass }
+        // Glass: the digits (any transform) are a mask the backdrop fills, so it lines up with the wallpaper behind.
+        val layer = if (glass != null) canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null) else -1
+        drawDigits(canvas, w, h, s, ink)
+        if (glass != null) {
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), glassPaint.apply { shader = glass })
+            canvas.restoreToCount(layer)
+        }
+    }
+
+    private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink) {
         val time = text(s)
         InkPaint.fill(paint, ink, w, h)
         val (xs, fit) = layout(w, time)

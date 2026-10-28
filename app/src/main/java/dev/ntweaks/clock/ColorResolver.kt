@@ -4,7 +4,7 @@ import dev.ntweaks.Keys
 import kotlin.math.roundToInt
 
 /**
- * The clock colour settings: [mode] default|custom|monet|gradient, [alpha] 0..100, [aod] follow|white;
+ * The clock colour settings: [mode] default|custom|monet|gradient|glass, [alpha] 0..100, [aod] follow|white;
  * gradient runs [color] → [color2]; Monet comes from the wallpaper or from [seed] ([monetSource] accent).
  */
 data class ColorPrefs(
@@ -13,7 +13,7 @@ data class ColorPrefs(
     val monetSource: String = "wallpaper", val seed: Int = 0xFF4285F4.toInt(),
 ) {
     companion object {
-        private val MODES = setOf("default", "custom", "monet", "gradient")
+        private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
 
         fun read(all: Map<String, *>): ColorPrefs {
             val def = ColorPrefs("default", -1, 100, "white")
@@ -46,10 +46,11 @@ object ColorResolver {
             "custom" -> Ink.Solid(a(p.color))
             "monet" -> Ink.Solid(a(if (p.monetSource == "accent") MonetTones.tone(p.seed, if (regionDark) 80 else 40) else wallpaperMonet(regionDark)))
             "gradient" -> Ink.Gradient(a(p.color), a(p.color2), p.vertical)
+            "glass" -> Ink.Glass(a(WHITE, 0.85f))
             else -> Ink.Solid(a(nothingColor))
         }
         return if (!dozing) ink else when (ink) {
-            is Ink.Gradient -> Ink.Solid(ink.color)
+            is Ink.Gradient, is Ink.Glass -> Ink.Solid(ink.color)
             is Ink.Solid -> ink
         }
     }

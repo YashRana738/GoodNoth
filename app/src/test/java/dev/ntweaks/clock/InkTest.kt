@@ -12,7 +12,7 @@ class InkTest {
         assertEquals(Ink.Gradient(0x80FF5F6D.toInt(), 0x80FFC371.toInt(), false), ColorResolver.ink(p, WHITE, true, false) { 0 })
     }
 
-    @Test fun glassReadsAsDefault() = assertEquals("default", ColorPrefs.read(mapOf("clock_color_mode" to "glass")).mode)
+    @Test fun glassReads() = assertEquals("glass", ColorPrefs.read(mapOf("clock_color_mode" to "glass")).mode)
 
     @Test fun gradientOnAodFollowUsesFirstColour() =
         assertEquals(Ink.Solid(0xFFFF5F6D.toInt()), ColorResolver.ink(ColorPrefs("gradient", 0xFFFF5F6D.toInt(), 100, "follow", 0xFF000000.toInt()), WHITE, true, true) { 0 })
