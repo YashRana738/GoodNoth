@@ -115,6 +115,14 @@ object EditorBox {
         return FaceDrawHook.reach(c, f.copy(b = box.b))?.let { minOf(box.b, f.t + it) } ?: box.b
     }
 
+    /** The preview's date row on screen, while it shows the custom clock. */
+    fun date(): Frame? {
+        val h = host?.get()?.takeIf { shown != null } ?: return null
+        val d = h.findViewById<View>(NtViews.id(h.context, "top_area"))?.takeIf { it.isLaidOut && it.isShown } ?: return null
+        val at = ClockLayoutHook.resting(d)
+        return Frame(at[0].toFloat(), at[1].toFloat(), (at[0] + d.width).toFloat(), (at[1] + d.height).toFloat())
+    }
+
     /** The custom clock's view in the editor preview. */
     fun clock(): View? = host?.get()?.let { h ->
         FaceCreateHook.liveViews.firstOrNull { c -> c.isAttachedToWindow && generateSequence(c.parent) { it.parent }.any { it === h } }

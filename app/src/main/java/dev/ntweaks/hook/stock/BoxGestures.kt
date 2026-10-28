@@ -53,6 +53,7 @@ object BoxGestures {
     }
 
     private var drag: Drag? = null
+    private var tapped: ClockSheet.Part? = null // with the custom clock page open: the part a touch went down on
     private var back: ValueAnimator? = null
     private val dashed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -68,12 +69,18 @@ object BoxGestures {
             if (!host.isInstance(v)) return@intercept chain.proceed()
             val e = chain.getArg(0) as MotionEvent
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { back?.cancel(); drag = start(v, e); chain.proceed() } // Nothing still sees it: a tap opens its sheet
+                MotionEvent.ACTION_DOWN -> {
+                    back?.cancel()
+                    drag = start(v, e)
+                    tapped = if (ClockSheet.isOpen()) partAt(e.rawX, e.rawY) else null
+                    chain.proceed() // Nothing still sees it: a tap opens its sheet
+                }
                 MotionEvent.ACTION_MOVE -> {
                     val d = drag ?: return@intercept chain.proceed()
                     if (!d.dragging) {
                         if (Math.hypot((e.rawX - d.x0).toDouble(), (e.rawY - d.y0).toDouble()) < ViewConfiguration.get(v.context).scaledTouchSlop) return@intercept chain.proceed()
                         d.dragging = true
+                        tapped = null
                         d.sideways = Math.abs(e.rawX - d.x0) > Math.abs(e.rawY - d.y0)
                         v.parent?.requestDisallowInterceptTouchEvent(true)
                         val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
@@ -84,7 +91,18 @@ object BoxGestures {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val d = drag.also { drag = null }
-                    if (d?.dragging == true) { release(v, d); true } else chain.proceed()
+                    val part = tapped.also { tapped = null }
+                    when {
+                        d?.dragging == true -> { release(v, d); true }
+                        // On the custom clock page, a tap on the date or the clock shows just its settings.
+                        part != null && e.actionMasked == MotionEvent.ACTION_UP -> {
+                            val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                            try { chain.proceed(arrayOf(cancel)) } finally { cancel.recycle() }
+                            ClockSheet.focus(part)
+                            true
+                        }
+                        else -> chain.proceed()
+                    }
                 }
                 else -> if (drag?.dragging == true) true else chain.proceed()
             }
@@ -168,20 +186,43 @@ object BoxGestures {
 
     private var outline: Mode? = null // while dragging: the mode whose clock gets a dashed outline
 
-    /** On the box's border view [v]: the clock's dashed outline while dragging, and its corners kept from the back gesture. */
-    fun drawOn(v: View, canvas: Canvas) {
-        val (mode, box) = EditorBox.frame() ?: return
+    /** The clock on screen as drawn: with Warp its digits may stop short of its frame's bottom. */
+    private fun clockFrame(): Pair<Mode, Frame>? {
+        val (mode, box) = EditorBox.frame() ?: return null
         val whole = ClockBox.frame(box, ClockBox.read(StockEditor.draft.all, mode))
-        // Around the clock as drawn: with Warp its digits may stop short of its frame's bottom.
-        val f = EditorBox.clock()?.let(FaceDrawHook::tallest)?.takeIf { it < whole.h }?.let { whole.copy(b = whole.t + it) } ?: whole
-        val at = ClockLayoutHook.resting(v)
-        val l = f.l - at[0]; val t = f.t - at[1]; val r = f.r - at[0]; val b = f.b - at[1]
-        val density = v.resources.displayMetrics.density
-        if (outline == mode) {
-            dashed.strokeWidth = 1.5f * density
-            dashed.pathEffect = DashPathEffect(floatArrayOf(6 * density, 4 * density), 0f)
-            canvas.drawRoundRect(l, t, r, b, 12 * density, 12 * density, dashed)
+        return mode to (EditorBox.clock()?.let(FaceDrawHook::tallest)?.takeIf { it < whole.h }?.let { whole.copy(b = whole.t + it) } ?: whole)
+    }
+
+    /** The part of the preview at screen ([x], [y]): the date row or the clock; null elsewhere. */
+    fun partAt(x: Float, y: Float): ClockSheet.Part? {
+        fun Frame.has() = x in l..r && y in t..b
+        return when {
+            EditorBox.date()?.has() == true -> ClockSheet.Part.DATE
+            clockFrame()?.second?.has() == true -> ClockSheet.Part.CLOCK
+            else -> null
         }
+    }
+
+    /**
+     * On the box's border view [v]: the clock's dashed outline while dragging; with the custom clock page open, the
+     * date and the clock boxed (the one whose settings show, solid) to tap; and the clock's corners kept from the back gesture.
+     */
+    fun drawOn(v: View, canvas: Canvas) {
+        val (mode, f) = clockFrame() ?: return
+        val at = ClockLayoutHook.resting(v)
+        val density = v.resources.displayMetrics.density
+        fun box(fr: Frame, solid: Boolean) {
+            dashed.strokeWidth = (if (solid) 2f else 1.5f) * density
+            dashed.pathEffect = if (solid) null else DashPathEffect(floatArrayOf(6 * density, 4 * density), 0f)
+            canvas.drawRoundRect(fr.l - at[0], fr.t - at[1], fr.r - at[0], fr.b - at[1], 12 * density, 12 * density, dashed)
+        }
+        if (outline == mode) box(f, solid = false)
+        else if (ClockSheet.isOpen()) {
+            val inset = 4 * density
+            EditorBox.date()?.let { box(Frame(it.l + inset, it.t, it.r - inset, it.b), ClockSheet.focus == ClockSheet.Part.DATE) }
+            box(Frame(f.l + inset, f.t, f.r - inset, f.b), ClockSheet.focus == ClockSheet.Part.CLOCK)
+        }
+        val l = f.l - at[0]; val t = f.t - at[1]; val r = f.r - at[0]; val b = f.b - at[1]
         val reach = (CORNER_DP * density).toInt()
         val corners = listOf(l to t, r to t, l to b, r to b).map { (x, y) -> Rect(x.toInt() - reach, y.toInt() - reach, x.toInt() + reach, y.toInt() + reach) }
         if (corners != v.systemGestureExclusionRects) v.systemGestureExclusionRects = corners

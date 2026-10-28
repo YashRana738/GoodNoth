@@ -23,7 +23,8 @@ internal object DigitPainter {
             "fade" -> { draw(from, 0f, 1 - progress); draw(to, 0f, progress) }
             "blur" -> {
                 val step = DigitAnim.blur(progress)
-                val r = step.radius * height
+                // In the glyph's own units: the digit is drawn stretched (8x and more on a tall clock), and so is its blur.
+                val r = step.radius * paint.textSize
                 paint.maskFilter = if (r >= 0.5f) BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL) else null
                 if (step.oldAlpha > 0f) draw(from, 0f, step.oldAlpha)
                 if (step.newAlpha > 0f) draw(to, 0f, step.newAlpha)

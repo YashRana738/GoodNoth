@@ -27,13 +27,26 @@ import java.util.WeakHashMap
  * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile.
  * Tapping it once selects it; tapping it while selected opens its options over the stock sections, in Style and Layout
  * tabs: [CustomSections]' style pane, and Clock area (Expand clock area, Static / Dynamic) over the rest of its sections.
+ * With the page open, tapping the preview's date or clock narrows it to that part's settings ([focus]); back widens it again.
  */
 object ClockSheet {
     private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
     private const val PARAMS = "androidx.constraintlayout.widget.ConstraintLayout\$LayoutParams"
     private val STOCK = listOf("clock_style_text", "clockListView", "clock_size_text", "clockSize", "clock_align_text", "clockAlign")
 
+    /** A part of the preview whose settings the page can narrow to. */
+    enum class Part { CLOCK, DATE }
+
+    /** The part the page shows the settings of; null for all of them. */
+    var focus: Part? = null
+        private set
+
     private var page: WeakReference<ViewGroup>? = null
+    private var tabs: LinearLayout? = null
+    private var stylePane: View? = null
+    private var settingsPane: View? = null
+    private var datePane: View? = null
+    private var tab = 0
     private var back: View? = null
     private var body: View? = null
     private var expandRow: View? = null
@@ -88,6 +101,10 @@ object ClockSheet {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN && b != null && b.isShown && b.canScrollVertically(-1) && over(b, e)) {
                     noIntercept.setBoolean(chain.thisObject, true)
                 }
+                // With our page open, a touch on the preview's date or clock goes to the preview (BoxGestures), not to closing the sheet.
+                if (e.actionMasked == MotionEvent.ACTION_DOWN && isOpen() && BoxGestures.partAt(e.rawX, e.rawY) != null) {
+                    noIntercept.setBoolean(chain.thisObject, true)
+                }
             }
         }
 
@@ -136,14 +153,14 @@ object ClockSheet {
             scaleType = ImageView.ScaleType.CENTER
             contentDescription = "Back"
             visibility = View.GONE
-            setOnClickListener { close() }
+            setOnClickListener { back() }
             page.addView(this, lp(NtViews.dp(ctx, 48), NtViews.dp(ctx, 48), "topToTop" to PARENT, "bottomToTop" to id("top_guide"),
                 "startToStart" to PARENT).apply { marginStart = NtViews.dp(ctx, 12) })
         }
 
         val pad = NtViews.dp(ctx, 24)
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, 0, pad, pad) }
-        val (style, rest) = CustomSections.build(ctx, m)
+        val (style, rest, date) = CustomSections.build(ctx, m)
         val settings = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         settings.addView(NtViews.header(ctx, "Clock area"))
         expandRow = NtViews.switchRow(ctx, "Expand clock area", "Turn on to expand the clock area and hide widgets.",
@@ -154,17 +171,13 @@ object ClockSheet {
         settings.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
             "and gives up height when notifications need the room.").also { modesTip = WeakReference(it) })
         settings.addView(rest)
-        val panes = listOf(style, settings)
-        lateinit var tabs: LinearLayout
-        tabs = NtViews.options(ctx, listOf("Style", "Layout"), perRow = 2) { i ->
-            NtViews.select(tabs, i)
-            panes.forEachIndexed { k, p -> p.visibility = if (k == i) View.VISIBLE else View.GONE }
-            (body as? ScrollView)?.scrollTo(0, 0)
-        }
-        NtViews.select(tabs, 0)
-        settings.visibility = View.GONE
+        stylePane = style; settingsPane = settings; datePane = date
+        val tabs = NtViews.options(ctx, listOf("Style", "Layout"), perRow = 2) { i -> tab = i; show() }
+        this.tabs = tabs
+        tab = 0
         column.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = NtViews.dp(ctx, 4) })
-        panes.forEach(column::addView)
+        listOf(style, settings, date).forEach(column::addView)
+        show()
         body = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE
@@ -178,15 +191,45 @@ object ClockSheet {
     private var lastMode = 1
     private var modesTip: WeakReference<View>? = null
 
+    /** Whether the custom clock page is up. */
+    fun isOpen() = body?.isShown == true
+
+    /** Narrows the page to [part]'s settings (null: all of them). */
+    fun focus(part: Part?) {
+        focus = part
+        if (part == Part.DATE) tab = 1
+        show()
+        EditorBox.redrawBorder()
+    }
+
+    /** Shows the panes for [tab] and [focus]: the date on its own, the clock without the date, or everything. */
+    private fun show() {
+        val datePart = focus == Part.DATE
+        tabs?.let { NtViews.select(it, tab); it.visibility = if (datePart) View.GONE else View.VISIBLE }
+        stylePane?.visibility = if (!datePart && tab == 0) View.VISIBLE else View.GONE
+        settingsPane?.visibility = if (!datePart && tab == 1) View.VISIBLE else View.GONE
+        datePane?.visibility = if (datePart || (focus == null && tab == 1)) View.VISIBLE else View.GONE
+        page?.get()?.findViewById<TextView>(NtViews.id(page!!.get()!!.context, "clock_title"))?.takeIf { body?.visibility == View.VISIBLE }
+            ?.text = when (focus) { Part.DATE -> "Date"; Part.CLOCK -> "Clock"; null -> "Custom clock" }
+        (body as? ScrollView)?.scrollTo(0, 0)
+    }
+
+    /** Back: from one part's settings to all of them, then off the page. */
+    private fun back() = if (focus != null) focus(null) else close()
+
     private fun open() {
         val p = page?.get() ?: return
         STOCK.forEach { p.findViewById<View>(NtViews.id(p.context, it))?.visibility = View.INVISIBLE }
-        p.findViewById<TextView>(NtViews.id(p.context, "clock_title"))?.let { stockTitle = it.text; it.text = "Custom clock" }
+        p.findViewById<TextView>(NtViews.id(p.context, "clock_title"))?.let { stockTitle = it.text }
+        focus = null
+        tab = 0
         back?.visibility = View.VISIBLE
         body?.visibility = View.VISIBLE
+        show()
         refresh()
+        EditorBox.redrawBorder()
         activity(p.context)?.onBackInvokedDispatcher?.let { d ->
-            onBack = OnBackInvokedCallback { close() }.also { d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, it) }
+            onBack = OnBackInvokedCallback { back() }.also { d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, it) }
         }
     }
 
@@ -196,6 +239,8 @@ object ClockSheet {
         stockTitle?.let { p.findViewById<TextView>(NtViews.id(p.context, "clock_title"))?.text = it }
         back?.visibility = View.GONE
         body?.visibility = View.GONE
+        focus = null
+        EditorBox.redrawBorder()
         onBack?.let { activity(p.context)?.onBackInvokedDispatcher?.unregisterOnBackInvokedCallback(it) }
         onBack = null
     }

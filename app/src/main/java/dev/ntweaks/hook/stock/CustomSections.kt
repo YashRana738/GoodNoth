@@ -47,17 +47,18 @@ object CustomSections {
 
     private fun refresh() = refreshers.forEach { it() }
 
-    /** The style pane and the rest of the layout pane. */
-    fun build(ctx: Context, m: XposedInterface): Pair<View, View> {
+    /** The style pane, the rest of the layout pane (Size, Depth) and its Date section. */
+    fun build(ctx: Context, m: XposedInterface): Triple<View, View, View> {
         refreshers.clear()
         draft.unregisterOnSharedPreferenceChangeListener(listener)
         draft.registerOnSharedPreferenceChangeListener(listener)
         if (!listening) { listening = true; StockEditor.expandListeners += { refresh() } }
         fun column() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val style = column().apply { font(ctx, m, this); colour(ctx, this); animation(ctx, this) }
-        val layout = column().apply { size(ctx, this); depth(ctx, this); date(ctx, this) }
+        val layout = column().apply { size(ctx, this); depth(ctx, this) }
+        val date = column().apply { date(ctx, this) }
         refresh()
-        return style to layout
+        return Triple(style, layout, date)
     }
 
     private fun put(vararg kv: Pair<String, Any>) = put(kv.toMap())
