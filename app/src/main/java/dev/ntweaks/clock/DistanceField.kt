@@ -28,7 +28,7 @@ object DistanceField {
     }
 
     /**
-     * Softens [d] (row-major [w]�[h]) in place with two 3-tap box passes each way. A distance transform of a pixel
+     * Softens [d] (row-major [w]×[h]) in place with two 3-tap box passes each way. A distance transform of a pixel
      * mask steps one pixel at a time along curves; lit, those steps show as a comb on the rim.
      */
     fun smooth(d: FloatArray, w: Int, h: Int) {
@@ -42,6 +42,24 @@ object DistanceField {
                 d[y * w + x] = (tmp[maxOf(y - 1, 0) * w + x] + tmp[y * w + x] + tmp[minOf(y + 1, h - 1) * w + x]) / 3f
             }
         }
+    }
+
+    /**
+     * A shape's typical stroke half-width from its depth [d] (row-major [w]×[h]): the median depth of its ridge, the
+     * pixels at least as deep as their four neighbours. 0 for an empty shape.
+     */
+    fun ridge(d: FloatArray, w: Int, h: Int): Float {
+        val r = ArrayList<Float>()
+        for (y in 0 until h) for (x in 0 until w) {
+            val v = d[y * w + x]
+            if (v <= 0.5f) continue
+            if (x > 0 && d[y * w + x - 1] > v || x < w - 1 && d[y * w + x + 1] > v) continue
+            if (y > 0 && d[(y - 1) * w + x] > v || y < h - 1 && d[(y + 1) * w + x] > v) continue
+            r += v
+        }
+        if (r.isEmpty()) return 0f
+        r.sort()
+        return r[r.size / 2]
     }
 
     /** One dimension: [d] = squared distance to the nearest zero of [f], by the lower envelope of parabolas. */

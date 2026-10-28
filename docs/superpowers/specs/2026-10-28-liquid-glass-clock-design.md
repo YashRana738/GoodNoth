@@ -16,13 +16,13 @@ The custom clock's digits look like the liquid glass bubble in KernelSU's floati
 
 Revised after the first device builds. The owner asked to match the iOS liquid glass clock: squircle corners stay squircle and the effect sits at the edges. Each digit is a slab with a flat face whose sides bend the light. The edges must curve smoothly, with no facets, like KernelSU's moving bottom-bar pill (the owner's reference). The iOS 26 Glass clock has bold, clear numerals with strong refraction that changes with the wallpaper, and light that glints as the phone tilts.
 
-- **Flat face.** Away from the edge, the wallpaper shows through each digit unchanged, lifted 6% towards white. No tint, saturation 1.1.
-- **Rounded edge.** At Strength 50, as on the pill, a band 10dp wide along the outline bends the wallpaper inward by up to 14dp (KernelSU's circular profile, hardest at the outline). The bend splits into colours (chromatic aberration 0.5).
-- **Smooth turning.** The edge direction comes from a ring of 8 depth taps 0.35 × the band away. It turns smoothly round curves, and it fades out on a thin stroke's ridge where the two edges meet, so thin strokes have no seam.
-- **Highlight.** This is the pill's bloom stroke: a 1dp line on the outline with a 2dp bloom inside it. It is brightest facing the light (from the tilt angle) and at 0.4 at right angles to it.
-- **The font's shape.** The bevel follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
-- **Strength** scales the band and the bend linearly. 100 doubles them.
-- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and raises the white lift to 30% at 100.
+- **Flat face.** Away from the lip, the wallpaper shows through each character unchanged. Kyant's glass-clock material applies: saturation 1.5 and an 8% white wash.
+- **Short curved lip.** At Strength 50 the lip along the outline is 4dp wide, or less on thin strokes: at most 35% of the character's own stroke half-width, measured as the median depth of its distance-map ridge. The owner asked for short curved edges, not fully curved glass, and a narrow band reads as a curve rather than an outline. The lip bends the wallpaper inward by 3Ã— its width, as iOS does (inner refraction height 20, amount 60), with KernelSU's circular profile, hardest at the outline. The colours split toward diagonal edges (chromatic aberration 0.5).
+- **Smooth turning.** The edge direction comes from a ring of 8 depth taps half the lip's width away (at least 2 px). It turns smoothly round curves and fades out where a stroke's two edges meet.
+- **Light.** The lip brightens by up to 50% where it faces the light (from the tilt angle), as on Kyant's glass clock, and shades faintly where it faces away. A thin glint with a soft 6dp-deep bleed runs along the walls facing the light; the far wall gets half of it. A faint 1dp line (6%) keeps the outline where neither wall faces the light.
+- **The font's shape.** The lip follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
+- **Strength** scales the lip, the bend and the stroke share linearly. 100 doubles them.
+- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and adds up to 25% more white wash.
 
 The digit animations (slide, fade, roll, blur), the depth warp, and the morph to always-on keep working. The glass follows whatever shape the digits have in each frame.
 
@@ -32,7 +32,8 @@ The digit animations (slide, fade, roll, blur), the depth warp, and the morph to
 
 `GlyphDepth` keeps one depth map per digit:
 - an exact Euclidean distance transform (`DistanceField`) of the glyph as it is drawn, after the clock's stretch;
-- built at half size, depth up to 24dp stored as alpha;
+- built at full size from the glyph's outline path (non-zero fill), with a 6% margin because a font's ink can run past its reported bounds, depth up to 20dp stored as alpha;
+- with its stroke half-width (`DistanceField.ridge`), passed to the shader per character slot;
 - cached per character and 16 px height step, 16 maps at most.
 
 The colon dots get an analytic radial ramp instead.

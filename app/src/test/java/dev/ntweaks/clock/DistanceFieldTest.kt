@@ -65,4 +65,23 @@ class DistanceFieldTest {
         val d = DistanceField.inside(cov, w, h, 1000f)
         assertEquals(5.5f, d[100 * w + 6], 0.001f)
     }
+
+    // A glyph's stroke half-width: the typical depth along its ridges, whatever the font.
+    @Test fun ridgeOfABarIsHalfItsWidth() {
+        val w = 40; val h = 120
+        val c = FloatArray(w * h) { val x = it % w; val y = it / w; if (x in 10 until 30 && y in 10 until 110) 1f else 0f }
+        val r = DistanceField.ridge(DistanceField.inside(c, w, h, 100f), w, h)
+        assertTrue("ridge $r", r in 9f..10.5f)
+    }
+
+    @Test fun ridgeFollowsTheMainStroke() {
+        // A long 20 px bar with a short 40 px block on it: most of the ridge is the bar's.
+        val w = 80; val h = 300
+        val c = FloatArray(w * h) { val x = it % w; val y = it / w
+            if ((x in 10 until 30 && y in 10 until 290) || (x in 10 until 50 && y in 10 until 50)) 1f else 0f }
+        val r = DistanceField.ridge(DistanceField.inside(c, w, h, 100f), w, h)
+        assertTrue("ridge $r", r in 9f..11f)
+    }
+
+    @Test fun emptyShapeHasNoRidge() = assertEquals(0f, DistanceField.ridge(FloatArray(100), 10, 10), 0f)
 }
