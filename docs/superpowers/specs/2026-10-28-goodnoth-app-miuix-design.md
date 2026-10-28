@@ -100,8 +100,9 @@ state, with `BackHandler`. No navigation library.
 
 - Kotlin Compose compiler plugin, Compose BOM 2026.09.00, `activity-compose`, Miuix 0.9.4 (`miuix-ui`, `miuix-icons`,
   `miuix-preference`, `miuix-blur`), as KernelSU's manager uses them.
-- Material Components stays: `clock/Ink.kt` (hook code) uses its colour utilities (`Hct`, `TonalPalette`).
-  `DynamicColors` in `App.kt` and the AppCompat theme go.
+- Material is the base and Miuix sits on top of it (owner's decision). Material Components, the Material3 window
+  theme (`Theme.NTweaks`) and `DynamicColors` in `App.kt` stay; `clock/Ink.kt` (hook code) also uses Material's
+  colour utilities (`Hct`, `TonalPalette`). Everything drawn on screen is Miuix.
 - `LICENSE` (GPL-3.0) at the repo root.
 - The app icon is not changed. Any new icon or logo is asked for first (R-23).
 
