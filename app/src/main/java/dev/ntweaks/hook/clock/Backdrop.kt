@@ -33,11 +33,16 @@ object Backdrop {
         val (bmp, map, k) = DepthMask.editor(v, read = false, name = "wallpaper_image")?.let { Triple(it.bmp, floatArrayOf(it.sx, it.tx, it.sy, it.ty), it.key) }
             ?: lockWallpaper(v, screen)?.let { b -> Triple(b, centreCrop(b, screen), System.identityHashCode(b)) }
             ?: return null
+        val loc = DepthMask.locate(v)
+        // Unblurred: the wallpaper itself at full resolution, mapped onto the clock; no copy.
+        if (blur <= 0) return BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            filterMode = BitmapShader.FILTER_MODE_LINEAR
+            setLocalMatrix(Matrix().apply { setTranslate(-map[1], -map[3]); postScale(1 / map[0], 1 / map[2]); postTranslate(-loc[0].toFloat(), -loc[1].toFloat()) })
+        }
         if (k to down != key || small == null) {
             small = blur(bmp, map, screen, down)
             key = k to down
         }
-        val loc = DepthMask.locate(v)
         return BitmapShader(small!!, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             filterMode = BitmapShader.FILTER_MODE_LINEAR // a RuntimeShader input ignores the paint's filtering and samples nearest
             setLocalMatrix(Matrix().apply { setScale(screen.first / small!!.width.toFloat(), screen.second / small!!.height.toFloat()); postTranslate(-loc[0].toFloat(), -loc[1].toFloat()) })

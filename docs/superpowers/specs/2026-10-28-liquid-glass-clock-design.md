@@ -16,13 +16,13 @@ The custom clock's digits look like the liquid glass bubble in KernelSU's floati
 
 Revised after the first device builds. The owner asked to match the iOS liquid glass clock: squircle corners stay squircle and the effect sits at the edges. Each digit is a slab with a flat face whose sides bend the light. The edges must curve smoothly, with no facets, like KernelSU's moving bottom-bar pill (the owner's reference). The iOS 26 Glass clock has bold, clear numerals with strong refraction that changes with the wallpaper, and light that glints as the phone tilts.
 
-- **The face is a pane.** The wallpaper behind is always slightly blurred (Backdrop scale 5), with softer contrast, saturation 1.25 and a 15% white wash, after Kyant's glass clock. A perfectly clear face made each digit vanish into an outline.
-- **Edge.** The owner's iOS screenshots show it: sharp at the outline, then easing smoothly into the face, with strongly bent content across the whole band. At Strength 50 the band is 6dp, or less on thin strokes: at most 45% of the character's own stroke half-width, measured as the median depth of its distance-map ridge. The bend is up to 3× the band, as iOS does (inner refraction height 20, amount 60). It holds across the band (1 − smoothstep of the depth) so that it shows even on soft wallpapers; a circular profile spends it in the last few pixels. The colours split toward diagonal edges (chromatic aberration 0.5).
+- **The face is a pane.** The wallpaper shows at full resolution (the wallpaper bitmap itself, mapped onto the clock; no copy), with softer contrast, saturation 1.25 and a 15% white wash, after Kyant's glass clock. A perfectly plain face made each digit vanish into an outline.
+- **Angled edge.** From the owner's iOS screenshots and notes ("angled and softly curve around edges"): an even slope that bends the wallpaper by one even amount and is lit as one facet, softly rounding into the face over its inner 40% (1 − smoothstep(0.6, 1, depth / band)). The outline itself stays crisp, because the clip is the font's own. At Strength 50 the band is 6dp, or less on thin strokes: at most 45% of the character's own stroke half-width, measured as the median depth of its distance-map ridge. The bend is 2.5× the band, a little less than iOS's 3× at the owner's request. The colours split toward diagonal edges (chromatic aberration 0.5).
 - **Smooth turning.** The edge direction comes from a ring of 8 depth taps half the band away (at least 2 px). It turns smoothly round curves and fades out where a stroke's two edges meet.
 - **Light.** The edge brightens by up to 40% facing the light (from the tilt angle) and darkens by up to 15% facing away. A thin glint runs on the outline along the light, the far side at half, and a faint 1dp line (6%) keeps the outline elsewhere.
 - **The font's shape.** The lip follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
 - **Strength** scales the band, the bend and the stroke share linearly. 100 doubles them.
-- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass further, using the same blur scale as the see-through Blur setting (5 + 0.95 × Frost), and adds up to 20% more white wash.
+- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and adds up to 20% more white wash.
 
 The digit animations (slide, fade, roll, blur), the depth warp, and the morph to always-on keep working. The glass follows whatever shape the digits have in each frame.
 
@@ -32,7 +32,7 @@ The digit animations (slide, fade, roll, blur), the depth warp, and the morph to
 
 `GlyphDepth` keeps one depth map per digit:
 - an exact Euclidean distance transform (`DistanceField`) of the glyph as it is drawn, after the clock's stretch;
-- built at full size from the glyph's outline path (non-zero fill), with a 6% margin because a font's ink can run past its reported bounds, depth up to 20dp stored as alpha;
+- built at half size, per 6% size step (`DistanceField.bucket`) and stretched in between so resizing and warping don't rebuild every frame (2–4 ms per map on the Phone 2), from the glyph's outline path (non-zero fill), with a 6% margin because a font's ink can run past its reported bounds, depth up to 20dp stored as alpha;
 - with its stroke half-width (`DistanceField.ridge`), passed to the shader per character slot;
 - cached per character and 16 px height step, 16 maps at most.
 

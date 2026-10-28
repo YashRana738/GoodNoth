@@ -1,5 +1,9 @@
 package dev.ntweaks.clock
 
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -61,6 +65,14 @@ object DistanceField {
         r.sort()
         return r[r.size / 2]
     }
+
+    /** [px] rounded to a 6% size step, so maps for nearby sizes are shared and stretched rather than rebuilt. */
+    fun bucket(px: Float): Int {
+        val k = round(ln(px.coerceAtLeast(2f)) / STEP)
+        return exp(k * STEP).roundToInt().coerceAtLeast(2)
+    }
+
+    private val STEP = ln(1.06f)
 
     /** One dimension: [d] = squared distance to the nearest zero of [f], by the lower envelope of parabolas. */
     private fun edt(f: DoubleArray, n: Int, d: DoubleArray, v: IntArray, z: DoubleArray) {

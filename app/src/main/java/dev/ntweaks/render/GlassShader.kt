@@ -24,11 +24,11 @@ object GlassPath {
  * Liquid glass for any shape, after the iOS glass clock and Kyant's glass clock. Each character is a glass slab
  * whose edge is sharp at the outline and curves smoothly into a flat face. The edge is [GlassParams.bevelPx] wide,
  * or narrower on thin strokes ([GlassParams.share] of the character's own stroke half-width). It bends the
- * wallpaper inward by up to 3x its width, as iOS does, holding most of that across the band and easing into the face. The edge direction
+ * wallpaper inward by 2.5x its width: an even slope that softly rounds into the face. The edge direction
  * comes from a wide ring of depth taps: it turns smoothly round curves and fades out where a stroke's two edges
  * meet. The colours split toward diagonal edges.
  *
- * The face is a pane, not a hole. The caller always blurs the wallpaper slightly ([GlassParams.blur]). The shader
+ * The face is a pane, not a hole. The shader
  * applies a material after Kyant's: softer contrast, saturation 1.25, a 15% white wash that Frost thickens. The
  * curve brightens facing the light and darkens a little facing away; a thin glint runs on the outline. The depth comes from [GlyphDepth]: true distances, so the edge keeps the font's corners.
  */
@@ -58,6 +58,14 @@ float circleMap(float x) { return 1.0 - sqrt(1.0 - x * x); }
 
 float depthAt(float2 p) { return mask.eval(p).a * maxDepth; }
 
+// After Kyant's glass clock, so the face reads as a pane: softer contrast, a touch darker, more colour, a wash.
+half3 material(half3 c) {
+    c = (c - 0.5) * 0.85 + 0.5 - 0.04;
+    half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
+    c = mix(half3(lum), c, half(saturation));
+    return mix(c, half3(1.0), half(haze));
+}
+
 float ridgeAt(float x) {
     if (x < splits.x) return ridgeA.x;
     if (x < splits.y) return ridgeA.y;
@@ -72,6 +80,8 @@ half4 main(float2 p) {
     if (depth <= 0.0 && depthAt(p + float2(1.5, 0.0)) + depthAt(p - float2(1.5, 0.0))
             + depthAt(p + float2(0.0, 1.5)) + depthAt(p - float2(0.0, 1.5)) <= 0.0) return half4(0.0);
     float edge = max(min(bevel, ridgeAt(p.x) * share), 2.0);
+    // The flat face (most of each digit) shows the wallpaper straight through: no edge maths.
+    if (depth > edge + 1.0) return half4(material(content.eval(p).rgb), 1.0);
     float reach = max(edge * 0.5, 2.0);
     // For a true distance field the ring gives the unit slope; it cancels to nothing on a ridge.
     float2 g = float2(0.0);
@@ -83,19 +93,15 @@ half4 main(float2 p) {
     g /= 4.0 * reach;
     float slope = length(g);
     float2 n = slope > 0.001 ? -g / slope : float2(0.0);
-    // The whole edge band bends hard and eases smoothly into the flat face; the outline itself stays crisp (the
-    // clip is the font's own). A circular profile spends its bend in the last few pixels, invisible on soft skies.
+    // An angled edge: one even slope (one even bend, lit as one facet) that softly rounds into the flat face over
+    // its inner 40%. The outline itself stays crisp: the clip is the font's own.
     float t = clamp(depth / edge, 0.0, 1.0);
-    float curve = 1.0 - smoothstep(0.0, 1.0, t);
+    float curve = 1.0 - smoothstep(0.6, 1.0, t);
     float d = curve * edge * bend * clamp(slope * 2.0, 0.0, 1.0);
     float2 s = p - n * d;
     float split = d * dispersion * clamp(abs(n.x * n.y) * 2.0, 0.0, 1.0) * 0.5;
     half3 c = half3(content.eval(s - n * split).r, content.eval(s).g, content.eval(s + n * split).b);
-    // Kyant's glass-clock material, so the face reads as a pane: softer contrast, a touch darker, more colour, a wash.
-    c = (c - 0.5) * 0.85 + 0.5 - 0.04;
-    half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
-    c = mix(half3(lum), c, half(saturation));
-    c = mix(c, half3(1.0), half(haze));
+    c = material(c);
     // The curve brightens facing the light (Kyant's glass clock) and darkens a little facing away.
     float facing = dot(n, light);
     c *= half(1.0 + 0.4 * curve * max(facing, 0.0) - 0.15 * curve * max(-facing, 0.0));

@@ -18,8 +18,9 @@ import kotlin.math.roundToInt
 /**
  * How deep each pixel sits inside the digits, for the liquid glass: alpha 255 is [maxPx] in or deeper. Each digit's
  * map is an exact distance transform of the glyph as drawn (after the clock's stretch, so distances stay true and
- * a squircle's bevel stays a squircle), built at full size once per digit and height step, then drawn wherever
- * and however the digit itself is. Each map also knows its glyph's stroke half-width ([DistanceField.ridge]).
+ * a squircle's bevel stays a squircle), built at half size once per digit and 6% size step ([DistanceField.bucket]),
+ * then drawn wherever and however the digit itself is. The sharp outline comes from the font itself (the clip), so
+ * the depth can be coarser. Each map also knows its glyph's stroke half-width ([DistanceField.ridge]).
  */
 class GlyphDepth(typeface: Typeface, density: Float) {
     val maxPx = GlassParams.MAX_BEVEL_DP * density
@@ -29,22 +30,22 @@ class GlyphDepth(typeface: Typeface, density: Float) {
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private class Map(val bmp: Bitmap, val ridge: Float, val pad: Int)
-    // ponytail: 16 maps of ~270 KB; a minute change or a warp adds at most four
-    private val cache = object : LinkedHashMap<Triple<Char, Int, Int>, Map>(16, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<Triple<Char, Int, Int>, Map>) = size > 16
+    // ponytail: 24 maps of ~70 KB; a minute change, a warp or a resize adds a few per 6% of size
+    private val cache = object : LinkedHashMap<Triple<Char, Int, Int>, Map>(24, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Triple<Char, Int, Int>, Map>) = size > 24
     }
 
     /** [ch]'s depth stretched over the [w]×[h] box at ([x], [y]), at [alpha]; returns its stroke half-width in px. */
     fun digit(canvas: Canvas, ch: Char, x: Float, y: Float, w: Float, h: Float, alpha: Float): Float {
-        // Heights morph every frame during a warp change: maps are kept per 16 px and stretched the last few.
-        val key = Triple(ch, w.roundToInt().coerceAtLeast(2), ((h / 16f).roundToInt() * 16).coerceAtLeast(16))
+        // Sizes change every frame while warping or resizing: maps are kept per 6% step and stretched in between.
+        val key = Triple(ch, DistanceField.bucket(w), DistanceField.bucket(h))
         val map = cache.getOrPut(key) { build(ch, key.second, key.third) }
-        val sx = w / key.second
-        val sy = h / key.third
-        dst.set(x - map.pad * sx, y - map.pad * sy, x + w + map.pad * sx, y + h + map.pad * sy)
+        val kx = w / (map.bmp.width - 2 * map.pad) // screen px per map px
+        val ky = h / (map.bmp.height - 2 * map.pad)
+        dst.set(x - map.pad * kx, y - map.pad * ky, x + w + map.pad * kx, y + h + map.pad * ky)
         bitmapPaint.alpha = (alpha * 255).roundToInt()
         canvas.drawBitmap(map.bmp, null, dst, bitmapPaint)
-        return map.ridge
+        return map.ridge * (kx + ky) / 2
     }
 
     /** A dot of radius [r]: its depth is a radial ramp, 0 on the edge. */
@@ -56,10 +57,12 @@ class GlyphDepth(typeface: Typeface, density: Float) {
     }
 
     /**
-     * The map for [ch] filling [bw]×[bh], with a margin all round: a font's ink can run past its reported bounds, and
+     * The map for [ch] filling a [w]×[h] box, at half size with a margin all round: a font's ink can run past its reported bounds, and
      * the outline must always have outside. Drawn from the outline path with the non-zero rule, as the digit is.
      */
-    private fun build(ch: Char, bw: Int, bh: Int): Map {
+    private fun build(ch: Char, w: Int, h: Int): Map {
+        val bw = (w + 1) / 2
+        val bh = (h + 1) / 2
         val pad = (maxOf(bw, bh) * 0.06f).roundToInt() + 2
         val bmp = Bitmap.createBitmap(bw + 2 * pad, bh + 2 * pad, Bitmap.Config.ALPHA_8)
         val str = ch.toString()
@@ -76,10 +79,11 @@ class GlyphDepth(typeface: Typeface, density: Float) {
         val W = bmp.width
         val H = bmp.height
         val coverage = FloatArray(W * H) { (bytes[(it / W) * stride + it % W].toInt() and 0xFF) / 255f }
-        val depth = DistanceField.inside(coverage, W, H, maxPx)
+        val max = maxPx * bw / w // in the map's own px
+        val depth = DistanceField.inside(coverage, W, H, max)
         val ridge = DistanceField.ridge(depth, W, H)
         DistanceField.smooth(depth, W, H)
-        for (i in depth.indices) bytes[(i / W) * stride + i % W] = (depth[i] / maxPx * 255).roundToInt().toByte()
+        for (i in depth.indices) bytes[(i / W) * stride + i % W] = (depth[i] / max * 255).roundToInt().toByte()
         bmp.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
         return Map(bmp, ridge, pad)
     }

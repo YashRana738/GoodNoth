@@ -84,4 +84,13 @@ class DistanceFieldTest {
     }
 
     @Test fun emptyShapeHasNoRidge() = assertEquals(0f, DistanceField.ridge(FloatArray(100), 10, 10), 0f)
+
+    // Maps are kept per size bucket so a digit being resized or warped doesn't rebuild every frame.
+    @Test fun nearbySizesShareABucket() = assertEquals(DistanceField.bucket(100f), DistanceField.bucket(102f))
+
+    @Test fun distinctSizesDoNot() = assertTrue(DistanceField.bucket(100f) != DistanceField.bucket(110f))
+
+    @Test fun bucketIsCloseToTheSize() {
+        for (v in listOf(3f, 57f, 230f, 1117f)) assertEquals(v, DistanceField.bucket(v).toFloat(), v * 0.035f + 0.5f)
+    }
 }
