@@ -12,6 +12,7 @@ import dev.ntweaks.clock.Frame
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
 import dev.ntweaks.clock.DigitAnim
+import dev.ntweaks.clock.GateState
 import dev.ntweaks.clock.GlassParams
 import dev.ntweaks.clock.TiltMath
 import dev.ntweaks.clock.WarpKey
@@ -35,6 +36,7 @@ object FaceDrawHook {
         var warpKey: WarpKey? = null
         var pendingKey: WarpKey? = null
         var observer: android.view.ViewTreeObserver? = null // where watchMoves listens
+        var detachWatched = false
         // reach()'s last few answers: the editor asks for the clock's frame and the box's every frame of a drag.
         val reach = object : LinkedHashMap<List<Any?>, Int>() {
             override fun removeEldestEntry(e: MutableMap.MutableEntry<List<Any?>, Int>) = size > 4
@@ -55,6 +57,8 @@ object FaceDrawHook {
         }
     }
     private var fonts: FontLoader? = null
+    private var power: android.os.PowerManager? = null
+    private var onCheckTilt: ((View) -> Unit)? = null
     private var loggedFailure = false
     private var loggedGlass = false // why the glass is or isn't drawn, once a process
     private var glassFailed = false // a shader or node failure turns liquid glass off for this process, logged once
@@ -74,7 +78,15 @@ object FaceDrawHook {
         fun dozing(v: View) = asleep.any { it.getBoolean(v) }
 
         fun colors() = ColorPrefs.read(prefs.all)
-
+        val tilt = if (env.provider.name.startsWith("com.nothing.systemui")) TiltLight() else null
+        fun updateTilt(v: View, st: ViewState, liquid: Int = colors().liquid, asleepNow: Boolean = dozing(v)) {
+            val t = tilt ?: return
+            val pm = power ?: v.context.getSystemService(android.os.PowerManager::class.java).also { power = it }
+            val doze = if (asleepNow) 1f else (st.doze ?: 0f)
+            val shown = FaceCreateHook.faceOf[v] != null && v.isAttachedToWindow && v.isShown && v.windowVisibility == View.VISIBLE
+            t.update(v, GateState(liquid, pm?.isInteractive == true, doze, shown, liveWallpaper = false))
+        }
+        onCheckTilt = { v -> states[v]?.let { updateTilt(v, it) } }
 
         m.hook(base.getDeclaredMethod("onDraw", Canvas::class.java)).intercept { chain ->
             val v = chain.thisObject as View
@@ -99,9 +111,10 @@ object FaceDrawHook {
                 warpIfSettled(v, st, r, text, cal, asleepNow, style)
                 // Liquid glass shows the wallpaper sharp, or blurred by its frost; with no wallpaper to show it falls back to frosted or plain.
                 if (s.dozing) Backdrop.asleep()
+                updateTilt(v, st, colors.liquid, asleepNow)
                 r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density, colors.bend, colors.curve, colors.split)?.let { p ->
                     Backdrop.shader(v, colors.frost)?.let {
-                        GlassInput(p, it, TiltMath.EDITOR, 1f - (st.doze ?: 0f), colors.tint, colors.tintAmount / 100f, colors.white / 100f)
+                        GlassInput(p, it, tilt?.angle ?: TiltMath.EDITOR, 1f - (st.doze ?: 0f), colors.tint, colors.tintAmount / 100f, colors.white / 100f)
                     }
                 }
                 val frosted = { if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null }
@@ -137,7 +150,9 @@ object FaceDrawHook {
             m.hook(doze).intercept { chain ->
                 val v = chain.thisObject as View
                 if (FaceCreateHook.faceOf[v] != null) {
-                    states.getOrPut(v) { ViewState() }.doze = chain.getArg(1) as Float
+                    val st = states.getOrPut(v) { ViewState() }
+                    st.doze = chain.getArg(1) as Float
+                    updateTilt(v, st)
                     v.invalidate()
                     v.requestLayout() // expanded clocks shrink to Nothing's slot on AOD (ClockLayoutHook)
                 }
@@ -148,7 +163,7 @@ object FaceDrawHook {
 
 
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (Keys.isClock(key)) FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.invalidate() } }
+            if (Keys.isClock(key)) FaceCreateHook.liveViews.toList().forEach { v -> v.post { onCheckTilt?.invoke(v); v.invalidate() } }
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
@@ -181,14 +196,23 @@ object FaceDrawHook {
      * the next minute. Check the position on every frame of the window and redraw once it moved.
      */
     private fun watchMoves(v: View, st: ViewState) {
+        if (!st.detachWatched) {
+            st.detachWatched = true
+            v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) { onCheckTilt?.invoke(view) }
+                override fun onViewDetachedFromWindow(view: View) { onCheckTilt?.invoke(view) }
+            })
+        }
         val vto = v.viewTreeObserver
         if (st.observer === vto) return
         st.observer = vto
         val ref = java.lang.ref.WeakReference(v)
+        vto.addOnWindowFocusChangeListener { ref.get()?.let { onCheckTilt?.invoke(it) } }
         vto.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val view = ref.get()
                 if (view == null || states[view]?.observer !== vto) { if (vto.isAlive) vto.removeOnPreDrawListener(this); return true }
+                onCheckTilt?.invoke(view)
                 val key = states[view]?.warpKey ?: return true
                 val loc = rest(view)
                 val mask = DepthMask.maskKey(view) ?: Triple(0, 0, 0) // the editor pans the subject under a still clock
