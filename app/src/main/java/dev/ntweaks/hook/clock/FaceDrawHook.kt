@@ -96,9 +96,9 @@ object FaceDrawHook {
                 warpIfSettled(v, st, r, text, cal, asleepNow, style)
                 // Liquid glass shows the wallpaper sharp, or blurred by its frost; with no wallpaper to show it falls back to frosted or plain.
                 if (s.dozing) Backdrop.asleep()
-                r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density, colors.bend, colors.curve)?.let { p ->
+                r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density, colors.bend, colors.curve, colors.split)?.let { p ->
                     Backdrop.shader(v, colors.frost)?.let {
-                        GlassInput(p, it, TiltMath.EDITOR, 1f - (st.doze ?: 0f), colors.frost / 100f, colors.tint, colors.tintAmount / 100f)
+                        GlassInput(p, it, TiltMath.EDITOR, 1f - (st.doze ?: 0f), colors.tint, colors.tintAmount / 100f, colors.white / 100f)
                     }
                 }
                 val frosted = { if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null }

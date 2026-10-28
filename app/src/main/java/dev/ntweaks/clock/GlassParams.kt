@@ -13,13 +13,14 @@ data class GlassParams(val bevelPx: Float, val amountPx: Float, val dispersion: 
 
         /**
          * Height [strength] 50 is a 6dp edge, 100 doubles it; Refraction [bend] 50 bends 4x the edge's width, 100 8x;
-         * [curve] is the rounded share in percent. Null at height 0 or below: liquid glass is off.
+         * [curve] is the rounded share in percent; chromatic aberration [split] 50 is the pill's 0.5, 100 doubles it.
+         * Null at height 0 or below: liquid glass is off.
          */
-        fun of(strength: Int, density: Float, bend: Int = 50, curve: Int = 25): GlassParams? {
+        fun of(strength: Int, density: Float, bend: Int = 50, curve: Int = 25, split: Int = 50): GlassParams? {
             val s = strength.coerceAtMost(100)
             if (s <= 0) return null
             val bevel = 6 * density * s / 50
-            return GlassParams(bevel, bevel * 8 * bend.coerceIn(0, 100) / 100, 0.5f, 0.45f * s / 50, curve.coerceIn(0, 100) / 100f)
+            return GlassParams(bevel, bevel * 8 * bend.coerceIn(0, 100) / 100, split.coerceIn(0, 100) / 100f, 0.45f * s / 50, curve.coerceIn(0, 100) / 100f)
         }
     }
 }

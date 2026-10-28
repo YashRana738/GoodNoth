@@ -12,11 +12,11 @@ import kotlin.math.sin
 
 /**
  * What the liquid glass digits need for one draw: the look, the wallpaper behind (clock coordinates, already blurred
- * when frosted), the light, how much glass shows over the plain digits, and the frost 0..1.
+ * when frosted), the light, how much glass shows over the plain digits, the tint and the white wash 0..1.
  */
 class GlassInput(
-    val params: GlassParams, val content: Shader, val lightDeg: Float, val fade: Float, val frost: Float = 0f,
-    val tint: Int = -1, val tintAmount: Float = 0f,
+    val params: GlassParams, val content: Shader, val lightDeg: Float, val fade: Float,
+    val tint: Int = -1, val tintAmount: Float = 0f, val white: Float = 0f,
 )
 
 object GlassPath {
@@ -33,8 +33,7 @@ object GlassPath {
  * comes from a wide ring of depth taps: it turns smoothly round curves and fades out where a stroke's two edges
  * meet. The colours split toward diagonal edges.
  *
- * The face is clear: at Frost 0 it shows the wallpaper exactly (owner: no "whitish tint"); Frost washes it white,
- * up to 35%. The
+ * The face is clear by default: it shows the wallpaper exactly. White washes it white, up to 50%. The
  * curve brightens facing the light and darkens a little facing away; a thin glint runs on the outline. A tint
  * multiplies the glass toward its colour with a little of it washed in. The depth comes from [GlyphDepth]: true distances, so the edge keeps the font's corners.
  */
@@ -117,8 +116,8 @@ half4 main(float2 p) {
 }
 """
 
-    /** The face's white wash for [frost] 0..1: none when clear. */
-    fun haze(frost: Float) = 0.35f * frost.coerceIn(0f, 1f)
+    /** The face's white wash for [white] 0..1: none when clear. */
+    fun haze(white: Float) = 0.5f * white.coerceIn(0f, 1f)
 
     private var shader: RuntimeShader? = null
 
@@ -138,7 +137,7 @@ half4 main(float2 p) {
         s.setFloatUniform("dispersion", p.dispersion)
         s.setFloatUniform("light", cos(a).toFloat(), sin(a).toFloat())
         s.setFloatUniform("rim", 1f * density)
-        s.setFloatUniform("haze", haze(g.frost))
+        s.setFloatUniform("haze", haze(g.white))
         s.setFloatUniform("rounded", p.round)
         s.setFloatUniform("tint", Color.red(g.tint) / 255f, Color.green(g.tint) / 255f, Color.blue(g.tint) / 255f, g.tintAmount.coerceIn(0f, 1f))
         s.setFloatUniform("ridgeA", ridges[0], ridges[1], ridges[2], ridges[3])

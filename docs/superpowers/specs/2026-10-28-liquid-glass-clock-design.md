@@ -23,7 +23,9 @@ Revised after the first device builds. The owner asked to match the iOS liquid g
 - **The font's shape.** The lip follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
 - **Height** scales the band, the bend and the stroke share linearly. 100 doubles them.
 - **Tint** (any colour, Tint strength 0..100, default 0) multiplies the glass toward the colour with 15% of it washed in.
-- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and washes it white, up to 35%. At Frost 0 the face is completely clear: no wash, contrast or saturation change (owner: "weird whitish tint, make it completely clear").
+- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and nothing else.
+- **White** (0..100, default 0) washes the face white, up to 50%. At 0 the face is completely clear: no wash, contrast or saturation change (owner: "weird whitish tint, make it completely clear", then a slider for it).
+- **Chromatic aberration** (0..100, default 50: the pill's 0.5 split) sets how far the edge splits the colours; 0 is off, 100 doubles it.
 
 The digit animations (slide, fade, roll, blur), the depth warp, and the morph to always-on keep working. The glass follows whatever shape the digits have in each frame.
 
@@ -111,8 +113,10 @@ Liquid glass is its own colour style in Nothing's editor (owner's request). The 
 | `clock_liquid_bend` | Int 0..100, Refraction. Default 50 (4× the band) |
 | `clock_liquid_tint` | ARGB Int, the tint colour. Default white |
 | `clock_liquid_tint_amount` | Int 0..100, Tint strength. Default 0 |
+| `clock_liquid_white` | Int 0..100, White. Default 0 (clear) |
+| `clock_liquid_split` | Int 0..100, Chromatic aberration. Default 50 |
 
-- In glass mode a **Liquid glass ›** row opens a page of its own (owner's request): Height, Curve, Refraction, Frost, Tint and Tint strength. Back returns to the Style tab.
+- In glass mode a **Liquid glass ›** row opens a page of its own (owner's request): Height, Curve, Refraction, Chromatic aberration, Frost, White, Tint and Tint strength. Back returns to the Style tab.
 - **Blur animation.** Glass never smears: overlapping faint depth copies make false edges that warp the wallpaper. It shows one digit at a time, swapping at the widest blur, and the changing digits' glass goes through a real RenderEffect blur.
 - The See-through section (Transparency, Blur) is hidden, and the ink is full opacity. Glass is see-through already.
 - On the always-on display the clock draws Nothing's plain colour, white by default.

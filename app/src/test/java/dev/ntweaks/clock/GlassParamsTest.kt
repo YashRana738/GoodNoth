@@ -25,6 +25,12 @@ class GlassParamsTest {
         assertEquals(144f, GlassParams.of(50, 3f, bend = 100)!!.amountPx, 0.01f)
     }
 
+    // Chromatic aberration 50 is the pill's 0.5 split; 0 turns it off, 100 doubles it.
+    @Test fun splitIsTheDispersion() {
+        assertEquals(0f, GlassParams.of(50, 3f, split = 0)!!.dispersion, 0f)
+        assertEquals(1f, GlassParams.of(50, 3f, split = 100)!!.dispersion, 0f)
+    }
+
     @Test fun curveIsTheRoundedShare() {
         assertEquals(0f, GlassParams.of(50, 3f, curve = 0)!!.round, 0f)
         assertEquals(1f, GlassParams.of(50, 3f, curve = 100)!!.round, 0f)

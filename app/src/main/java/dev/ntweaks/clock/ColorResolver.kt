@@ -10,7 +10,8 @@ import kotlin.math.roundToInt
  * In glass mode the digits are liquid glass at strength [liquid] (1..100, default 50; 0 in every other mode) and
  * Transparency doesn't apply; its face is frosted by [frost] (0..100, default 0: clear). Its edge bends the wallpaper
  * by [bend] (0..100, default 50) and rounds into the face over [curve] (0..100, default 25); [tint] colours it by
- * [tintAmount] (0..100, default 0).
+ * [tintAmount] (0..100, default 0). [white] washes the face white (0..100, default 0: clear); [split] is the edge's
+ * chromatic aberration (0..100, default 50).
  */
 data class ColorPrefs(
     val mode: String, val color: Int, val alpha: Int, val aod: String,
@@ -23,6 +24,8 @@ data class ColorPrefs(
     val curve: Int = 25,
     val tint: Int = -1,
     val tintAmount: Int = 0,
+    val white: Int = 0,
+    val split: Int = 50,
 ) {
     companion object {
         private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
@@ -47,6 +50,8 @@ data class ColorPrefs(
                 curve = (all[Keys.CLOCK_LIQUID_CURVE] as? Int)?.takeIf { it in 0..100 } ?: def.curve,
                 tint = all[Keys.CLOCK_LIQUID_TINT] as? Int ?: def.tint,
                 tintAmount = (all[Keys.CLOCK_LIQUID_TINT_AMOUNT] as? Int)?.takeIf { it in 0..100 } ?: def.tintAmount,
+                white = (all[Keys.CLOCK_LIQUID_WHITE] as? Int)?.takeIf { it in 0..100 } ?: def.white,
+                split = (all[Keys.CLOCK_LIQUID_SPLIT] as? Int)?.takeIf { it in 0..100 } ?: def.split,
             )
         }
     }

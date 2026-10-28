@@ -62,12 +62,14 @@ object CustomSections {
         return listOf(style, layout, date, glass)
     }
 
-    /** Liquid glass, a page of its own: the edge's height, curve and refraction, then frost and tint. */
+    /** Liquid glass, a page of its own: the edge's height, curve, refraction and colour split, then the face. */
     private fun liquid(ctx: Context, col: LinearLayout) {
         col.addView(slider(ctx, "Height", 1, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid })
         col.addView(slider(ctx, "Curve", 0, 100, 1, "%", Keys.CLOCK_LIQUID_CURVE) { ColorPrefs.read(it).curve })
         col.addView(slider(ctx, "Refraction", 0, 100, 1, "%", Keys.CLOCK_LIQUID_BEND) { ColorPrefs.read(it).bend })
+        col.addView(slider(ctx, "Chromatic aberration", 0, 100, 1, "%", Keys.CLOCK_LIQUID_SPLIT) { ColorPrefs.read(it).split })
         col.addView(slider(ctx, "Frost", 0, 100, 1, "%", Keys.CLOCK_FROST) { ColorPrefs.read(it).frost })
+        col.addView(slider(ctx, "White", 0, 100, 1, "%", Keys.CLOCK_LIQUID_WHITE) { ColorPrefs.read(it).white })
         col.addView(colourRow(ctx, "Tint", Keys.CLOCK_LIQUID_TINT) { it.tint })
         col.addView(slider(ctx, "Tint strength", 0, 100, 1, "%", Keys.CLOCK_LIQUID_TINT_AMOUNT) { ColorPrefs.read(it).tintAmount })
     }

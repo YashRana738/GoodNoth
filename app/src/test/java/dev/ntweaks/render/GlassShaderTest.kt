@@ -21,9 +21,9 @@ class GlassShaderTest {
         assertTrue(GlassPath.usable(true, Any()))
     }
 
-    // Owner: "a weird whitish tint, make it completely clear". Frost 0 is no wash at all; Frost alone adds it.
-    @Test fun clearAtNoFrost() {
+    // Owner: clear by default, with the whitish wash as a slider of its own; White 100 is a 50% wash.
+    @Test fun whiteIsTheWash() {
         assertEquals(0f, GlassShader.haze(0f), 0f)
-        assertEquals(0.35f, GlassShader.haze(1f), 0.001f)
+        assertEquals(0.5f, GlassShader.haze(1f), 0.001f)
     }
 }

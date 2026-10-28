@@ -57,6 +57,20 @@ class ColorPrefsTest {
         assertEquals(25, c.curve)
         assertEquals(-1, c.tint)
         assertEquals(0, c.tintAmount)
+        assertEquals(0, c.white)
+        assertEquals(50, c.split)
+    }
+
+    @Test fun splitReadsAndValidates() {
+        assertEquals(0, ColorPrefs.read(glass + mapOf("clock_liquid_split" to 0)).split)
+        assertEquals(50, ColorPrefs.read(glass + mapOf("clock_liquid_split" to -3)).split)
+        assertTrue(dev.ntweaks.Keys.isClock("clock_liquid_split"))
+    }
+
+    @Test fun whiteReadsAndValidates() {
+        assertEquals(40, ColorPrefs.read(glass + mapOf("clock_liquid_white" to 40)).white)
+        assertEquals(0, ColorPrefs.read(glass + mapOf("clock_liquid_white" to 101)).white)
+        assertTrue(dev.ntweaks.Keys.isClock("clock_liquid_white"))
     }
 
     @Test fun glassPageReads() {
