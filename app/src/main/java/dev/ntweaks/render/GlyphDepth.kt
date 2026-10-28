@@ -71,6 +71,7 @@ class GlyphDepth(typeface: Typeface, density: Float) {
         val coverage = FloatArray(W * H) { (bytes[(it / W) * stride + it % W].toInt() and 0xFF) / 255f }
         val half = maxPx / 2
         val depth = DistanceField.inside(coverage, W, H, half)
+        DistanceField.smooth(depth, W, H)
         for (i in depth.indices) bytes[(i / W) * stride + i % W] = (depth[i] / half * 255).roundToInt().toByte()
         bmp.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
         return bmp

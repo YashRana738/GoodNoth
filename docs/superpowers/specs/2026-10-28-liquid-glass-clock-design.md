@@ -14,13 +14,15 @@ The custom clock's digits look like the liquid glass bubble in KernelSU's floati
 
 ## The look
 
-Revised after the first device build (owner: "match the iOS liquid glass clock"; squircle corners must stay squircle; the effect belongs at the edges). The iOS 26 Glass clock has bold, clear numerals with strong refraction that changes with the wallpaper, and light that glints as the phone tilts.
+Revised after the first device builds. The owner asked to match the iOS liquid glass clock: squircle corners stay squircle and the effect sits at the edges. Each digit is a slab with a flat face whose sides bend the light. The edges must curve smoothly, with no facets, like KernelSU's moving bottom-bar pill (the owner's reference). The iOS 26 Glass clock has bold, clear numerals with strong refraction that changes with the wallpaper, and light that glints as the phone tilts.
 
-- **Clear inside.** The wallpaper shows through the middle of each digit unchanged, lifted 6% towards white. No tint, no blur, saturation 1.1.
-- **Edge band.** Along the outline, a band 12dp wide (Strength 50) bends the wallpaper inward by up to 20dp, using KernelSU's lens profile. The bend splits into colours (dispersion 0.4).
-- **Rim.** A thin rim (2.5dp) of light runs along the outline. It is brightest on the edges facing the light (from the tilt angle) and at 45% on the opposite edges. The far side of the band darkens by up to 12%.
+- **Flat face.** Away from the edge, the wallpaper shows through each digit unchanged, lifted 6% towards white. No tint, saturation 1.1.
+- **Rounded edge.** At Strength 50, as on the pill, a band 10dp wide along the outline bends the wallpaper inward by up to 14dp (KernelSU's circular profile, hardest at the outline). The bend splits into colours (chromatic aberration 0.5).
+- **Smooth turning.** The edge direction comes from a ring of 8 depth taps 0.35 × the band away. It turns smoothly round curves, and it fades out on a thin stroke's ridge where the two edges meet, so thin strokes have no seam.
+- **Highlight.** This is the pill's bloom stroke: a 1dp line on the outline with a 2dp bloom inside it. It is brightest facing the light (from the tilt angle) and at 0.4 at right angles to it.
 - **The font's shape.** The bevel follows the outline exactly. Squircle corners stay squircle, because the depth is a true distance, not a blur.
 - **Strength** scales the band and the bend linearly. 100 doubles them.
+- **Frost** (0..100, default 0) blurs the wallpaper seen through the glass, using the same blur scale as the see-through Blur setting, and raises the white lift to 30% at 100.
 
 The digit animations (slide, fade, roll, blur), the depth warp, and the morph to always-on keep working. The glass follows whatever shape the digits have in each frame.
 
@@ -38,9 +40,9 @@ The colon dots get an analytic radial ramp instead.
 In `DepthRenderer.draw`, on the hardware canvas:
 
 1. A `RenderNode` records the depth maps in the digits' places. This is the same `drawDigits` pass, so animation and warp come for free. Its render effect is the glass `RuntimeShader`, which:
-   - reads the depth's slope for the edge normal;
-   - samples the wallpaper (`content`) at the bent position, three times for the colour split;
-   - adds the lift, the rim and the far-side shade.
+   - reads the depth's slope over a ring of taps for the edge normal;
+   - samples the wallpaper (`content`, blurred by Frost) at the bent position, three times for the colour split;
+   - adds the lift and the highlight.
 2. The node's output is clipped to the sharp digits with a `DST_IN` layer, so the outline is the font's own.
 
 ### Wallpaper pixels (`WallpaperFeed`)

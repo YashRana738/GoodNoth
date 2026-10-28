@@ -38,5 +38,15 @@ class ColorPrefsTest {
 
     @Test fun glassIgnoresTransparency() = assertEquals(100, ColorPrefs.read(mapOf("clock_color_mode" to "glass", "clock_glass_clear" to 41)).alpha)
 
+    @Test fun glassFrostDefaultsClear() = assertEquals(0, ColorPrefs.read(mapOf("clock_color_mode" to "glass")).frost)
+
+    @Test fun glassReadsFrost() = assertEquals(40, ColorPrefs.read(mapOf("clock_color_mode" to "glass", "clock_frost" to 40)).frost)
+
+    @Test fun badFrostIsClear() {
+        for (bad in listOf<Any>(-1, 101, "40")) assertEquals(0, ColorPrefs.read(mapOf("clock_color_mode" to "glass", "clock_frost" to bad)).frost)
+    }
+
+    @Test fun frostIsAClockKey() = assertTrue(dev.ntweaks.Keys.isClock("clock_frost"))
+
     @Test fun liquidIsAClockKey() = assertTrue(dev.ntweaks.Keys.isClock("clock_liquid"))
 }

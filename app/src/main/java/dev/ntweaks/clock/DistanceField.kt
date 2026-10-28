@@ -27,6 +27,23 @@ object DistanceField {
         return FloatArray(w * h) { if (f[it] == 0.0) 0f else (sqrt(f[it]).toFloat() - 0.5f).coerceIn(0f, max) }
     }
 
+    /**
+     * Softens [d] (row-major [w]×[h]) in place with two 3-tap box passes each way. A distance transform of a pixel
+     * mask steps one pixel at a time along curves; lit, those steps show as a comb on the rim.
+     */
+    fun smooth(d: FloatArray, w: Int, h: Int) {
+        val tmp = FloatArray(d.size)
+        repeat(2) {
+            for (y in 0 until h) for (x in 0 until w) {
+                val r = y * w
+                tmp[r + x] = (d[r + maxOf(x - 1, 0)] + d[r + x] + d[r + minOf(x + 1, w - 1)]) / 3f
+            }
+            for (y in 0 until h) for (x in 0 until w) {
+                d[y * w + x] = (tmp[maxOf(y - 1, 0) * w + x] + tmp[y * w + x] + tmp[minOf(y + 1, h - 1) * w + x]) / 3f
+            }
+        }
+    }
+
     /** One dimension: [d] = squared distance to the nearest zero of [f], by the lower envelope of parabolas. */
     private fun edt(f: DoubleArray, n: Int, d: DoubleArray, v: IntArray, z: DoubleArray) {
         fun meet(q: Int, p: Int) = ((f[q] + q.toDouble() * q) - (f[p] + p.toDouble() * p)) / (2.0 * (q - p))

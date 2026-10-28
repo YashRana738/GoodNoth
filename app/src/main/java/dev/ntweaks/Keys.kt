@@ -34,11 +34,12 @@ object Keys {
     const val CLOCK_COLOR2 = "clock_color2"             // ARGB int, gradient end
     const val CLOCK_GRADIENT_DIR = "clock_gradient_dir" // vertical | horizontal
     const val CLOCK_LIQUID = "clock_liquid"             // 1..100, liquid glass strength in the "glass" colour mode (default 50)
+    const val CLOCK_FROST = "clock_frost"               // 0..100, how frosted the liquid glass face is (default 0, clear)
     const val PREVIEW_SHIFT = "preview_shift_min"       // Int -1..1, editor only, never committed
     val CLOCK_KEYS = setOf(
         CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_COLOR_AOD,
         CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM,
-        CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_GLASS_CLEAR, CLOCK_GLASS_BLUR, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, CLOCK_LIQUID, PREVIEW_SHIFT,
+        CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_GLASS_CLEAR, CLOCK_GLASS_BLUR, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, CLOCK_LIQUID, CLOCK_FROST, PREVIEW_SHIFT,
     )
 
     private val LAYOUT_KEYS = setOf(CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_WIDTH)

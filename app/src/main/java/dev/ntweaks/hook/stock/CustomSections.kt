@@ -115,8 +115,11 @@ object CustomSections {
         gradient.addView(dir, gapAbove(ctx))
         col.addView(gradient)
 
-        // Liquid glass: clear digits that bend the wallpaper at their edges; Strength sets how wide and how far.
-        val glass = slider(ctx, "Strength", 1, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid }
+        // Liquid glass: clear digits that bend the wallpaper at their edges; Strength sets how wide and how far,
+        // Frost how blurred and milky the face is.
+        val glass = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        glass.addView(slider(ctx, "Strength", 1, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid })
+        glass.addView(slider(ctx, "Frost", 0, 100, 1, "%", Keys.CLOCK_FROST) { ColorPrefs.read(it).frost })
         col.addView(glass, gapAbove(ctx))
 
         refreshers += {

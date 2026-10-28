@@ -39,6 +39,7 @@ object Backdrop {
         }
         val loc = DepthMask.locate(v)
         return BitmapShader(small!!, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            filterMode = BitmapShader.FILTER_MODE_LINEAR // a RuntimeShader input ignores the paint's filtering and samples nearest
             setLocalMatrix(Matrix().apply { setScale(screen.first / small!!.width.toFloat(), screen.second / small!!.height.toFloat()); postTranslate(-loc[0].toFloat(), -loc[1].toFloat()) })
         }
     }

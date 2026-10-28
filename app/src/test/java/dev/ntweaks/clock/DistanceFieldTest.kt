@@ -1,6 +1,7 @@
 package dev.ntweaks.clock
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DistanceFieldTest {
@@ -23,5 +24,45 @@ class DistanceFieldTest {
     @Test fun cornersStaySquare() {
         val d = DistanceField.inside(square(41, 21), 41, 41, 50f)
         assertEquals(d[15 * 41 + 20], d[15 * 41 + 15], 0.01f)
+    }
+
+    @Test fun smoothKeepsAFlatField() {
+        val d = FloatArray(25) { 3f }
+        DistanceField.smooth(d, 5, 5)
+        d.forEach { assertEquals(3f, it, 0.001f) }
+    }
+
+    // A staircase contour: one column one step deeper than its neighbour. Smoothing pulls them together.
+    @Test fun smoothSoftensASteps() {
+        val d = FloatArray(10 * 10) { i -> if (i % 10 < 5) 2f else 3f }
+        DistanceField.smooth(d, 10, 10)
+        assertTrue(d[5 * 10 + 5] - d[5 * 10 + 4] < 0.5f)
+    }
+
+    // Any shape, not just a centred square: every inside pixel matches a brute-force search for the nearest outside one.
+    @Test fun matchesBruteForceOnRandomShapes() {
+        val rnd = java.util.Random(7)
+        repeat(20) {
+            val w = 5 + rnd.nextInt(30); val h = 5 + rnd.nextInt(60)
+            val cov = FloatArray(w * h) { i -> if (i % w == 0 || i / w == 0 || rnd.nextInt(5) > 0) 0f.let { z -> if (i % w == 0 || i / w == 0) z else 1f } else 0f }
+            val d = DistanceField.inside(cov, w, h, 1000f)
+            for (i in cov.indices) {
+                if (cov[i] < 0.5f) { assertEquals(0f, d[i], 0f); continue }
+                var best = Double.MAX_VALUE
+                for (j in cov.indices) if (cov[j] < 0.5f) {
+                    val dx = (i % w - j % w).toDouble(); val dy = (i / w - j / w).toDouble()
+                    best = minOf(best, dx * dx + dy * dy)
+                }
+                assertEquals("pixel $i of ${w}x$h", Math.sqrt(best).toFloat() - 0.5f, d[i], 0.001f)
+            }
+        }
+    }
+
+    // A tall solid bar with outside only at the very top and bottom rows and the left column, like a stem.
+    @Test fun tallStemHasDepth() {
+        val w = 12; val h = 200
+        val cov = FloatArray(w * h) { i -> if (i % w == 0 || i / w == 0 || i / w == h - 1) 0f else 1f }
+        val d = DistanceField.inside(cov, w, h, 1000f)
+        assertEquals(5.5f, d[100 * w + 6], 0.001f)
     }
 }

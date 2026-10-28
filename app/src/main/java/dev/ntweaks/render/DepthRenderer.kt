@@ -80,7 +80,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
         val rc = node.beginRecording(w, h)
         drawDigits(rc, w, h, s, Ink.Solid(-1), depth)
         node.endRecording()
-        node.setRenderEffect(GlassShader.effect(g.params, g.content, g.lightDeg, depth.maxPx, density))
+        node.setRenderEffect(GlassShader.effect(g.params, g.content, g.lightDeg, g.frost, depth.maxPx, density))
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), fadePaint.apply { alpha = (fade * 255).toInt() })
         canvas.drawRenderNode(node)
         canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), clipPaint)
