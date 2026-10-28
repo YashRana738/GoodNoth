@@ -1,12 +1,13 @@
 package dev.ntweaks.render
 
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import dev.ntweaks.clock.DigitAnim
 
 /** Draws one changing character inside its slot for the slide / fade / roll / blur minute animations. */
 internal object DigitPainter {
+    const val SMEAR_TAPS = 7
+
     /**
      * [draw] paints a character at a vertical offset with an alpha factor. While [progress] < 1 the old
      * character [from] leaves and [to] arrives; the slot [left]..[right] x 0..[height] clips both.
@@ -22,13 +23,24 @@ internal object DigitPainter {
         when (anim) {
             "fade" -> { draw(from, 0f, 1 - progress); draw(to, 0f, progress) }
             "blur" -> {
+                // A soft sideways smear of faint copies, not a BlurMaskFilter: that blurs the glyph at its text size and
+                // the digit is drawn stretched (8x and more on a tall clock), so the blur showed as a hard-edged box.
+                // Sideways, into the gap between digits: they fill the clock's height, so up or down would be cut off.
                 val step = DigitAnim.blur(progress)
-                // In the glyph's own units: the digit is drawn stretched (8x and more on a tall clock), and so is its blur.
-                val r = step.radius * paint.textSize
-                paint.maskFilter = if (r >= 0.5f) BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL) else null
-                if (step.oldAlpha > 0f) draw(from, 0f, step.oldAlpha)
-                if (step.newAlpha > 0f) draw(to, 0f, step.newAlpha)
-                paint.maskFilter = null
+                val r = step.radius * (right - left)
+                val taps = if (r < 1f) 1 else SMEAR_TAPS
+                val ink = base / 255f
+                for ((ch, alpha) in listOf(from to step.oldAlpha, to to step.newAlpha)) {
+                    if (alpha <= 0f || ink <= 0f) continue
+                    // Each copy so that all of them overlapping add up to the ink's own alpha (see-through ink stays so).
+                    val each = (1 - Math.pow(1.0 - ink * alpha, 1.0 / taps).toFloat()) / ink
+                    for (i in 0 until taps) {
+                        canvas.save()
+                        canvas.translate(if (taps == 1) 0f else r * (2f * i / (taps - 1) - 1), 0f)
+                        draw(ch, 0f, each)
+                        canvas.restore()
+                    }
+                }
             }
             "roll" -> { draw(from, progress * height, 1f); draw(to, (progress - 1) * height, 1f) } // odometer: down
             else -> { draw(from, -progress * height, 1f); draw(to, (1 - progress) * height, 1f) } // slide: up

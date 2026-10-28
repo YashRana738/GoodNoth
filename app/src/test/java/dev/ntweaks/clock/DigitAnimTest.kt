@@ -25,11 +25,11 @@ class DigitAnimTest {
     @Test fun blurStartsSharpOld() = assertEquals(BlurStep(0f, 1f, 0f), DigitAnim.blur(0f))
     @Test fun blurEndsSharpNew() = assertEquals(BlurStep(0f, 0f, 1f), DigitAnim.blur(1f))
 
-    @Test fun blurMidpointMostBlurredBothShown() = assertEquals(BlurStep(0.08f, 1f, 1f), DigitAnim.blur(0.5f))
+    @Test fun blurMidpointMostBlurredBothShown() = assertEquals(BlurStep(0.1f, 1f, 1f), DigitAnim.blur(0.5f))
 
     @Test fun blurQuarterHalfBlurredOldOnly() {
         val s = DigitAnim.blur(0.25f)
-        assertEquals(0.04f, s.radius, 1e-4f) // half the peak
+        assertEquals(0.05f, s.radius, 1e-4f) // half the peak
         assertEquals(1f, s.oldAlpha, 1e-4f)
         assertEquals(0f, s.newAlpha, 1e-4f)
     }

@@ -24,6 +24,10 @@ import java.util.WeakHashMap
 object PreviewDate {
     private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
     private val views: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
+    private val widths = WeakHashMap<View, Float>()
+
+    /** How wide [v]'s line (prefix, date, alarm) was last drawn; Nothing centres it in the view. */
+    fun width(v: View): Float? = widths[v]
     private var fonts: FontLoader? = null
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
@@ -35,6 +39,15 @@ object PreviewDate {
         val top = cl.loadClass("$VIEWS.TopAreaView")
         val date = top.getDeclaredField("r").apply { isAccessible = true }
         val paint = top.getDeclaredField("L").apply { isAccessible = true }
+        val (prefix, alarm) = listOf("q", "s").map { top.getDeclaredField(it).apply { isAccessible = true } }
+        val (gap, alarmGap) = listOf("A", "B").map { top.getDeclaredField(it).apply { isAccessible = true } }
+        val icon = top.getDeclaredField("E").apply { isAccessible = true }
+        // As onDraw sums it: prefix, gap, date and, with an alarm, its icon and time.
+        fun width(v: View, p: Paint): Float {
+            val a = alarm.get(v) as String?
+            return p.measureText(prefix.get(v) as String? ?: "") + gap.getFloat(v) + p.measureText(date.get(v) as String) +
+                if (a.isNullOrEmpty()) 0f else (icon.get(v) as android.graphics.Rect).width() + p.measureText(a) + 2 * alarmGap.getFloat(v)
+        }
         m.hook(top.getDeclaredMethod("onDraw", Canvas::class.java)).intercept { chain ->
             val v = chain.thisObject as View
             views += v
@@ -53,6 +66,7 @@ object PreviewDate {
                 p.typeface = (fonts ?: FontLoader(m, v.context).also { fonts = it }).typeface(c.font, c.weight)
             }
             p.color = DateHook.color(v.context, color, all)
+            widths[v] = width(v, p)
             try { chain.proceed() } finally {
                 date.set(v, original)
                 p.textSize = size

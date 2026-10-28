@@ -190,7 +190,8 @@ object BoxGestures {
     private fun clockFrame(): Pair<Mode, Frame>? {
         val (mode, box) = EditorBox.frame() ?: return null
         val whole = ClockBox.frame(box, ClockBox.read(StockEditor.draft.all, mode))
-        return mode to (EditorBox.clock()?.let(FaceDrawHook::tallest)?.takeIf { it < whole.h }?.let { whole.copy(b = whole.t + it) } ?: whole)
+        // Worked out for this layout, not the last warp: that lags a change (Reset size) by a frame or more.
+        return mode to (EditorBox.clock()?.let { FaceDrawHook.reach(it, whole) }?.takeIf { it < whole.h }?.let { whole.copy(b = whole.t + it) } ?: whole)
     }
 
     /** The part of the preview at screen ([x], [y]): the date row or the clock; null elsewhere. */
@@ -205,9 +206,10 @@ object BoxGestures {
 
     /**
      * On the box's border view [v]: the clock's dashed outline while dragging; with the custom clock page open, the
-     * date and the clock boxed (the one whose settings show, solid) to tap; and the clock's corners kept from the back gesture.
+     * date and the clock boxed (the one whose settings show, solid) to tap, inside Nothing's border ([edge], in [v]);
+     * and the clock's corners kept from the back gesture.
      */
-    fun drawOn(v: View, canvas: Canvas) {
+    fun drawOn(v: View, canvas: Canvas, edge: Rect?) {
         val (mode, f) = clockFrame() ?: return
         val at = ClockLayoutHook.resting(v)
         val density = v.resources.displayMetrics.density
@@ -216,11 +218,15 @@ object BoxGestures {
             dashed.pathEffect = if (solid) null else DashPathEffect(floatArrayOf(6 * density, 4 * density), 0f)
             canvas.drawRoundRect(fr.l - at[0], fr.t - at[1], fr.r - at[0], fr.b - at[1], 12 * density, 12 * density, dashed)
         }
-        if (outline == mode) box(f, solid = false)
+        // The clock may span the screen, wider than Nothing draws its border.
+        val inset = 4 * density
+        val left = (edge?.left ?: Int.MIN_VALUE / 2) + at[0] + inset
+        val right = (edge?.right ?: Int.MAX_VALUE / 2) + at[0] - inset
+        fun Frame.inside() = Frame(maxOf(l, left), t, minOf(r, right), b)
+        if (outline == mode) box(f.inside(), solid = false)
         else if (ClockSheet.isOpen()) {
-            val inset = 4 * density
-            EditorBox.date()?.let { box(Frame(it.l + inset, it.t, it.r - inset, it.b), ClockSheet.focus == ClockSheet.Part.DATE) }
-            box(Frame(f.l + inset, f.t, f.r - inset, f.b), ClockSheet.focus == ClockSheet.Part.CLOCK)
+            EditorBox.date()?.let { box(it.inside(), ClockSheet.focus == ClockSheet.Part.DATE) }
+            box(f.inside(), ClockSheet.focus == ClockSheet.Part.CLOCK)
         }
         val l = f.l - at[0]; val t = f.t - at[1]; val r = f.r - at[0]; val b = f.b - at[1]
         val reach = (CORNER_DP * density).toInt()

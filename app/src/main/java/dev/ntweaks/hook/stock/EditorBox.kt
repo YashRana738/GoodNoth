@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.view.View
 import android.view.animation.PathInterpolator
+import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockBox
 import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.ClockSettings.Mode
@@ -57,9 +58,13 @@ object EditorBox {
             }
         }
 
+        // The border and BoxGestures' outlines read the draft: redraw them when it changes (Reset size, say).
+        StockEditor.draft.registerOnSharedPreferenceChangeListener { _, key -> if (Keys.isClock(key)) redrawBorder() }
+
         // The border is drawn to height `t` (set by ClockHostEditBorderView.d); ours while the custom clock shows.
         val border = cl.loadClass("$VIEWS.ClockHostEditBorderView")
         val height = border.getDeclaredField("t").apply { isAccessible = true }
+        val drawable = border.getDeclaredField("s").apply { isAccessible = true }
         m.hook(border.getDeclaredMethod("onDraw", Canvas::class.java)).intercept { chain ->
             val v = chain.thisObject as View
             if (shown == null || bottom == 0f) return@intercept chain.proceed()
@@ -68,7 +73,7 @@ object EditorBox {
             val reach = frame()?.let { (mode, box) -> reach(box, ClockBox.read(StockEditor.draft.all, mode)) } ?: bottom
             height.set(v, (reach - ClockLayoutHook.resting(v)[1]).toInt())
             try { chain.proceed() } finally { height.set(v, nothing) }
-            BoxGestures.drawOn(v, chain.getArg(0) as Canvas)
+            BoxGestures.drawOn(v, chain.getArg(0) as Canvas, (drawable.get(v) as android.graphics.drawable.Drawable?)?.bounds)
             null
         }
 
@@ -115,12 +120,15 @@ object EditorBox {
         return FaceDrawHook.reach(c, f.copy(b = box.b))?.let { minOf(box.b, f.t + it) } ?: box.b
     }
 
-    /** The preview's date row on screen, while it shows the custom clock. */
+    /** The preview's date on screen, around its text (the row spans the preview), while it shows the custom clock. */
     fun date(): Frame? {
         val h = host?.get()?.takeIf { shown != null } ?: return null
         val d = h.findViewById<View>(NtViews.id(h.context, "top_area"))?.takeIf { it.isLaidOut && it.isShown } ?: return null
         val at = ClockLayoutHook.resting(d)
-        return Frame(at[0].toFloat(), at[1].toFloat(), (at[0] + d.width).toFloat(), (at[1] + d.height).toFloat())
+        val row = Frame(at[0].toFloat(), at[1].toFloat(), (at[0] + d.width).toFloat(), (at[1] + d.height).toFloat())
+        val half = (PreviewDate.width(d)?.takeIf { it > 0f } ?: return row) / 2 + 12 * h.resources.displayMetrics.density
+        val mid = at[0] + d.width / 2f
+        return row.copy(l = maxOf(row.l, mid - half), r = minOf(row.r, mid + half))
     }
 
     /** The custom clock's view in the editor preview. */

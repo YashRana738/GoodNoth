@@ -32,14 +32,13 @@ object FaceDrawHook {
         var warpKey: WarpKey? = null
         var pendingKey: WarpKey? = null
         var observer: android.view.ViewTreeObserver? = null // where watchMoves listens
-        var reachKey: Any? = null // reach()'s last question and answer: the editor asks it every frame of a drag
-        var reach: Int? = null
+        // reach()'s last few answers: the editor asks for the clock's frame and the box's every frame of a drag.
+        val reach = object : LinkedHashMap<List<Any?>, Int>() {
+            override fun removeEldestEntry(e: MutableMap.MutableEntry<List<Any?>, Int>) = size > 4
+        }
     }
 
     private val states = WeakHashMap<View, ViewState>()
-
-    /** Clock [v]'s tallest digit as last warped, or null before a warp. */
-    fun tallest(v: View): Int? = states[v]?.renderer?.tallest()
 
     /** How tall [v]'s tallest digit would be in frame [f] on screen (its bottom the most room there is); null before it drew. */
     fun reach(v: View, f: Frame): Int? {
@@ -48,10 +47,9 @@ object FaceDrawHook {
         val text = st.shown ?: return null
         val l = f.l.toInt(); val t = f.t.toInt(); val h = f.h.toInt()
         val key = listOf(l, t, f.w.toInt(), h, text, r, DepthMask.maskKey(v))
-        if (key == st.reachKey) return st.reach
-        st.reachKey = key
-        return r.heights(f.w.toInt(), h, text) { x0, x1 -> DepthMask.subjectTop(v, l + x0, l + x1, t, t + h)?.minus(t) }.max()
-            .also { st.reach = it }
+        return st.reach.getOrPut(key) {
+            r.heights(f.w.toInt(), h, text) { x0, x1 -> DepthMask.subjectTop(v, l + x0, l + x1, t, t + h)?.minus(t) }.max()
+        }
     }
     private var fonts: FontLoader? = null
     private var loggedFailure = false

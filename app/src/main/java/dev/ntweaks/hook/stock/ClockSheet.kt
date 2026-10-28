@@ -101,11 +101,21 @@ object ClockSheet {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN && b != null && b.isShown && b.canScrollVertically(-1) && over(b, e)) {
                     noIntercept.setBoolean(chain.thisObject, true)
                 }
-                // With our page open, a touch on the preview's date or clock goes to the preview (BoxGestures), not to closing the sheet.
-                if (e.actionMasked == MotionEvent.ACTION_DOWN && isOpen() && BoxGestures.partAt(e.rawX, e.rawY) != null) {
-                    noIntercept.setBoolean(chain.thisObject, true)
-                }
             }
+        }
+
+        // With our page open, a touch on the preview's date or clock goes to the preview (BoxGestures), not to closing
+        // the sheet. The sheet's own k sets the flag from Nothing's clock view first, then its base class reads it.
+        m.hook(cl.loadClass("com.android.launcher3.views.e").getDeclaredMethod("k", MotionEvent::class.java)).intercept { chain ->
+            val e = chain.getArg(0) as MotionEvent
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && isOpen() && BoxGestures.partAt(e.rawX, e.rawY) != null) {
+                noIntercept.setBoolean(chain.thisObject, true)
+            }
+            chain.proceed()
+        }
+        // Dismissed (a tap or drag outside): the preview's part boxes go with it.
+        m.hook(cl.loadClass("$VIEWS.ClockPickerBottomSheet").getDeclaredMethod("onDetachedFromWindow")).intercept { chain ->
+            chain.proceed().also { focus = null; EditorBox.redrawBorder() }
         }
 
         StockEditor.expandListeners += { refresh() }

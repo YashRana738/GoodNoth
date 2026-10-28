@@ -1,6 +1,6 @@
 package dev.ntweaks.clock
 
-/** One frame of the blur animation: the blur radius as a fraction of the text size, and each digit's alpha. */
+/** One frame of the blur animation: how far the digit smears sideways, as a fraction of its width, and each digit's alpha. */
 data class BlurStep(val radius: Float, val oldAlpha: Float, val newAlpha: Float)
 
 /** Minute-change animation for NTweaks' faces: which digits move, and how far along they are. */
@@ -24,7 +24,7 @@ object DigitAnim {
         )
     }
 
-    private const val BLUR_MAX = 0.08f
+    private const val BLUR_MAX = 0.1f
     private const val SWAP = 0.15f // each digit's fade, either side of the midpoint
 
     /** 0..1 progress [elapsedMs] into the animation, decelerating; finished at once when dozing or [anim] is none. */
