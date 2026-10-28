@@ -1,7 +1,7 @@
 package dev.ntweaks.clock
 
-/** One frame of the blur animation: which digit shows, its blur radius as a fraction of its height, its alpha. */
-data class BlurStep(val showNew: Boolean, val radius: Float, val alpha: Float)
+/** One frame of the blur animation: the blur radius as a fraction of the digit's height, and each digit's alpha. */
+data class BlurStep(val radius: Float, val oldAlpha: Float, val newAlpha: Float)
 
 /** Minute-change animation for NTweaks' faces: which digits move, and how far along they are. */
 object DigitAnim {
@@ -11,12 +11,21 @@ object DigitAnim {
     fun changed(old: String?, new: String): Set<Int> =
         new.indices.filter { new[it] != ':' && (old == null || old.length != new.length || old[it] != new[it]) }.toSet()
 
-    /** iOS-style: the old digit blurs out and fades over the first half, the new one blurs back in over the second. */
-    fun blur(progress: Float): BlurStep =
-        if (progress < 0.5f) (progress / 0.5f).let { BlurStep(false, BLUR_MAX * it, 1 - it) }
-        else ((progress - 0.5f) / 0.5f).let { BlurStep(true, BLUR_MAX * (1 - it), it) }
+    /**
+     * The old digit blurs, the two swap while blurred, the new one sharpens. Neither fades out on its own: the new
+     * digit is fully in before the old one starts to go, so the slot is never empty.
+     */
+    fun blur(progress: Float): BlurStep {
+        val p = progress.coerceIn(0f, 1f)
+        return BlurStep(
+            radius = BLUR_MAX * (1 - Math.abs(p - 0.5f) * 2),
+            oldAlpha = (1 - (p - 0.5f) / SWAP).coerceIn(0f, 1f),
+            newAlpha = ((p - (0.5f - SWAP)) / SWAP).coerceIn(0f, 1f),
+        )
+    }
 
-    private const val BLUR_MAX = 0.35f
+    private const val BLUR_MAX = 0.12f
+    private const val SWAP = 0.15f // each digit's fade, either side of the midpoint
 
     /** 0..1 progress [elapsedMs] into the animation, decelerating; finished at once when dozing or [anim] is none. */
     fun progress(elapsedMs: Long, dozing: Boolean, anim: String): Float {

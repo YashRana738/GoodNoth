@@ -135,7 +135,8 @@ object FaceDrawHook {
                 if (view == null || states[view]?.observer !== vto) { if (vto.isAlive) vto.removeOnPreDrawListener(this); return true }
                 val key = states[view]?.warpKey ?: return true
                 val loc = rest(view)
-                if (key.movedTo(loc[0], loc[1])) view.invalidate()
+                val mask = DepthMask.maskKey(view) ?: Triple(0, 0, 0) // the editor pans the subject under a still clock
+                if (key.movedTo(loc[0], loc[1]) || mask != Triple(key.maskId, key.maskX, key.maskY)) view.invalidate()
                 return true
             }
         })

@@ -26,7 +26,7 @@ import java.util.WeakHashMap
 /**
  * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile.
  * Tapping it once selects it; tapping it while selected opens its options over the stock sections: Expand clock area,
- * Static / Dynamic, then [sections] ([CustomSections]).
+ * Static / Dynamic, then [CustomSections], in Style and Settings tabs.
  */
 object ClockSheet {
     private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
@@ -43,10 +43,6 @@ object ClockSheet {
     private val pencils = WeakHashMap<View, Pencil>()
     private var nothingOrder: List<String?> = emptyList() // clock ids as Nothing lists them
     private var shownOrder: List<String?> = emptyList() // as shown, the custom clock first
-
-    /** The custom clock's settings, below Expand clock area. */
-    var sections: LinearLayout? = null
-        private set
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val list = cl.loadClass("$VIEWS.ClockSnapshotListView")
@@ -98,6 +94,9 @@ object ClockSheet {
         StockEditor.expandListeners += { refresh() }
     }
 
+    /** Whether the clock sheet is up. */
+    fun isOpen() = page?.get()?.isAttachedToWindow == true
+
     private fun over(v: View, e: MotionEvent) = android.graphics.Rect().let { v.getGlobalVisibleRect(it) && it.contains(e.rawX.toInt(), e.rawY.toInt()) }
 
     private fun decorate(tile: View, custom: Boolean) {
@@ -147,15 +146,27 @@ object ClockSheet {
 
         val pad = NtViews.dp(ctx, 24)
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, 0, pad, pad) }
+        val (style, date) = CustomSections.build(ctx, m)
+        val settings = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         expandRow = NtViews.switchRow(ctx, "Expand clock area", "Turn on to expand the clock area and hide widgets.",
             StockEditor.expand != 0) { on -> StockEditor.setExpand(if (on) lastMode else 0) }
-        column.addView(expandRow)
+        settings.addView(expandRow)
         modes = NtViews.options(ctx, listOf("Static", "Dynamic"), perRow = 2) { i -> lastMode = i + 1; StockEditor.setExpand(i + 1) }
-        column.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
-        column.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
+        settings.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
+        settings.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
             "and gives up height when notifications need the room.").also { modesTip = WeakReference(it) })
-        sections = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(CustomSections.build(ctx, m)) }
-        column.addView(sections)
+        settings.addView(date)
+        val panes = listOf(style, settings)
+        lateinit var tabs: LinearLayout
+        tabs = NtViews.options(ctx, listOf("Style", "Settings"), perRow = 2) { i ->
+            NtViews.select(tabs, i)
+            panes.forEachIndexed { k, p -> p.visibility = if (k == i) View.VISIBLE else View.GONE }
+            (body as? ScrollView)?.scrollTo(0, 0)
+        }
+        NtViews.select(tabs, 0)
+        settings.visibility = View.GONE
+        column.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = NtViews.dp(ctx, 4) })
+        panes.forEach(column::addView)
         body = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE

@@ -12,13 +12,17 @@ import java.lang.ref.WeakReference
 
 /**
  * The wallpaper subject as Nothing cut it out for its depth effect. On the lock screen: an ImageView of the
- * subject (transparent elsewhere) laid over it by NTDepthEffectWallpaperController.
+ * subject (transparent elsewhere) laid over it by NTDepthEffectWallpaperController. In Nothing's editor: the
+ * `wallpaper_depth_image` SubsamplingScaleImageView over the preview, which pans and zooms with the wallpaper.
  */
 object DepthMask {
     private var controller: WeakReference<Any>? = null
     private lateinit var viewField: java.lang.reflect.Field
     private var source: Bitmap? = null
     private var pixels: Bitmap? = null // software copy: the decoded bitmap may be HARDWARE, which can't be read
+
+    /** The subject bitmap and its display -> bitmap mapping: bx = x * sx + tx, by = y * sy + ty. */
+    private class Layer(val bmp: Bitmap, val sx: Float, val tx: Float, val sy: Float, val ty: Float, val key: Triple<Int, Int, Int>)
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val c = cl.loadClass("com.nothing.wallpaper.NTDepthEffectWallpaperController")
@@ -32,29 +36,53 @@ object DepthMask {
     fun locate(v: View): IntArray = IntArray(2).also(v::getLocationOnScreen)
 
     /** Identity and display position of the subject layer [v] would warp around; changes mean measure again. */
-    fun maskKey(v: View): Triple<Int, Int, Int>? {
-        val view = controller?.get()?.let { viewField.get(it) as ImageView? } ?: return null
-        val bmp = (view.drawable as? BitmapDrawable)?.bitmap ?: return null
-        val loc = IntArray(2).also(view::getLocationOnScreen)
-        return Triple(System.identityHashCode(bmp), loc[0], loc[1])
-    }
+    fun maskKey(v: View): Triple<Int, Int, Int>? = layer(v, read = false)?.key
 
     /**
      * Display y where the subject first appears in [fromY, toY) within display columns [x0, x1) for clock [v];
      * null if none. [toY] is the clock's bottom: a digit can't grow past it, so nothing lower is read.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun subjectTop(v: View, x0: Int, x1: Int, fromY: Int, toY: Int): Int? {
+        val l = layer(v, read = true) ?: return null
+        return firstOpaque(l.bmp, l.sx, l.tx, l.sy, l.ty, x0, x1, fromY, toY)
+    }
+
+    private fun layer(v: View, read: Boolean): Layer? = lockScreen(read) ?: editor(v, read)
+
+    private fun lockScreen(read: Boolean): Layer? {
         val view = controller?.get()?.let { viewField.get(it) as ImageView? } ?: return null
-        val bmp = readable((view.drawable as? BitmapDrawable)?.bitmap ?: return null, view)
+        val src = (view.drawable as? BitmapDrawable)?.bitmap ?: return null
         val loc = IntArray(2).also(view::getLocationOnScreen)
+        val key = Triple(System.identityHashCode(src), loc[0], loc[1])
+        val bmp = if (read) readable(src, view) else src
         // FIT_XY (what Nothing uses) stretches the bitmap over the view; other scale types go through imageMatrix.
         val m = FloatArray(9)
         if (view.scaleType == ImageView.ScaleType.FIT_XY) {
             m[Matrix.MSCALE_X] = bmp.width / view.width.toFloat(); m[Matrix.MSCALE_Y] = bmp.height / view.height.toFloat()
         } else Matrix().also { view.imageMatrix.invert(it) }.getValues(m)
         val sx = m[Matrix.MSCALE_X]; val sy = m[Matrix.MSCALE_Y]
-        return firstOpaque(bmp, sx, m[Matrix.MTRANS_X] - loc[0] * sx, sy, m[Matrix.MTRANS_Y] - loc[1] * sy, x0, x1, fromY, toY)
+        return Layer(bmp, sx, m[Matrix.MTRANS_X] - loc[0] * sx, sy, m[Matrix.MTRANS_Y] - loc[1] * sy, key)
+    }
+
+    // SubsamplingScaleImageView's own fields (the library keeps its names): source = (view - vTranslate) / scale.
+    private var ssiv: List<java.lang.reflect.Field>? = null
+
+    /** The editor's subject, while its depth preview shows over clock [v]'s preview. */
+    private fun editor(v: View, read: Boolean): Layer? {
+        val id = v.resources.getIdentifier("wallpaper_depth_image", "id", "com.nothing.wallpaper").takeIf { it != 0 } ?: return null
+        val view = v.rootView.findViewById<View>(id)?.takeIf { it.isShown } ?: return null
+        val (bitmapF, scaleF, transF) = ssiv ?: generateSequence<Class<*>>(view.javaClass) { it.superclass }
+            .first { it.name == "com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView" }
+            .let { c -> listOf("bitmap", "scale", "vTranslate").map { c.getDeclaredField(it).apply { isAccessible = true } } }
+            .also { ssiv = it }
+        val src = bitmapF.get(view) as Bitmap? ?: return null
+        val scale = scaleF.getFloat(view).takeIf { it > 0f } ?: return null
+        val t = transF.get(view) as android.graphics.PointF? ?: return null
+        val loc = IntArray(2).also(view::getLocationOnScreen)
+        val key = Triple(System.identityHashCode(src) xor scale.toBits(), Math.round(loc[0] + t.x), Math.round(loc[1] + t.y))
+        val bmp = if (read) readable(src, view) else src
+        val s = 1f / scale
+        return Layer(bmp, s, -(loc[0] + t.x) * s, s, -(loc[1] + t.y) * s, key)
     }
 
     /**
@@ -76,13 +104,11 @@ object DepthMask {
         return if (best < bottom) ((best - ty) / sy).toInt() else null
     }
 
-    private fun readable(b: Bitmap, view: ImageView): Bitmap {
+    private fun readable(b: Bitmap, view: View): Bitmap {
         if (b !== source) {
             source = b
             val loc = IntArray(2).also(view::getLocationOnScreen)
-            val mv = FloatArray(9).also(view.imageMatrix::getValues)
-            Log.i(Keys.TAG, "depth view rect=${loc[0]},${loc[1]},${loc[0] + view.width},${loc[1] + view.height} " +
-                "scaleType=${view.scaleType} matrix=${mv.joinToString(",")} bitmap=${b.width}x${b.height}")
+            Log.i(Keys.TAG, "depth view ${view.javaClass.simpleName} rect=${loc[0]},${loc[1]},${loc[0] + view.width},${loc[1] + view.height} bitmap=${b.width}x${b.height}")
             pixels = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
         }
         return pixels!!

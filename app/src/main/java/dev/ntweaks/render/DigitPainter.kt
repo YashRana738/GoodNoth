@@ -25,7 +25,8 @@ internal object DigitPainter {
                 val step = DigitAnim.blur(progress)
                 val r = step.radius * height
                 paint.maskFilter = if (r >= 0.5f) BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL) else null
-                draw(if (step.showNew) to else from, 0f, step.alpha)
+                if (step.oldAlpha > 0f) draw(from, 0f, step.oldAlpha)
+                if (step.newAlpha > 0f) draw(to, 0f, step.newAlpha)
                 paint.maskFilter = null
             }
             "roll" -> { draw(from, progress * height, 1f); draw(to, (progress - 1) * height, 1f) } // odometer: down

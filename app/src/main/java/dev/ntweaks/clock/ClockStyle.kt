@@ -2,16 +2,18 @@ package dev.ntweaks.clock
 
 import dev.ntweaks.Keys
 
-/** Where a clock font comes from: NTweaks' assets, /system/fonts, or a file the user imported. */
+/** Where a clock font comes from: NTweaks' assets, /system/fonts, a file the user imported, or Nothing's wallpaper app. */
 sealed interface FontSpec {
     data class Bundled(val name: String) : FontSpec
     data class System(val file: String) : FontSpec
     data class Imported(val name: String) : FontSpec
+    data class Stock(val file: String) : FontSpec // assets/fonts of Nothing's wallpaper app, used by its stock faces
 
     fun encode(): String = when (this) {
         is Bundled -> "bundled:$name"
         is System -> "system:$file"
         is Imported -> "file:$name"
+        is Stock -> "stock:$file"
     }
 
     companion object {
@@ -23,6 +25,7 @@ sealed interface FontSpec {
                 "bundled" -> Bundled(value)
                 "system" -> System(value)
                 "file" -> Imported(value)
+                "stock" -> Stock(value)
                 else -> DEFAULT
             }
         }

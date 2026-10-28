@@ -14,6 +14,17 @@ import java.io.FileOutputStream
 object FontImport {
     const val PREFIX = "font_"
     val BUNDLED = listOf("InterTight", "Outfit", "Manrope").map(FontSpec::Bundled)
+    const val STOCK_PKG = "com.nothing.wallpaper"
+
+    private val STOCK_NAMES = mapOf("nsegments_1_vf.otf" to "Segments", "space_age.ttf" to "Space Age")
+    private val NOTHING_SYSTEM = listOf(
+        "NType82-Headline.otf", "NType82-Regular.otf", "Ndot-55.otf", "Ndot-57.otf", "NDot55Caps.otf", "Ndot77JPExtended.ttf",
+        "LetteraMonoLL-Regular.otf",
+    )
+
+    /** The fonts Nothing's own clock faces use: two from its wallpaper app, the rest from /system/fonts. */
+    fun nothing(): List<FontSpec> = STOCK_NAMES.keys.map(FontSpec::Stock) +
+        NOTHING_SYSTEM.filter { File("/system/fonts/$it").exists() }.map(FontSpec::System)
 
     fun remoteName(displayName: String?) = PREFIX + (displayName ?: "font.ttf").replace(Regex("[^A-Za-z0-9._-]"), "_")
 
@@ -21,12 +32,13 @@ object FontImport {
         is FontSpec.Bundled -> spec.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
         is FontSpec.System -> spec.file.substringBeforeLast('.')
         is FontSpec.Imported -> spec.name.removePrefix(PREFIX).substringBeforeLast('.')
+        is FontSpec.Stock -> STOCK_NAMES[spec.file] ?: spec.file.substringBeforeLast('.')
     }
 
     fun imported(): List<FontSpec> = App.service?.listRemoteFiles()?.filter { it.startsWith(PREFIX) }?.sorted()?.map(FontSpec::Imported).orEmpty()
 
     fun phone(): List<FontSpec> = File("/system/fonts").list().orEmpty()
-        .filter { (it.endsWith(".ttf") || it.endsWith(".otf")) && !it.startsWith("Noto") && !it.contains("Emoji", true) }
+        .filter { (it.endsWith(".ttf") || it.endsWith(".otf")) && !it.startsWith("Noto") && !it.contains("Emoji", true) && it !in NOTHING_SYSTEM }
         .sorted().map(FontSpec::System)
 
     /** For the app's own font samples; imported fonts come from the app's copy. */
@@ -35,6 +47,7 @@ object FontImport {
             is FontSpec.Bundled -> Typeface.Builder(context.assets, "fonts/${spec.name}.ttf")
             is FontSpec.System -> Typeface.Builder("/system/fonts/${spec.file}")
             is FontSpec.Imported -> Typeface.Builder(File(dir(context), spec.name))
+            is FontSpec.Stock -> Typeface.Builder(context.createPackageContext(STOCK_PKG, 0).assets, "fonts/${spec.file}")
         }.setFontVariationSettings("'wght' $weight").build()
     }.getOrNull()?.takeIf { it != Typeface.DEFAULT }
 

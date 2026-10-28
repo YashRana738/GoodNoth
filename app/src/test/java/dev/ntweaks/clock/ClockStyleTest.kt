@@ -24,6 +24,7 @@ class ClockStyleTest {
         assertEquals(FontSpec.Bundled("Outfit"), FontSpec.parse("bundled:Outfit"))
         assertEquals(FontSpec.System("RobotoFlex-Regular.ttf"), FontSpec.parse("system:RobotoFlex-Regular.ttf"))
         assertEquals(FontSpec.Imported("font_my.ttf"), FontSpec.parse("file:font_my.ttf"))
+        assertEquals(FontSpec.Stock("space_age.ttf"), FontSpec.parse("stock:space_age.ttf"))
         assertEquals(FontSpec.DEFAULT, FontSpec.parse(null))
     }
 
@@ -32,7 +33,7 @@ class ClockStyleTest {
         assertEquals(FontSpec.DEFAULT, FontSpec.parse("bundled:"))
     }
 
-    @Test fun fontSpecRoundTrips() = listOf(FontSpec.Bundled("Manrope"), FontSpec.System("a.otf"), FontSpec.Imported("font_b.ttf"))
+    @Test fun fontSpecRoundTrips() = listOf(FontSpec.Bundled("Manrope"), FontSpec.System("a.otf"), FontSpec.Imported("font_b.ttf"), FontSpec.Stock("nsegments_1_vf.otf"))
         .forEach { assertEquals(it, FontSpec.parse(it.encode())) }
 
     @Test fun blurAnimationAccepted() = assertEquals("blur", ClockStyle.read(mapOf("clock_anim" to "blur")).anim)

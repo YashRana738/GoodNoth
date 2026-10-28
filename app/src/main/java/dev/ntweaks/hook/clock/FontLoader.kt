@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.util.Log
 import dev.ntweaks.Keys
 import dev.ntweaks.clock.FontSpec
+import dev.ntweaks.ui.FontImport
 import io.github.libxposed.api.XposedInterface
 
 /**
@@ -16,6 +17,7 @@ class FontLoader(private val m: XposedInterface?, private val context: Context) 
     private val cache = HashMap<Pair<FontSpec, Int>, Typeface>()
     private val failed = HashSet<FontSpec>()
     private val assets by lazy { context.createPackageContext(Keys.APP_PKG, 0).assets }
+    private val stock by lazy { context.createPackageContext(FontImport.STOCK_PKG, 0).assets }
 
     fun typeface(spec: FontSpec, weight: Int): Typeface = cache.getOrPut(spec to weight) {
         runCatching { load(spec, weight) }.getOrNull()?.takeIf { it != Typeface.DEFAULT } ?: run {
@@ -29,6 +31,7 @@ class FontLoader(private val m: XposedInterface?, private val context: Context) 
         return when (spec) {
             is FontSpec.Bundled -> Typeface.Builder(assets, "fonts/${spec.name}.ttf").setFontVariationSettings(axes).build()
             is FontSpec.System -> Typeface.Builder("/system/fonts/${spec.file}").setFontVariationSettings(axes).build()
+            is FontSpec.Stock -> Typeface.Builder(stock, "fonts/${spec.file}").setFontVariationSettings(axes).build()
             is FontSpec.Imported -> (m ?: return null).openRemoteFile(spec.name).use { pfd ->
                 Typeface.Builder(pfd.fileDescriptor).setFontVariationSettings(axes).build()
             }

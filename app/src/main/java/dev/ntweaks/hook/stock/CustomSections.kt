@@ -30,8 +30,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The custom clock's settings on its page: Colour, Font, Effects and Date, shared by every mode. Each control writes
- * [StockEditor.draft], which the preview follows; every control re-reads the draft when it changes (discard included).
+ * The custom clock's settings on its page, shared by every mode: Colour, Font and Effects ([build]'s style pane) and
+ * Date (its settings pane). Each control writes [StockEditor.draft], which the preview follows; every control re-reads
+ * the draft when it changes (discard included).
  */
 object CustomSections {
     private val DATE_PATTERNS = listOf("", "EEEE d MMMM", "d MMM", "EEE d", "dd/MM", "EEEE")
@@ -42,18 +43,16 @@ object CustomSections {
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshers.forEach { it() } }
     private val handler = Handler(Looper.getMainLooper())
 
-    fun build(ctx: Context, m: XposedInterface): View {
+    /** The style pane and the settings pane's Date section. */
+    fun build(ctx: Context, m: XposedInterface): Pair<View, View> {
         refreshers.clear()
         draft.unregisterOnSharedPreferenceChangeListener(listener)
         draft.registerOnSharedPreferenceChangeListener(listener)
-        return LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            colour(ctx, this)
-            font(ctx, m, this)
-            effects(ctx, this)
-            date(ctx, this)
-            refreshers.forEach { it() }
-        }
+        fun column() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val style = column().apply { colour(ctx, this); font(ctx, m, this); effects(ctx, this) }
+        val settings = column().apply { date(ctx, this) }
+        refreshers.forEach { it() }
+        return style to settings
     }
 
     private fun put(vararg kv: Pair<String, Any>) = put(kv.toMap())
@@ -134,7 +133,7 @@ object CustomSections {
         col.addView(slider(ctx, "Weight", 100, 900, 100, "", Keys.CLOCK_WEIGHT) { ClockStyle.read(it).weight })
         val imported = runCatching { m.listRemoteFiles().filter { it.startsWith(FontImport.PREFIX) }.sorted().map(FontSpec::Imported) }.getOrDefault(emptyList())
         // ponytail: every phone font loads up front; a lazy list if the phone ships many more
-        val specs = FontImport.BUNDLED + imported + FontImport.phone()
+        val specs = FontImport.BUNDLED + FontImport.nothing() + imported + FontImport.phone()
         val loader = FontLoader(m, ctx)
         val tiles = LinearLayout(ctx).apply {
             specs.forEachIndexed { i, spec ->

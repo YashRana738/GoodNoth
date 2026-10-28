@@ -15,7 +15,8 @@ import java.lang.ref.WeakReference
 /**
  * The custom clock's box in Nothing's editor preview, for the staged mode: from under the preview's date to
  * [ClockBox.bottom], as on the lock screen. Nothing's clock border follows it and, while the clock area is expanded,
- * the widget area fades out; both animate when the mode changes. A stock face leaves Nothing's boxes alone.
+ * the widget area fades out; both animate when the mode changes, once the clock sheet (which covers them) has closed.
+ * A stock face leaves Nothing's boxes alone.
  */
 object EditorBox {
     private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
@@ -27,6 +28,8 @@ object EditorBox {
         private set
     private var host: WeakReference<View>? = null // ClockHostEditPreview
     private var bottom = 0f // the box's bottom on screen, animated
+    private var shown: Mode? = null // the mode the preview shows; lags the staged one while the sheet is open
+    private var deferred = false
     private var anim: ValueAnimator? = null
 
     fun install(m: XposedModule, cl: ClassLoader) {
@@ -44,7 +47,7 @@ object EditorBox {
             chain.proceed().also {
                 val h = chain.thisObject as View
                 val need = (bottom - ClockLayoutHook.resting(h)[1]).toInt()
-                if (mode() != null && bottom > 0f && need > h.measuredHeight) setMeasured.invoke(h, h.measuredWidth, need)
+                if (shown != null && bottom > 0f && need > h.measuredHeight) setMeasured.invoke(h, h.measuredWidth, need)
             }
         }
 
@@ -53,13 +56,17 @@ object EditorBox {
         val height = border.getDeclaredField("t").apply { isAccessible = true }
         m.hook(border.getDeclaredMethod("onDraw", Canvas::class.java)).intercept { chain ->
             val v = chain.thisObject as View
-            if (mode() == null || bottom == 0f) return@intercept chain.proceed()
+            if (shown == null || bottom == 0f) return@intercept chain.proceed()
             val nothing = height.get(v)
             height.set(v, (bottom - ClockLayoutHook.resting(v)[1]).toInt())
             try { chain.proceed() } finally { height.set(v, nothing) }
         }
 
-        StockEditor.expandListeners += { update(animate = true) }
+        // A mode picked in the sheet plays once the sheet is gone.
+        m.hook(cl.loadClass("$VIEWS.ClockPickerBottomSheet").getDeclaredMethod("onDetachedFromWindow")).intercept { chain ->
+            chain.proceed().also { if (deferred) { deferred = false; update(animate = true) } }
+        }
+        StockEditor.expandListeners += { if (ClockSheet.isOpen()) deferred = true else update(animate = true) }
     }
 
     private fun mode(): Mode? = ClockSettings.modeFor(StockEditor.expand, face)
@@ -67,7 +74,7 @@ object EditorBox {
     /** The staged mode and its box on screen for a custom clock view [v] in the preview; null elsewhere or for a stock face. */
     fun box(v: View): Pair<Mode, Frame>? {
         val h = host?.get() ?: return null
-        val mode = mode() ?: return null
+        val mode = shown ?: return null
         if (generateSequence(v.parent) { it.parent }.none { it === h }) return null
         val top = top(h) ?: return null
         if (bottom == 0f) bottom = target(h, mode, top)
@@ -85,6 +92,7 @@ object EditorBox {
     private fun update(animate: Boolean) {
         val h = host?.get() ?: return
         val mode = mode()
+        shown = mode
         widgets(h, show = mode?.expanded != true, animate)
         anim?.cancel()
         if (mode == null) { bottom = 0f; return } // Nothing's own border and layout
