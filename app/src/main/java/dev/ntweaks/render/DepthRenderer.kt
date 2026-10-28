@@ -36,19 +36,20 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
         }
     }
 
-    /** The blurred wallpaper behind the clock in its own coordinates, for [Ink.Glass]; set before each draw. */
+    /** The blurred wallpaper behind the clock in its own coordinates, seen through see-through digits; set before each draw. */
     var backdrop: android.graphics.Shader? = null
     private val glassPaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN) }
 
     override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink) {
-        val glass = backdrop?.takeIf { ink is Ink.Glass }
-        // Glass: the digits (any transform) are a mask the backdrop fills, so it lines up with the wallpaper behind.
-        val layer = if (glass != null) canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null) else -1
+        val glass = backdrop
+        if (glass == null) return drawDigits(canvas, w, h, s, ink)
+        // Frosted: the digits (any transform) are a mask the blurred wallpaper fills, lined up with the wallpaper
+        // behind; the see-through colour goes over it.
+        val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
+        drawDigits(canvas, w, h, s, Ink.Solid(-1))
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), glassPaint.apply { shader = glass })
         drawDigits(canvas, w, h, s, ink)
-        if (glass != null) {
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), glassPaint.apply { shader = glass })
-            canvas.restoreToCount(layer)
-        }
+        canvas.restoreToCount(layer)
     }
 
     private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink) {

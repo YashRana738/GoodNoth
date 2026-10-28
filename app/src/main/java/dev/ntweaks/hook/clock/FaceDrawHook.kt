@@ -11,7 +11,6 @@ import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
 import dev.ntweaks.clock.DigitAnim
-import dev.ntweaks.clock.Ink
 import dev.ntweaks.clock.WarpKey
 import dev.ntweaks.render.DepthRenderer
 import dev.ntweaks.render.FaceState
@@ -69,10 +68,11 @@ object FaceDrawHook {
                 val s = FaceState(cal, is24, asleepNow, dark(v), st.doze ?: if (asleepNow) 1f else 0f, st.prev, progress, style.anim)
 
                 val nothing = if (s.regionDark || s.dozing) -1 else -0x1000000
-                val ink = ColorResolver.ink(colors(), nothing, s.regionDark, s.dozing) { monet(v, it) }
+                val colors = colors()
+                val ink = ColorResolver.ink(colors, nothing, s.regionDark, s.dozing) { monet(v, it) }
                 watchMoves(v, st)
                 warpIfSettled(v, st, r, text, cal, asleepNow, style)
-                r.backdrop = if (ink is Ink.Glass) Backdrop.shader(v, ink.blur) else null
+                r.backdrop = if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null
                 r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, ink)
                 if (progress < 1f) v.postInvalidateOnAnimation()
             }

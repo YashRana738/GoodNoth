@@ -17,7 +17,7 @@ class ColorPresetsTest {
     @Test fun oceanSelectedWhenPrefsMatch() {
         val prefs = mapOf(
             Keys.CLOCK_COLOR_MODE to "gradient", Keys.CLOCK_COLOR to 0xFF00C6FF.toInt(),
-            Keys.CLOCK_COLOR2 to 0xFF0072FF.toInt(), Keys.CLOCK_GRADIENT_DIR to "vertical", Keys.CLOCK_ALPHA to 80,
+            Keys.CLOCK_COLOR2 to 0xFF0072FF.toInt(), Keys.CLOCK_GRADIENT_DIR to "vertical", Keys.CLOCK_GLASS_CLEAR to 20,
         )
         assertEquals("ocean", ColorPresets.selected(prefs, presets))
     }

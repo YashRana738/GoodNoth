@@ -12,12 +12,11 @@ import android.os.SystemClock
 import android.view.View
 
 /**
- * The Glass colour's fill: the wallpaper behind the clock, blurred and lightened like frosted glass. In Nothing's
+ * What see-through digits show: the wallpaper behind the clock, blurred like frosted glass. In Nothing's
  * editor it's the preview's own image (it pans and can be a wallpaper not yet applied); elsewhere the lock wallpaper,
  * centre-cropped to the screen as it's shown.
  */
 object Backdrop {
-    private const val FROST = 0x8CFFFFFF.toInt() // white laid over it, so it reads light on any wallpaper
     private var key: Any? = null
     private var small: Bitmap? = null
     private var lock: Bitmap? = null
@@ -79,8 +78,6 @@ object Backdrop {
             w /= 2; h /= 2
             out = Bitmap.createScaledBitmap(out, w, h, true)
         }
-        out = Bitmap.createScaledBitmap(out, screen.first / down, screen.second / down, true).copy(Bitmap.Config.ARGB_8888, true)
-        Canvas(out).drawColor(FROST)
-        return out
+        return Bitmap.createScaledBitmap(out, screen.first / down, screen.second / down, true)
     }
 }

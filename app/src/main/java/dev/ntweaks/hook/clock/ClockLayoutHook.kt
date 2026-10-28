@@ -34,6 +34,7 @@ object ClockLayoutHook {
     private var shown: Frame? = null
     private var modeFrom = Frame(0f, 0f, 0f, 0f)
     private var modeAnim: ValueAnimator? = null
+    private var lastPlaced: String? = null // the last placement logged
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         val setMeasured = View::class.java.getDeclaredMethod("setMeasuredDimension", Int::class.java, Int::class.java).apply { isAccessible = true }
@@ -81,6 +82,9 @@ object ClockLayoutHook {
             if (Math.abs(wanted - wantTarget) > 1) animateWant(wanted)
             result
         }
+        // Nothing lays a 10% black scrim over the whole lock screen (ScrimState.KEYGUARD), dimming the wallpaper.
+        val scrim = cl.loadClass("com.android.systemui.statusbar.phone.ScrimState")
+        m.hook(scrim.getDeclaredMethod("setScrimBehindAlphaKeyguard", Float::class.java)).intercept { chain -> chain.proceed(arrayOf(0f)) }
         val root = cl.loadClass("com.android.systemui.keyguard.ui.view.KeyguardRootView")
         val constraint = cl.loadClass("androidx.constraintlayout.widget.ConstraintLayout")
         m.hook(constraint.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
@@ -164,6 +168,8 @@ object ClockLayoutHook {
         val at = resting(parent)
         v.offsetLeftAndRight(f.l.toInt() - at[0] - v.left)
         v.offsetTopAndBottom(f.t.toInt() - at[1] - v.top)
+        val line = "place ${if (isLockClock(v)) "lock" else "editor"} $mode frame=$f parentAt=${at.toList()} size=${v.width}x${v.height} root=${v.rootView.width}"
+        if (line != lastPlaced) { lastPlaced = line; android.util.Log.d(Keys.TAG, line) }
         // Let the clock draw outside its slot.
         (parent as? ViewGroup)?.clipChildren = false
         (parent.parent as? ViewGroup)?.clipChildren = false

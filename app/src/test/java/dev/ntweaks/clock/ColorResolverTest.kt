@@ -25,12 +25,6 @@ class ColorResolverTest {
     @Test fun recolorRewritesMonochrome() = assertEquals(0x99FF0000.toInt(), ColorResolver.recolor(custom, BLACK, false, false, M_D, M_L))
     @Test fun nonMonochromeUntouched() = assertEquals(0xFF808080.toInt(), ColorResolver.recolor(custom, 0xFF808080.toInt(), true, false, M_D, M_L))
 
-    @Test fun glassIsFrostedWhite() = assertEquals(Ink.Glass(0xD9FFFFFF.toInt()),
-        ColorResolver.ink(ColorPrefs("glass", 0, 100, "follow"), WHITE, true, false) { M_D })
-
-    @Test fun glassFlattensOnAod() = assertEquals(Ink.Solid(0xD9FFFFFF.toInt()),
-        ColorResolver.ink(ColorPrefs("glass", 0, 100, "follow"), WHITE, true, true) { M_D })
-
     @Test fun parseHex() {
         assertEquals(0xFFFF0000.toInt(), ColorResolver.parseHex("#ff0000"))
         assertEquals(0x80FF0000.toInt(), ColorResolver.parseHex("#80FF0000"))

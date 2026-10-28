@@ -84,8 +84,8 @@ object CustomSections {
         refreshers += { NtViews.select(circles, presets.indexOfFirst { it.id == ColorPresets.selected(draft.all, presets) }) }
 
         col.addView(NtViews.caption(ctx, "Custom"))
-        val modes = listOf("custom", "monet", "gradient", "glass")
-        val custom = NtViews.options(ctx, listOf("Solid", "Monet", "Gradient", "Glass"), perRow = 4) { i -> put(Keys.CLOCK_COLOR_MODE to modes[i]) }
+        val modes = listOf("custom", "monet", "gradient")
+        val custom = NtViews.options(ctx, listOf("Solid", "Monet", "Gradient")) { i -> put(Keys.CLOCK_COLOR_MODE to modes[i]) }
         col.addView(custom)
         val solid = colourRow(ctx, "Colour", Keys.CLOCK_COLOR) { it.color }
         col.addView(solid)
@@ -120,17 +120,9 @@ object CustomSections {
             NtViews.select(dir, if (c.vertical) 0 else 1)
         }
 
-        // Glass swaps Opacity for how see-through it is, and adds how blurred the wallpaper is.
-        val opacity = slider(ctx, "Opacity", 0, 100, 1, "%", Keys.CLOCK_ALPHA) { ColorPrefs.read(it).alpha }
-        val clear = slider(ctx, "Transparency", 0, 80, 1, "%", Keys.CLOCK_GLASS_CLEAR) { ColorPrefs.read(it).clear }
-        val blur = slider(ctx, "Blur", 0, 100, 1, "%", Keys.CLOCK_GLASS_BLUR) { ColorPrefs.read(it).blur }
-        listOf(opacity, clear, blur).forEach(col::addView)
-        refreshers += {
-            val glass = ColorPrefs.read(draft.all).mode == "glass"
-            opacity.visibility = shown(!glass)
-            clear.visibility = shown(glass)
-            blur.visibility = shown(glass)
-        }
+        // See-through digits show the wallpaper behind them, blurred.
+        col.addView(slider(ctx, "Transparency", 0, 80, 1, "%", Keys.CLOCK_GLASS_CLEAR) { 100 - ColorPrefs.read(it).alpha })
+        col.addView(slider(ctx, "Blur", 0, 100, 1, "%", Keys.CLOCK_GLASS_BLUR) { ColorPrefs.read(it).blur })
         col.addView(NtViews.caption(ctx, "Always-on display"))
         val aods = listOf("follow", "white")
         val aod = NtViews.options(ctx, listOf("Same colour", "White"), perRow = 2) { i -> put(Keys.CLOCK_COLOR_AOD to aods[i]) }
