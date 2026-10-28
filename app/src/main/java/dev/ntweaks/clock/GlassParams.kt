@@ -3,7 +3,7 @@ package dev.ntweaks.clock
 /**
  * The liquid glass look at a strength: each digit is a glass slab with a flat face and rounded edges. The edge,
  * [bevelPx] wide, bends the wallpaper by up to [amountPx] at the outline and splits it by [dispersion]; the face shows
- * it straight through. A glyph's edge is at most [share] of its own stroke half-width, so thin fonts keep a face. 50 is a short 4dp curved lip bending 3x its width as iOS does, with the pill's 0.5 split; 100 doubles the edge and bend.
+ * it straight through. A glyph's edge is at most [share] of its own stroke half-width, so thin fonts keep a face. 50 is a 5dp chamfer bending up to 3x its width as iOS does, with the pill's 0.5 split; 100 doubles the edge and bend.
  */
 data class GlassParams(val bevelPx: Float, val amountPx: Float, val dispersion: Float, val share: Float = 1f) {
     companion object {
@@ -14,7 +14,7 @@ data class GlassParams(val bevelPx: Float, val amountPx: Float, val dispersion: 
         fun of(strength: Int, density: Float): GlassParams? {
             val s = strength.coerceAtMost(100)
             if (s <= 0) return null
-            return GlassParams(4 * density * s / 50, 12 * density * s / 50, 0.5f, 0.35f * s / 50)
+            return GlassParams(5 * density * s / 50, 15 * density * s / 50, 0.5f, 0.4f * s / 50)
         }
     }
 }

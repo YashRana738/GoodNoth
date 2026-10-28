@@ -21,16 +21,21 @@ object GlassPath {
 }
 
 /**
- * Liquid glass for any shape, after Kyant's glass clock and KernelSU's pill. Each character is a flat glass slab with
- * a short curved lip. The lip is [GlassParams.bevelPx] wide, or less on thin strokes ([GlassParams.share] of the
- * character's own stroke half-width), and bends the wallpaper inward 3x its width, as iOS does. The edge direction
- * comes from a wide ring of depth taps: it turns smoothly round curves and fades out where a stroke's two edges meet.
- * The colours split toward diagonal edges.
+ * Liquid glass for any shape, after the iOS glass clock. Each character is a bevelled glass slab:
+ * - a thin steep wall at the outline;
+ * - a straight chamfer [GlassParams.bevelPx] wide, or narrower on thin strokes ([GlassParams.share] of the
+ *   character's own stroke half-width);
+ * - a sharp crease onto a flat face.
  *
- * Kyant's material: saturation 1.5 and a light white wash. The lip brightens where it faces the light. A thin glint,
- * bleeding softly inward, runs along the walls facing the light (the far wall at half). Frost blurs the wallpaper
- * (done by the caller) and thickens the wash. The depth comes from [GlyphDepth]: true distances, so the lip keeps
- * the font's corners.
+ * The wall bends the wallpaper inward by up to 3x the chamfer's width, as iOS does. The chamfer shifts it by a
+ * constant amount, and at the crease the bending stops at once. The edge direction comes from a wide ring of depth
+ * taps: it turns smoothly round curves and fades out where a stroke's two edges meet. The colours split toward
+ * diagonal edges.
+ *
+ * Kyant's glass-clock material applies: saturation 1.5 and a light white wash. The chamfer is shaded as one tilted
+ * facet. The crease and the outer wall each catch a thin line along the light, the far side at half or dark. Frost
+ * blurs the wallpaper (done by the caller) and thickens the wash. The depth comes from [GlyphDepth]: true
+ * distances, so the bevel keeps the font's corners.
  */
 object GlassShader {
     /** Characters with their own stroke width: HH:mm. */
@@ -71,7 +76,7 @@ half4 main(float2 p) {
     // Outside every glyph (the clip keeps only the font's outline, whose soft edge may sit a pixel past the map's).
     if (depth <= 0.0 && depthAt(p + float2(1.5, 0.0)) + depthAt(p - float2(1.5, 0.0))
             + depthAt(p + float2(0.0, 1.5)) + depthAt(p - float2(0.0, 1.5)) <= 0.0) return half4(0.0);
-    float edge = max(min(bevel, ridgeAt(p.x) * share), 1.0);
+    float edge = max(min(bevel, ridgeAt(p.x) * share), 2.0);
     float reach = max(edge * 0.5, 2.0);
     // For a true distance field the ring gives the unit slope; it cancels to nothing on a ridge.
     float2 g = float2(0.0);
@@ -83,23 +88,30 @@ half4 main(float2 p) {
     g /= 4.0 * reach;
     float slope = length(g);
     float2 n = slope > 0.001 ? -g / slope : float2(0.0);
-    float t = clamp(depth / edge, 0.0, 1.0);
-    float d = circleMap(1.0 - t) * edge * bend * clamp(slope * 2.0, 0.0, 1.0);
+    // The slab's section: a steep rounded wall at the outline, a straight chamfer, then a sharp crease onto the
+    // flat face. The chamfer's constant slope shifts the wallpaper by a constant amount, so the crease is where the
+    // bending stops at once: the crisp inner line that makes it read as cut glass.
+    float wall = min(rim, edge * 0.4);
+    float chamfer = 1.0 - smoothstep(edge - 0.75, edge + 0.75, depth);
+    float steep = circleMap(1.0 - clamp(depth / wall, 0.0, 1.0));
+    float d = (0.35 + 0.65 * steep) * chamfer * edge * bend * clamp(slope * 2.0, 0.0, 1.0);
     float2 s = p - n * d;
     float split = d * dispersion * clamp(abs(n.x * n.y) * 2.0, 0.0, 1.0) * 0.5;
     half3 c = half3(content.eval(s - n * split).r, content.eval(s).g, content.eval(s + n * split).b);
     half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
     c = mix(half3(lum), c, half(saturation));
     c = mix(c, half3(1.0), half(haze));
-    // The curve catches the light: brighter where it faces it (Kyant's glass clock), a faint shade inside the lip.
+    // The chamfer is one tilted facet: lit where it faces the light, shaded where it faces away.
     float facing = dot(n, light);
-    float curve = circleMap(1.0 - t);
-    c *= half(1.0 + 0.5 * curve * max(facing, 0.0));
-    c *= half(1.0 - 0.08 * curve * max(-facing, 0.0));
-    // A thin glint with a soft bleed inward, on the walls along the light; the far wall at half.
-    float wall = pow(max(facing, 0.0), 2.0) + 0.5 * pow(max(-facing, 0.0), 2.0);
-    float glint = 0.65 * (1.0 - smoothstep(0.0, rim * 1.5, depth)) + 0.2 * (1.0 - smoothstep(0.0, rim * 6.0, depth));
-    c += half(wall * glint + 0.06 * (1.0 - smoothstep(0.0, rim, depth)));
+    c *= half(1.0 + chamfer * (0.3 * max(facing, 0.0) - 0.12 * max(-facing, 0.0)));
+    // The crease catches a thin line: bright facing the light, dark facing away.
+    float crease = 1.0 - smoothstep(0.0, rim * 0.6, abs(depth - edge));
+    c += half(crease * (0.1 + 0.35 * max(facing, 0.0)));
+    c *= half(1.0 - crease * 0.2 * max(-facing, 0.0));
+    // A thin glint on the outer wall along the light; the far wall at half.
+    float side = pow(max(facing, 0.0), 2.0) + 0.5 * pow(max(-facing, 0.0), 2.0);
+    float glint = 0.65 * (1.0 - smoothstep(0.0, rim * 1.5, depth)) + 0.15 * (1.0 - smoothstep(0.0, rim * 4.0, depth));
+    c += half(side * glint + 0.06 * (1.0 - smoothstep(0.0, rim, depth)));
     return half4(clamp(c, 0.0, 1.0), 1.0);
 }
 """
