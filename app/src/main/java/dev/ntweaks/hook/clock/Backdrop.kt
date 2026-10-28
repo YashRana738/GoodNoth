@@ -17,7 +17,6 @@ import android.view.View
  * centre-cropped to the screen as it's shown.
  */
 object Backdrop {
-    private const val DOWN = 24 // screen px per backdrop px: the downscale is the blur
     private const val FROST = 0x8CFFFFFF.toInt() // white laid over it, so it reads light on any wallpaper
     private var key: Any? = null
     private var small: Bitmap? = null
@@ -25,19 +24,23 @@ object Backdrop {
     private var lockId = Int.MIN_VALUE
     private var lockChecked = 0L
 
-    /** A shader for clock [v]'s own coordinates, or null when no wallpaper can be read. */
-    fun shader(v: View): Shader? {
+    /** Screen px per backdrop px for [blur] 0..100: the downscale is the blur. */
+    fun down(blur: Int) = 2 + blur * 46 / 100
+
+    /** A shader for clock [v]'s own coordinates with the wallpaper blurred by [blur] 0..100, or null when none can be read. */
+    fun shader(v: View, blur: Int): Shader? {
+        val down = down(blur)
         val screen = v.resources.displayMetrics.let { maxOf(it.widthPixels, v.rootView.width) to maxOf(it.heightPixels, v.rootView.height) }
         val (bmp, map, k) = DepthMask.editor(v, read = false, name = "wallpaper_image")?.let { Triple(it.bmp, floatArrayOf(it.sx, it.tx, it.sy, it.ty), it.key) }
             ?: lockWallpaper(v, screen)?.let { b -> Triple(b, centreCrop(b, screen), System.identityHashCode(b)) }
             ?: return null
-        if (k != key || small == null) {
-            small = blur(bmp, map, screen)
-            key = k
+        if (k to down != key || small == null) {
+            small = blur(bmp, map, screen, down)
+            key = k to down
         }
         val loc = DepthMask.locate(v)
         return BitmapShader(small!!, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setScale(DOWN.toFloat(), DOWN.toFloat()); postTranslate(-loc[0].toFloat(), -loc[1].toFloat()) })
+            setLocalMatrix(Matrix().apply { setScale(screen.first / small!!.width.toFloat(), screen.second / small!!.height.toFloat()); postTranslate(-loc[0].toFloat(), -loc[1].toFloat()) })
         }
     }
 
@@ -63,8 +66,8 @@ object Backdrop {
         return floatArrayOf(1 / c, -(screen.first - b.width * c) / 2 / c, 1 / c, -(screen.second - b.height * c) / 2 / c)
     }
 
-    /** The screen as [b] covers it ([map] display -> bitmap), at 1/[DOWN] size, halved step by step so it blurs smoothly. */
-    private fun blur(b: Bitmap, map: FloatArray, screen: Pair<Int, Int>): Bitmap {
+    /** The screen as [b] covers it ([map] display -> bitmap), at 1/[down] size, halved step by step so it blurs smoothly. */
+    private fun blur(b: Bitmap, map: FloatArray, screen: Pair<Int, Int>, down: Int): Bitmap {
         val src = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
         var w = screen.first / 2
         var h = screen.second / 2
@@ -72,11 +75,11 @@ object Backdrop {
         // bitmap -> half-size screen: undo display -> bitmap, then halve
         val m = Matrix().apply { setTranslate(-map[1], -map[3]); postScale(1 / (map[0] * 2), 1 / (map[2] * 2)) }
         Canvas(out).drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
-        while (w / 2 >= screen.first / DOWN) {
+        while (w / 2 >= screen.first / down) {
             w /= 2; h /= 2
             out = Bitmap.createScaledBitmap(out, w, h, true)
         }
-        out = Bitmap.createScaledBitmap(out, screen.first / DOWN, screen.second / DOWN, true).copy(Bitmap.Config.ARGB_8888, true)
+        out = Bitmap.createScaledBitmap(out, screen.first / down, screen.second / down, true).copy(Bitmap.Config.ARGB_8888, true)
         Canvas(out).drawColor(FROST)
         return out
     }

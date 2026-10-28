@@ -14,6 +14,11 @@ class InkTest {
 
     @Test fun glassReads() = assertEquals("glass", ColorPrefs.read(mapOf("clock_color_mode" to "glass")).mode)
 
+    @Test fun glassTransparencyAndBlur() = assertEquals(Ink.Glass(0x33FFFFFF, 90),
+        ColorResolver.ink(ColorPrefs.read(mapOf("clock_color_mode" to "glass", "clock_glass_clear" to 80, "clock_glass_blur" to 90)), WHITE, true, false) { 0 })
+
+    @Test fun glassNeverFullyClear() = assertEquals(15, ColorPrefs.read(mapOf("clock_glass_clear" to 100)).clear)
+
     @Test fun gradientOnAodFollowUsesFirstColour() =
         assertEquals(Ink.Solid(0xFFFF5F6D.toInt()), ColorResolver.ink(ColorPrefs("gradient", 0xFFFF5F6D.toInt(), 100, "follow", 0xFF000000.toInt()), WHITE, true, true) { 0 })
 

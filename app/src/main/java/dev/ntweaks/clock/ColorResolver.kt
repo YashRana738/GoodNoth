@@ -6,11 +6,13 @@ import kotlin.math.roundToInt
 /**
  * The clock colour settings: [mode] default|custom|monet|gradient|glass, [alpha] 0..100, [aod] follow|white;
  * gradient runs [color] → [color2]; Monet comes from the wallpaper or from [seed] ([monetSource] accent).
+ * Glass is [clear] see-through (0..80, in place of [alpha]) over the wallpaper blurred by [blur] (0..100).
  */
 data class ColorPrefs(
     val mode: String, val color: Int, val alpha: Int, val aod: String,
     val color2: Int = 0xFF7C4DFF.toInt(), val vertical: Boolean = true,
     val monetSource: String = "wallpaper", val seed: Int = 0xFF4285F4.toInt(),
+    val clear: Int = 15, val blur: Int = 50,
 ) {
     companion object {
         private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
@@ -26,6 +28,8 @@ data class ColorPrefs(
                 vertical = all[Keys.CLOCK_GRADIENT_DIR] != "horizontal",
                 monetSource = (all[Keys.CLOCK_MONET_SOURCE] as? String)?.takeIf { it == "accent" } ?: def.monetSource,
                 seed = all[Keys.CLOCK_MONET_SEED] as? Int ?: def.seed,
+                clear = (all[Keys.CLOCK_GLASS_CLEAR] as? Int)?.takeIf { it in 0..80 } ?: def.clear,
+                blur = (all[Keys.CLOCK_GLASS_BLUR] as? Int)?.takeIf { it in 0..100 } ?: def.blur,
             )
         }
     }
@@ -46,7 +50,7 @@ object ColorResolver {
             "custom" -> Ink.Solid(a(p.color))
             "monet" -> Ink.Solid(a(if (p.monetSource == "accent") MonetTones.tone(p.seed, if (regionDark) 80 else 40) else wallpaperMonet(regionDark)))
             "gradient" -> Ink.Gradient(a(p.color), a(p.color2), p.vertical)
-            "glass" -> Ink.Glass(a(WHITE, 0.85f))
+            "glass" -> Ink.Glass((WHITE and 0xFFFFFF) or ((255 * (100 - p.clear) / 100f).roundToInt() shl 24), p.blur)
             else -> Ink.Solid(a(nothingColor))
         }
         return if (!dozing) ink else when (ink) {

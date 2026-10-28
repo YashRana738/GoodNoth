@@ -72,7 +72,7 @@ object FaceDrawHook {
                 val ink = ColorResolver.ink(colors(), nothing, s.regionDark, s.dozing) { monet(v, it) }
                 watchMoves(v, st)
                 warpIfSettled(v, st, r, text, cal, asleepNow, style)
-                r.backdrop = if (ink is Ink.Glass) Backdrop.shader(v) else null
+                r.backdrop = if (ink is Ink.Glass) Backdrop.shader(v, ink.blur) else null
                 r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, ink)
                 if (progress < 1f) v.postInvalidateOnAnimation()
             }

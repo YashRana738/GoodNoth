@@ -30,13 +30,15 @@ object Keys {
     const val CLOCK_ANIM = "clock_anim"             // none | slide | fade | roll | blur
     const val CLOCK_MONET_SOURCE = "clock_monet_source" // wallpaper | accent
     const val CLOCK_MONET_SEED = "clock_monet_seed"     // ARGB int, Monet "accent" seed
+    const val CLOCK_GLASS_CLEAR = "clock_glass_clear"   // 0..80, how see-through Glass is
+    const val CLOCK_GLASS_BLUR = "clock_glass_blur"     // 0..100, how blurred the wallpaper in Glass is
     const val CLOCK_COLOR2 = "clock_color2"             // ARGB int, gradient end
     const val CLOCK_GRADIENT_DIR = "clock_gradient_dir" // vertical | horizontal
     const val PREVIEW_SHIFT = "preview_shift_min"       // Int -1..1, editor only, never committed
     val CLOCK_KEYS = setOf(
         CLOCK_COLOR_MODE, CLOCK_COLOR, CLOCK_ALPHA, CLOCK_COLOR_AOD,
         CLOCK_FONT, CLOCK_WEIGHT, CLOCK_WARP, CLOCK_GAP, CLOCK_ANIM,
-        CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, PREVIEW_SHIFT,
+        CLOCK_MONET_SOURCE, CLOCK_MONET_SEED, CLOCK_GLASS_CLEAR, CLOCK_GLASS_BLUR, CLOCK_COLOR2, CLOCK_GRADIENT_DIR, PREVIEW_SHIFT,
     )
 
     private val LAYOUT_KEYS = setOf(CLOCK_SCALE, CLOCK_DX, CLOCK_DY, CLOCK_WIDTH)

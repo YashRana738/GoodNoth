@@ -120,7 +120,17 @@ object CustomSections {
             NtViews.select(dir, if (c.vertical) 0 else 1)
         }
 
-        col.addView(slider(ctx, "Opacity", 0, 100, 1, "%", Keys.CLOCK_ALPHA) { ColorPrefs.read(it).alpha })
+        // Glass swaps Opacity for how see-through it is, and adds how blurred the wallpaper is.
+        val opacity = slider(ctx, "Opacity", 0, 100, 1, "%", Keys.CLOCK_ALPHA) { ColorPrefs.read(it).alpha }
+        val clear = slider(ctx, "Transparency", 0, 80, 1, "%", Keys.CLOCK_GLASS_CLEAR) { ColorPrefs.read(it).clear }
+        val blur = slider(ctx, "Blur", 0, 100, 1, "%", Keys.CLOCK_GLASS_BLUR) { ColorPrefs.read(it).blur }
+        listOf(opacity, clear, blur).forEach(col::addView)
+        refreshers += {
+            val glass = ColorPrefs.read(draft.all).mode == "glass"
+            opacity.visibility = shown(!glass)
+            clear.visibility = shown(glass)
+            blur.visibility = shown(glass)
+        }
         col.addView(NtViews.caption(ctx, "Always-on display"))
         val aods = listOf("follow", "white")
         val aod = NtViews.options(ctx, listOf("Same colour", "White"), perRow = 2) { i -> put(Keys.CLOCK_COLOR_AOD to aods[i]) }
