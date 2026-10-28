@@ -30,9 +30,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The custom clock's settings on its page, shared by every mode: Colour, Font and Effects ([build]'s style pane) and
- * Date (its settings pane). Each control writes [StockEditor.draft], which the preview follows; every control re-reads
- * the draft when it changes (discard included).
+ * The custom clock's settings on its page, shared by every mode. Style: Font, Colour (with see-through and AOD) and
+ * Animation. Layout, under [ClockSheet]'s Clock area: Size, Depth and Date. Each control writes [StockEditor.draft],
+ * which the preview follows; every control re-reads the draft when it (or Expand) changes, discard included, and
+ * controls that would do nothing are hidden.
  */
 object CustomSections {
     private val DATE_PATTERNS = listOf("", "EEEE d MMMM", "d MMM", "EEE d", "dd/MM", "EEEE")
@@ -40,19 +41,23 @@ object CustomSections {
 
     private val draft get() = StockEditor.draft
     private val refreshers = mutableListOf<() -> Unit>()
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshers.forEach { it() } }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
     private val handler = Handler(Looper.getMainLooper())
+    private var listening = false
 
-    /** The style pane and the settings pane's Date section. */
+    private fun refresh() = refreshers.forEach { it() }
+
+    /** The style pane and the rest of the layout pane. */
     fun build(ctx: Context, m: XposedInterface): Pair<View, View> {
         refreshers.clear()
         draft.unregisterOnSharedPreferenceChangeListener(listener)
         draft.registerOnSharedPreferenceChangeListener(listener)
+        if (!listening) { listening = true; StockEditor.expandListeners += { refresh() } }
         fun column() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val style = column().apply { colour(ctx, this); font(ctx, m, this); effects(ctx, this) }
-        val settings = column().apply { date(ctx, this) }
-        refreshers.forEach { it() }
-        return style to settings
+        val style = column().apply { font(ctx, m, this); colour(ctx, this); animation(ctx, this) }
+        val layout = column().apply { size(ctx, this); depth(ctx, this); date(ctx, this) }
+        refresh()
+        return style to layout
     }
 
     private fun put(vararg kv: Pair<String, Any>) = put(kv.toMap())
@@ -120,9 +125,12 @@ object CustomSections {
             NtViews.select(dir, if (c.vertical) 0 else 1)
         }
 
-        // See-through digits show the wallpaper behind them, blurred.
+        // See-through digits show the wallpaper behind them, blurred; blur only shows through see-through digits.
+        col.addView(NtViews.caption(ctx, "See-through"))
         col.addView(slider(ctx, "Transparency", 0, 80, 1, "%", Keys.CLOCK_GLASS_CLEAR) { 100 - ColorPrefs.read(it).alpha })
-        col.addView(slider(ctx, "Blur", 0, 100, 1, "%", Keys.CLOCK_GLASS_BLUR) { ColorPrefs.read(it).blur })
+        val blur = slider(ctx, "Blur", 0, 100, 1, "%", Keys.CLOCK_GLASS_BLUR) { ColorPrefs.read(it).blur }
+        col.addView(blur)
+        refreshers += { blur.visibility = shown(ColorPrefs.read(draft.all).alpha < 100) }
         col.addView(NtViews.caption(ctx, "Always-on display"))
         val aods = listOf("follow", "white")
         val aod = NtViews.options(ctx, listOf("Same colour", "White"), perRow = 2) { i -> put(Keys.CLOCK_COLOR_AOD to aods[i]) }
@@ -132,7 +140,6 @@ object CustomSections {
 
     private fun font(ctx: Context, m: XposedInterface, col: LinearLayout) {
         col.addView(NtViews.header(ctx, "Font"))
-        col.addView(slider(ctx, "Weight", 100, 900, 100, "", Keys.CLOCK_WEIGHT) { ClockStyle.read(it).weight })
         val imported = runCatching { m.listRemoteFiles().filter { it.startsWith(FontImport.PREFIX) }.sorted().map(FontSpec::Imported) }.getOrDefault(emptyList())
         // ponytail: every phone font loads up front; a lazy list if the phone ships many more
         val specs = FontImport.BUNDLED + FontImport.nothing() + imported + FontImport.phone()
@@ -145,6 +152,7 @@ object CustomSections {
         }
         col.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(tiles) }, gapAbove(ctx))
         refreshers += { NtViews.select(tiles, specs.indexOf(ClockStyle.read(draft.all).font)) }
+        col.addView(slider(ctx, "Weight", 100, 900, 100, "", Keys.CLOCK_WEIGHT) { ClockStyle.read(it).weight }, gapAbove(ctx))
     }
 
     private fun fontTile(ctx: Context, spec: FontSpec, loader: FontLoader) = NtViews.tile(LinearLayout(ctx).apply {
@@ -168,9 +176,9 @@ object CustomSections {
         })
     })
 
-    private fun effects(ctx: Context, col: LinearLayout) {
-        col.addView(NtViews.header(ctx, "Effects"))
-        col.addView(NtViews.caption(ctx, "Digit animation"))
+    private fun animation(ctx: Context, col: LinearLayout) {
+        col.addView(NtViews.header(ctx, "Animation"))
+        col.addView(NtViews.caption(ctx, "When the minute changes"))
         val anim = NtViews.options(ctx, listOf("None", "Slide", "Fade", "Roll", "Blur")) { i ->
             put(Keys.CLOCK_ANIM to ANIMS[i])
             // A minute ahead and back, so the preview plays the animation.
@@ -179,39 +187,66 @@ object CustomSections {
         }
         col.addView(anim)
         refreshers += { NtViews.select(anim, ANIMS.indexOf(ClockStyle.read(draft.all).anim)) }
-        col.addView(slider(ctx, "Gap", 0, 48, 1, " dp", Keys.CLOCK_GAP) { ClockStyle.read(it).gapDp })
+    }
+
+    /** The expanded clock's size: set by dragging it in the preview (the short clock keeps Nothing's slot). */
+    private fun size(ctx: Context, col: LinearLayout) {
+        val section = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        section.addView(NtViews.header(ctx, "Size"))
+        section.addView(NtViews.caption(ctx, "Drag the clock in the preview: up or down for its height, sideways for its width, " +
+            "or from a corner. The border shows the most room it can take."))
+        section.addView(NtViews.options(ctx, listOf("Reset size"), perRow = 1) { _ ->
+            val mode = EditorBox.frame()?.first ?: return@options
+            put(Keys.layout(Keys.CLOCK_DX, mode) to 0f, Keys.layout(Keys.CLOCK_DY, mode) to 0f,
+                Keys.layout(Keys.CLOCK_SCALE, mode) to 1f, Keys.layout(Keys.CLOCK_WIDTH, mode) to 1f)
+        }, gapAbove(ctx))
+        col.addView(section)
+        refreshers += { section.visibility = shown(StockEditor.expand != 0) }
+    }
+
+    private fun depth(ctx: Context, col: LinearLayout) {
+        col.addView(NtViews.header(ctx, "Depth"))
         val warp = NtViews.switchRow(ctx, "Warp", "Bends the digits around the wallpaper's subject.", true) { put(Keys.CLOCK_WARP to it); if (it) DepthToggle.on() }
-        col.addView(warp, gapAbove(ctx))
-        refreshers += { NtViews.switchOf(warp).isChecked = ClockStyle.read(draft.all).warp }
+        col.addView(warp)
+        val gap = slider(ctx, "Gap above the subject", 0, 48, 1, " dp", Keys.CLOCK_GAP) { ClockStyle.read(it).gapDp }
+        col.addView(gap, gapAbove(ctx))
+        refreshers += {
+            val warping = ClockStyle.read(draft.all).warp
+            NtViews.switchOf(warp).isChecked = warping
+            gap.visibility = shown(warping)
+        }
     }
 
     private fun date(ctx: Context, col: LinearLayout) {
         col.addView(NtViews.header(ctx, "Date"))
         val show = NtViews.switchRow(ctx, "Show date", "", true) { put(Keys.DATE_SHOW to it) }
         col.addView(show)
-        col.addView(NtViews.caption(ctx, "Format"))
+        val options = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL } // only matters with the date shown
+        col.addView(options)
+        options.addView(NtViews.caption(ctx, "Format"))
         val now = Date()
         val labels = DATE_PATTERNS.map { if (it.isEmpty()) "Stock" else SimpleDateFormat(it, Locale.getDefault()).format(now) } + "Custom…"
         val format = NtViews.options(ctx, labels, perRow = 2) { i ->
             if (i < DATE_PATTERNS.size) put(Keys.DATE_PATTERN to DATE_PATTERNS[i]) else customPattern(ctx)
         }
-        col.addView(format)
+        options.addView(format)
         val caps = NtViews.switchRow(ctx, "All caps", "", false) { put(Keys.DATE_CAPS to it) }
-        col.addView(caps, gapAbove(ctx))
-        col.addView(NtViews.caption(ctx, "Font"))
+        options.addView(caps, gapAbove(ctx))
+        options.addView(NtViews.caption(ctx, "Font"))
         val fonts = listOf("stock", "clock")
         val font = NtViews.options(ctx, listOf("Stock", "Clock's"), perRow = 2) { i -> put(Keys.DATE_FONT to fonts[i]) }
-        col.addView(font)
-        col.addView(slider(ctx, "Size", 80, 160, 5, "%", Keys.DATE_SIZE) { DateStyle.read(it).sizePct })
-        col.addView(NtViews.caption(ctx, "Colour"))
+        options.addView(font)
+        options.addView(slider(ctx, "Size", 80, 160, 5, "%", Keys.DATE_SIZE) { DateStyle.read(it).sizePct })
+        options.addView(NtViews.caption(ctx, "Colour"))
         val colours = listOf("stock", "clock", "custom")
         val colour = NtViews.options(ctx, listOf("Stock", "Clock's", "Custom")) { i -> put(Keys.DATE_COLOR_MODE to colours[i]) }
-        col.addView(colour)
+        options.addView(colour)
         val custom = colourRow(ctx, "Date colour", Keys.DATE_COLOR) { DateStyle.read(draft.all).color }
-        col.addView(custom)
+        options.addView(custom)
         refreshers += {
             val d = DateStyle.read(draft.all)
             NtViews.switchOf(show).isChecked = d.show
+            options.visibility = shown(d.show)
             NtViews.select(format, DATE_PATTERNS.indexOf(d.pattern).takeIf { it >= 0 } ?: DATE_PATTERNS.size)
             NtViews.switchOf(caps).isChecked = d.caps
             NtViews.select(font, fonts.indexOf(d.font))

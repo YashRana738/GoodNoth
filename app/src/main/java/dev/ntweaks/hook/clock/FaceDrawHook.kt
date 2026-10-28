@@ -32,6 +32,8 @@ object FaceDrawHook {
         var warpKey: WarpKey? = null
         var pendingKey: WarpKey? = null
         var observer: android.view.ViewTreeObserver? = null // where watchMoves listens
+        var reachKey: Any? = null // reach()'s last question and answer: the editor asks it every frame of a drag
+        var reach: Int? = null
     }
 
     private val states = WeakHashMap<View, ViewState>()
@@ -45,7 +47,11 @@ object FaceDrawHook {
         val r = st.renderer ?: return null
         val text = st.shown ?: return null
         val l = f.l.toInt(); val t = f.t.toInt(); val h = f.h.toInt()
+        val key = listOf(l, t, f.w.toInt(), h, text, r, DepthMask.maskKey(v))
+        if (key == st.reachKey) return st.reach
+        st.reachKey = key
         return r.heights(f.w.toInt(), h, text) { x0, x1 -> DepthMask.subjectTop(v, l + x0, l + x1, t, t + h)?.minus(t) }.max()
+            .also { st.reach = it }
     }
     private var fonts: FontLoader? = null
     private var loggedFailure = false

@@ -25,8 +25,8 @@ import java.util.WeakHashMap
 
 /**
  * Nothing's Clock face sheet (`ClockPickerPage`): the custom clock comes first in Clock Style with a pencil on its tile.
- * Tapping it once selects it; tapping it while selected opens its options over the stock sections: Expand clock area,
- * Static / Dynamic, then [CustomSections], in Style and Settings tabs.
+ * Tapping it once selects it; tapping it while selected opens its options over the stock sections, in Style and Layout
+ * tabs: [CustomSections]' style pane, and Clock area (Expand clock area, Static / Dynamic) over the rest of its sections.
  */
 object ClockSheet {
     private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
@@ -143,8 +143,9 @@ object ClockSheet {
 
         val pad = NtViews.dp(ctx, 24)
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, 0, pad, pad) }
-        val (style, date) = CustomSections.build(ctx, m)
+        val (style, rest) = CustomSections.build(ctx, m)
         val settings = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        settings.addView(NtViews.header(ctx, "Clock area"))
         expandRow = NtViews.switchRow(ctx, "Expand clock area", "Turn on to expand the clock area and hide widgets.",
             StockEditor.expand != 0) { on -> StockEditor.setExpand(if (on) lastMode else 0) }
         settings.addView(expandRow)
@@ -152,10 +153,10 @@ object ClockSheet {
         settings.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
         settings.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
             "and gives up height when notifications need the room.").also { modesTip = WeakReference(it) })
-        settings.addView(date)
+        settings.addView(rest)
         val panes = listOf(style, settings)
         lateinit var tabs: LinearLayout
-        tabs = NtViews.options(ctx, listOf("Style", "Settings"), perRow = 2) { i ->
+        tabs = NtViews.options(ctx, listOf("Style", "Layout"), perRow = 2) { i ->
             NtViews.select(tabs, i)
             panes.forEachIndexed { k, p -> p.visibility = if (k == i) View.VISIBLE else View.GONE }
             (body as? ScrollView)?.scrollTo(0, 0)
