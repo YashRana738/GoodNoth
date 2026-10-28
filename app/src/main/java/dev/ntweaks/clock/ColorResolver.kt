@@ -4,10 +4,11 @@ import dev.ntweaks.Keys
 import kotlin.math.roundToInt
 
 /**
- * The clock colour settings: [mode] default|custom|monet|gradient, [alpha] 20..100 (100 less the Transparency
+ * The clock colour settings: [mode] default|custom|monet|gradient|glass, [alpha] 20..100 (100 less the Transparency
  * setting), [aod] follow|white; gradient runs [color] → [color2]; Monet comes from the wallpaper or from [seed]
  * ([monetSource] accent). Where the colour is see-through, the wallpaper shows blurred by [blur] (0..100).
- * [liquid] 1..100 turns the digits into liquid glass at that strength; 0 is off.
+ * In glass mode the digits are liquid glass at strength [liquid] (1..100, default 50; 0 in every other mode) and
+ * Transparency doesn't apply.
  */
 data class ColorPrefs(
     val mode: String, val color: Int, val alpha: Int, val aod: String,
@@ -17,21 +18,23 @@ data class ColorPrefs(
     val liquid: Int = 0,
 ) {
     companion object {
-        private val MODES = setOf("default", "custom", "monet", "gradient")
+        private val MODES = setOf("default", "custom", "monet", "gradient", "glass")
 
         fun read(all: Map<String, *>): ColorPrefs {
             val def = ColorPrefs("default", -1, 100, "white")
+            val mode = (all[Keys.CLOCK_COLOR_MODE] as? String)?.takeIf { it in MODES } ?: def.mode
+            val glass = mode == "glass"
             return ColorPrefs(
-                mode = (all[Keys.CLOCK_COLOR_MODE] as? String)?.takeIf { it in MODES } ?: def.mode,
+                mode = mode,
                 color = all[Keys.CLOCK_COLOR] as? Int ?: def.color,
-                alpha = 100 - ((all[Keys.CLOCK_GLASS_CLEAR] as? Int)?.takeIf { it in 0..80 } ?: 0),
+                alpha = if (glass) 100 else 100 - ((all[Keys.CLOCK_GLASS_CLEAR] as? Int)?.takeIf { it in 0..80 } ?: 0),
                 aod = (all[Keys.CLOCK_COLOR_AOD] as? String)?.takeIf { it == "follow" || it == "white" } ?: def.aod,
                 color2 = all[Keys.CLOCK_COLOR2] as? Int ?: def.color2,
                 vertical = all[Keys.CLOCK_GRADIENT_DIR] != "horizontal",
                 monetSource = (all[Keys.CLOCK_MONET_SOURCE] as? String)?.takeIf { it == "accent" } ?: def.monetSource,
                 seed = all[Keys.CLOCK_MONET_SEED] as? Int ?: def.seed,
                 blur = (all[Keys.CLOCK_GLASS_BLUR] as? Int)?.takeIf { it in 0..100 } ?: def.blur,
-                liquid = (all[Keys.CLOCK_LIQUID] as? Int)?.takeIf { it in 0..100 } ?: 0,
+                liquid = if (!glass) 0 else (all[Keys.CLOCK_LIQUID] as? Int)?.takeIf { it in 1..100 } ?: 50,
             )
         }
     }

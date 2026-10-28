@@ -14,7 +14,7 @@ import java.util.Calendar
  * around it. Spacing is the font's own (one horizontal scale for the whole time); only heights vary. Heights
  * come from [warp], measured off the draw path; on AOD they morph to the plain full height.
  */
-class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private val density: Float) : FaceRenderer {
+class DepthRenderer(private val typeface: Typeface, private val style: ClockStyle, private val density: Float) : FaceRenderer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = typeface; textSize = 100f }
     private val bounds = Rect()
     private var warped: IntArray? = null   // per digit slot (4), from the last warp()
@@ -53,6 +53,7 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
     private var glassNode: android.graphics.RenderNode? = null
     private val clipPaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     private val fadePaint = android.graphics.Paint()
+    private val depth by lazy { GlyphDepth(typeface, density) }
 
     override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink) {
         glass?.takeIf { GlassPath.usable(canvas.isHardwareAccelerated, it) }?.let { return drawLiquid(canvas, w, h, s, ink, it) }
@@ -68,8 +69,8 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
     }
 
     /**
-     * The digits in white go into a node whose effect turns them into glass over [g]'s wallpaper; drawn again with
-     * DST_IN they clip it to their exact edges. Plain digits sit underneath while the glass fades in from AOD.
+     * The digits' depth goes into a node whose effect turns it into glass over [g]'s wallpaper; the digits drawn
+     * again with DST_IN clip it to the font's exact outline. Plain digits sit underneath while the glass fades in from AOD.
      */
     private fun drawLiquid(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, g: GlassInput) {
         val fade = g.fade.coerceIn(0f, 1f)
@@ -77,9 +78,9 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
         val node = glassNode ?: android.graphics.RenderNode("ntweaks-glass").also { glassNode = it }
         node.setPosition(0, 0, w, h)
         val rc = node.beginRecording(w, h)
-        drawDigits(rc, w, h, s, Ink.Solid(-1))
+        drawDigits(rc, w, h, s, Ink.Solid(-1), depth)
         node.endRecording()
-        node.setRenderEffect(GlassShader.effect(g.params, g.content, g.lightDeg, ink.color))
+        node.setRenderEffect(GlassShader.effect(g.params, g.content, g.lightDeg, depth.maxPx, density))
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), fadePaint.apply { alpha = (fade * 255).toInt() })
         canvas.drawRenderNode(node)
         canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), clipPaint)
@@ -87,7 +88,8 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
         canvas.restoreToCount(layer)
     }
 
-    private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink) {
+    /** The digits in [ink], or with [glass] their depth maps in the same places, sizes and animation steps. */
+    private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlyphDepth? = null) {
         val time = text(s)
         InkPaint.fill(paint, ink, w, h)
         val (xs, fit) = layout(w, time)
@@ -113,12 +115,17 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
             if (ch == ':') {
                 val ref = minOf(heights[i - 1], heights[i + 1]) // scaled to the shorter neighbour
                 val r = adv * 0.22f
-                canvas.drawCircle(xs[i] + adv / 2, ref * 0.32f, r, paint)
-                canvas.drawCircle(xs[i] + adv / 2, ref * 0.68f, r, paint)
+                for (y in floatArrayOf(ref * 0.32f, ref * 0.68f)) {
+                    if (glass != null) glass.dot(canvas, xs[i] + adv / 2, y, r) else canvas.drawCircle(xs[i] + adv / 2, y, r, paint)
+                }
                 return@forEachIndexed
             }
             DigitPainter.animate(canvas, paint, s.anim, s.progress, prev?.get(i) ?: ch, ch, xs[i], xs[i] + adv, h.toFloat()) { c, dy, a ->
-                digit(canvas, c, xs[i], adv, heights[i], dy, a, fit)
+                if (glass != null) {
+                    paint.getTextBounds(c.toString(), 0, 1, bounds)
+                    val gw = bounds.width() * fit
+                    glass.digit(canvas, c, xs[i] + (adv - gw) / 2, dy, gw, heights[i], a)
+                } else digit(canvas, c, xs[i], adv, heights[i], dy, a, fit)
             }
         }
     }

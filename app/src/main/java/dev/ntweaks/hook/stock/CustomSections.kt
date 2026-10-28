@@ -90,8 +90,8 @@ object CustomSections {
         refreshers += { NtViews.select(circles, presets.indexOfFirst { it.id == ColorPresets.selected(draft.all, presets) }) }
 
         col.addView(NtViews.caption(ctx, "Custom"))
-        val modes = listOf("custom", "monet", "gradient")
-        val custom = NtViews.options(ctx, listOf("Solid", "Monet", "Gradient")) { i -> put(Keys.CLOCK_COLOR_MODE to modes[i]) }
+        val modes = listOf("custom", "monet", "gradient", "glass")
+        val custom = NtViews.options(ctx, listOf("Solid", "Monet", "Gradient", "Liquid glass"), perRow = 2) { i -> put(Keys.CLOCK_COLOR_MODE to modes[i]) }
         col.addView(custom)
         val solid = colourRow(ctx, "Colour", Keys.CLOCK_COLOR) { it.color }
         col.addView(solid)
@@ -115,6 +115,10 @@ object CustomSections {
         gradient.addView(dir, gapAbove(ctx))
         col.addView(gradient)
 
+        // Liquid glass: clear digits that bend the wallpaper at their edges; Strength sets how wide and how far.
+        val glass = slider(ctx, "Strength", 1, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid }
+        col.addView(glass, gapAbove(ctx))
+
         refreshers += {
             val c = ColorPrefs.read(draft.all)
             NtViews.select(custom, modes.indexOf(c.mode))
@@ -123,21 +127,24 @@ object CustomSections {
             NtViews.select(source, sources.indexOf(c.monetSource))
             seed.visibility = shown(c.monetSource == "accent")
             gradient.visibility = shown(c.mode == "gradient")
+            glass.visibility = shown(c.mode == "glass")
             NtViews.select(dir, if (c.vertical) 0 else 1)
         }
 
         // See-through digits show the wallpaper behind them, blurred; blur only shows through see-through digits.
-        col.addView(NtViews.caption(ctx, "See-through"))
+        // Liquid glass is see-through already, so the section goes in that mode.
+        val seeThrough = NtViews.caption(ctx, "See-through")
+        col.addView(seeThrough)
         val clear = slider(ctx, "Transparency", 0, 80, 1, "%", Keys.CLOCK_GLASS_CLEAR) { 100 - ColorPrefs.read(it).alpha }
         col.addView(clear)
         val blur = slider(ctx, "Blur", 0, 100, 1, "%", Keys.CLOCK_GLASS_BLUR) { ColorPrefs.read(it).blur }
         col.addView(blur)
-        // Liquid glass replaces the frosted look, so its two sliders go while it's on.
-        col.addView(slider(ctx, "Liquid glass", 0, 100, 1, "%", Keys.CLOCK_LIQUID) { ColorPrefs.read(it).liquid })
         refreshers += {
             val c = ColorPrefs.read(draft.all)
-            clear.visibility = shown(c.liquid == 0)
-            blur.visibility = shown(c.alpha < 100 && c.liquid == 0)
+            val frosted = c.mode != "glass"
+            seeThrough.visibility = shown(frosted)
+            clear.visibility = shown(frosted)
+            blur.visibility = shown(frosted && c.alpha < 100)
         }
         col.addView(NtViews.caption(ctx, "Always-on display"))
         val aods = listOf("follow", "white")

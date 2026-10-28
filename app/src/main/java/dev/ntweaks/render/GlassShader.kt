@@ -18,68 +18,68 @@ object GlassPath {
 }
 
 /**
- * KernelSU's pressed-bubble glass for any shape: the digits blurred by the bevel are the glass's height, its slope
- * the edge normal. The wallpaper bends inward near the edge and splits into colours; the rim facing the light
- * shines, the far side darkens, saturation rises, and the clock's colour tints it lightly.
+ * Liquid glass for any shape, after iOS's glass clock: clear inside, and a band [GlassParams.bevelPx] wide along the
+ * outline where the wallpaper bends inward (KernelSU's lens profile) and splits into colours. A thin rim of light
+ * runs along the outline, brightest on the edge facing the light and fainter on the opposite one; the far side of
+ * the band darkens a touch. The depth comes from [GlyphDepth]: true distances, so the bevel keeps the font's corners.
  */
 object GlassShader {
-    val UNIFORMS = listOf("bevel", "amount", "dispersion", "light", "tint", "saturation", "shadow")
+    val UNIFORMS = listOf("maxDepth", "bevel", "amount", "dispersion", "light", "rim", "saturation", "shadow")
 
     const val SOURCE = """
 uniform shader mask;
 uniform shader content;
+uniform float maxDepth;
 uniform float bevel;
 uniform float amount;
 uniform float dispersion;
 uniform float2 light;
-uniform half4 tint;
+uniform float rim;
 uniform float saturation;
 uniform float shadow;
 
 float circleMap(float x) { return 1.0 - sqrt(1.0 - x * x); }
 
+float depthAt(float2 p) { return mask.eval(p).a * maxDepth; }
+
 half4 main(float2 p) {
-    // The blurred mask is 8-bit: over 1 px its slope is mostly rounding noise, so measure it across a step that
-    // grows with the bevel, and let the bend fade out where the slope is too shallow to trust.
-    float e = max(1.0, bevel * 0.08);
-    float h = mask.eval(p).a;
-    float2 g = float2(mask.eval(p + float2(e, 0.0)).a - mask.eval(p - float2(e, 0.0)).a,
-                      mask.eval(p + float2(0.0, e)).a - mask.eval(p - float2(0.0, e)).a);
+    float depth = depthAt(p);
+    float2 g = float2(depthAt(p + float2(1.5, 0.0)) - depthAt(p - float2(1.5, 0.0)),
+                      depthAt(p + float2(0.0, 1.5)) - depthAt(p - float2(0.0, 1.5)));
     float slope = length(g);
-    float2 n = slope > 0.0001 ? -g / slope * smoothstep(0.01, 0.04, slope) : float2(0.0);
-    float t = smoothstep(0.5, 0.95, h);
+    float2 n = slope > 0.05 ? -g / slope : float2(0.0);
+    float t = clamp(depth / bevel, 0.0, 1.0);
     float d = circleMap(1.0 - t) * amount;
     float2 s = p - n * d;
-    half3 c = half3(content.eval(s - n * d * dispersion * 0.5).r,
-                    content.eval(s).g,
-                    content.eval(s + n * d * dispersion * 0.5).b);
+    float split = d * dispersion * 0.25;
+    half3 c = half3(content.eval(s - n * split).r, content.eval(s).g, content.eval(s + n * split).b);
     half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
     c = mix(half3(lum), c, half(saturation));
+    c = mix(c, half3(1.0), 0.06);
     float edge = 1.0 - t;
-    c *= 1.0 - half(max(dot(n, -light), 0.0) * edge * shadow);
-    c += half(pow(max(dot(n, light), 0.0), 3.0) * edge * 0.6);
-    c = mix(c, tint.rgb, tint.a);
+    c *= 1.0 - half(max(dot(n, -light), 0.0) * edge * edge * shadow);
+    float facing = dot(n, light);
+    float lit = pow(facing > 0.0 ? facing : -facing * 0.45, 1.5);
+    c += half(lit * (1.0 - smoothstep(0.0, rim, depth)) * 0.75);
     return half4(clamp(c, 0.0, 1.0), 1.0);
 }
 """
 
     private var shader: RuntimeShader? = null
 
-    /** The render effect for a node holding the digits in white: blur them into the height field, then the glass. */
-    fun effect(p: GlassParams, content: Shader, lightDeg: Float, tint: Int): RenderEffect {
+    /** The render effect for a node holding the digits' depth ([GlyphDepth]: [maxDepth] px at full alpha). */
+    fun effect(p: GlassParams, content: Shader, lightDeg: Float, maxDepth: Float, density: Float): RenderEffect {
         val s = shader ?: RuntimeShader(SOURCE).also { shader = it }
         val a = Math.toRadians(lightDeg.toDouble())
         s.setInputShader("content", content)
+        s.setFloatUniform("maxDepth", maxDepth)
         s.setFloatUniform("bevel", p.bevelPx)
         s.setFloatUniform("amount", p.amountPx)
         s.setFloatUniform("dispersion", p.dispersion)
         s.setFloatUniform("light", cos(a).toFloat(), sin(a).toFloat())
-        s.setFloatUniform("tint", android.graphics.Color.red(tint) / 255f, android.graphics.Color.green(tint) / 255f, android.graphics.Color.blue(tint) / 255f, p.tintAlpha)
-        s.setFloatUniform("saturation", 1.5f)
-        s.setFloatUniform("shadow", 0.15f)
-        return RenderEffect.createChainEffect(
-            RenderEffect.createRuntimeShaderEffect(s, "mask"),
-            RenderEffect.createBlurEffect(p.bevelPx, p.bevelPx, Shader.TileMode.DECAL),
-        )
+        s.setFloatUniform("rim", 2.5f * density)
+        s.setFloatUniform("saturation", 1.1f)
+        s.setFloatUniform("shadow", 0.12f)
+        return RenderEffect.createRuntimeShaderEffect(s, "mask")
     }
 }

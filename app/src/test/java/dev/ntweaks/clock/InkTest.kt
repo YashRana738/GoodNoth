@@ -12,7 +12,6 @@ class InkTest {
         assertEquals(Ink.Gradient(0x80FF5F6D.toInt(), 0x80FFC371.toInt(), false), ColorResolver.ink(p, WHITE, true, false) { 0 })
     }
 
-    @Test fun retiredGlassReadsAsDefault() = assertEquals("default", ColorPrefs.read(mapOf("clock_color_mode" to "glass")).mode)
 
     @Test fun transparencyIsTheAlpha() = assertEquals(Ink.Solid(0x33FF0000),
         ColorResolver.ink(ColorPrefs.read(mapOf("clock_color_mode" to "custom", "clock_color" to 0xFFFF0000.toInt(), "clock_glass_clear" to 80)), WHITE, true, false) { 0 })

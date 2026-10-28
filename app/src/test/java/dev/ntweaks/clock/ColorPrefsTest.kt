@@ -21,15 +21,22 @@ class ColorPrefsTest {
         assertEquals(0xFF4285F4.toInt(), p.seed)
     }
 
-    @Test fun liquidDefaultsOff() = assertEquals(0, ColorPrefs.read(emptyMap<String, Any>()).liquid)
-
-    @Test fun liquidReads() = assertEquals(70, ColorPrefs.read(mapOf("clock_liquid" to 70)).liquid)
-
-    @Test fun liquidOutOfRangeIsOff() {
-        assertEquals(0, ColorPrefs.read(mapOf("clock_liquid" to -5)).liquid)
-        assertEquals(0, ColorPrefs.read(mapOf("clock_liquid" to 300)).liquid)
-        assertEquals(0, ColorPrefs.read(mapOf("clock_liquid" to "50")).liquid)
+    @Test fun liquidOffOutsideGlassMode() {
+        assertEquals(0, ColorPrefs.read(emptyMap<String, Any>()).liquid)
+        assertEquals(0, ColorPrefs.read(mapOf("clock_color_mode" to "custom", "clock_liquid" to 70)).liquid)
     }
+
+    @Test fun glassIsAColourMode() = assertEquals("glass", ColorPrefs.read(mapOf("clock_color_mode" to "glass")).mode)
+
+    @Test fun glassStrengthDefaultsToFifty() = assertEquals(50, ColorPrefs.read(mapOf("clock_color_mode" to "glass")).liquid)
+
+    @Test fun glassReadsStrength() = assertEquals(70, ColorPrefs.read(mapOf("clock_color_mode" to "glass", "clock_liquid" to 70)).liquid)
+
+    @Test fun glassBadStrengthIsDefault() {
+        for (bad in listOf<Any>(-5, 0, 300, "50")) assertEquals(50, ColorPrefs.read(mapOf("clock_color_mode" to "glass", "clock_liquid" to bad)).liquid)
+    }
+
+    @Test fun glassIgnoresTransparency() = assertEquals(100, ColorPrefs.read(mapOf("clock_color_mode" to "glass", "clock_glass_clear" to 41)).alpha)
 
     @Test fun liquidIsAClockKey() = assertTrue(dev.ntweaks.Keys.isClock("clock_liquid"))
 }
