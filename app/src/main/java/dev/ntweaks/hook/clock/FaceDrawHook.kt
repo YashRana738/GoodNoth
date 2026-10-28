@@ -12,9 +12,12 @@ import dev.ntweaks.clock.Frame
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
 import dev.ntweaks.clock.DigitAnim
+import dev.ntweaks.clock.GlassParams
+import dev.ntweaks.clock.TiltMath
 import dev.ntweaks.clock.WarpKey
 import dev.ntweaks.render.DepthRenderer
 import dev.ntweaks.render.FaceState
+import dev.ntweaks.render.GlassInput
 import io.github.libxposed.api.XposedModule
 import java.util.Calendar
 import java.util.WeakHashMap
@@ -53,6 +56,7 @@ object FaceDrawHook {
     }
     private var fonts: FontLoader? = null
     private var loggedFailure = false
+    private var glassFailed = false // a shader or node failure turns liquid glass off for this process, logged once
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
@@ -89,8 +93,25 @@ object FaceDrawHook {
                 val ink = ColorResolver.ink(colors, nothing, s.regionDark, s.dozing) { monet(v, it) }
                 watchMoves(v, st)
                 warpIfSettled(v, st, r, text, cal, asleepNow, style)
-                r.backdrop = if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null
-                r.draw(chain.getArg(0) as Canvas, v.width, v.height, s, ink)
+                // Liquid glass shows the wallpaper sharp (blur 0); with no wallpaper to show it falls back to frosted or plain.
+                r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density)?.let { p ->
+                    Backdrop.shader(v, 0)?.let { GlassInput(p, it, TiltMath.EDITOR, 1f - (st.doze ?: 0f)) }
+                }
+                val frosted = { if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null }
+                r.backdrop = if (r.glass == null) frosted() else null
+                val canvas = chain.getArg(0) as Canvas
+                val saved = canvas.saveCount
+                try {
+                    r.draw(canvas, v.width, v.height, s, ink)
+                } catch (e: Throwable) {
+                    if (r.glass == null) throw e
+                    glassFailed = true
+                    m.log(Log.ERROR, Keys.TAG, "liquid glass failed, drawing without it", e)
+                    canvas.restoreToCount(saved)
+                    r.glass = null
+                    r.backdrop = frosted()
+                    r.draw(canvas, v.width, v.height, s, ink)
+                }
                 if (progress < 1f) v.postInvalidateOnAnimation()
             }
             drawn.exceptionOrNull()?.let {

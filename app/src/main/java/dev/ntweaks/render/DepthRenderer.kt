@@ -48,7 +48,14 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
     var backdrop: android.graphics.Shader? = null
     private val glassPaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN) }
 
+    /** Liquid glass digits, or null for plain or frosted ones; set before each draw. */
+    var glass: GlassInput? = null
+    private var glassNode: android.graphics.RenderNode? = null
+    private val clipPaint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+    private val fadePaint = android.graphics.Paint()
+
     override fun draw(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink) {
+        glass?.takeIf { GlassPath.usable(canvas.isHardwareAccelerated, it) }?.let { return drawLiquid(canvas, w, h, s, ink, it) }
         val glass = backdrop
         if (glass == null) return drawDigits(canvas, w, h, s, ink)
         // Frosted: the digits (any transform) are a mask the blurred wallpaper fills, lined up with the wallpaper
@@ -57,6 +64,26 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
         drawDigits(canvas, w, h, s, Ink.Solid(-1))
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), glassPaint.apply { shader = glass })
         drawDigits(canvas, w, h, s, ink)
+        canvas.restoreToCount(layer)
+    }
+
+    /**
+     * The digits in white go into a node whose effect turns them into glass over [g]'s wallpaper; drawn again with
+     * DST_IN they clip it to their exact edges. Plain digits sit underneath while the glass fades in from AOD.
+     */
+    private fun drawLiquid(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, g: GlassInput) {
+        val fade = g.fade.coerceIn(0f, 1f)
+        if (fade < 1f) drawDigits(canvas, w, h, s, ink)
+        val node = glassNode ?: android.graphics.RenderNode("ntweaks-glass").also { glassNode = it }
+        node.setPosition(0, 0, w, h)
+        val rc = node.beginRecording(w, h)
+        drawDigits(rc, w, h, s, Ink.Solid(-1))
+        node.endRecording()
+        node.setRenderEffect(GlassShader.effect(g.params, g.content, g.lightDeg, ink.color))
+        val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), fadePaint.apply { alpha = (fade * 255).toInt() })
+        canvas.drawRenderNode(node)
+        canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), clipPaint)
+        drawDigits(canvas, w, h, s, Ink.Solid(-1))
         canvas.restoreToCount(layer)
     }
 
