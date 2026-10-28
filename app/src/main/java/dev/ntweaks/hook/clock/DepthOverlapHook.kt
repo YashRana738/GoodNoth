@@ -27,7 +27,11 @@ object DepthOverlapHook {
         }
 
         m.hook(check).intercept { chain ->
-            val result = chain.proceed()
+            // Closing the editor recycles the depth bitmap while this check still runs on a worker: Nothing's race crashed the app.
+            val bitmap = chain.getArg(0) as? android.graphics.Bitmap
+            val result = try { chain.proceed() } catch (e: IllegalStateException) {
+                if (bitmap?.isRecycled == true) return@intercept satisfied else throw e
+            }
             if ((result as Enum<*>).name == "EXCEEDED" && currentFace(app()) == DEPTH) satisfied else result
         }
     }
