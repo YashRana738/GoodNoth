@@ -29,7 +29,11 @@ import dev.ntweaks.App
 import dev.ntweaks.Keys
 import dev.ntweaks.ui.component.BottomBar
 import dev.ntweaks.ui.component.Tab
+import dev.ntweaks.ui.screen.AboutScreen
+import dev.ntweaks.ui.screen.FeatureStatusScreen
 import dev.ntweaks.ui.screen.HomeScreen
+import dev.ntweaks.ui.screen.SettingsScreen
+import dev.ntweaks.ui.screen.SystemScreen
 import dev.ntweaks.ui.screen.LocalFloatingBar
 import dev.ntweaks.ui.screen.LockScreenScreen
 import dev.ntweaks.ui.screen.ModuleState
@@ -93,8 +97,8 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                     when (Tab.entries[i]) {
                         Tab.HOME -> HomeScreen(module, actions) { page = it }
                         Tab.LOCK -> LockScreenScreen(module)
-                        Tab.SYSTEM -> Box(Modifier.fillMaxSize())
-                        Tab.SETTINGS -> Box(Modifier.fillMaxSize())
+                        Tab.SYSTEM -> SystemScreen(module, actions)
+                        Tab.SETTINGS -> SettingsScreen { page = it }
                     }
                 }
                 BottomBar(
@@ -110,9 +114,14 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                     exit = slideOutHorizontally { it },
                 ) {
                     BackHandler { page = null }
+                    // Keep the last page while the exit slide runs: page is already null by then.
+                    var shown by remember { mutableStateOf(page) }
+                    page?.let { shown = it }
                     Box(Modifier.fillMaxSize().background(surface)) {
-                        when (page) {
-                            Page.FEATURE_STATUS, Page.ABOUT, null -> Unit
+                        when (shown) {
+                            Page.FEATURE_STATUS -> FeatureStatusScreen { page = null }
+                            Page.ABOUT -> AboutScreen { page = null }
+                            null -> Unit
                         }
                     }
                 }

@@ -1,32 +1,11 @@
 <resources>
     <string name="app_name">GoodNoth</string>
     <string name="xposed_description">Systemless UI tweaks for Nothing OS: clock faces, colours, status bar.</string>
-    <string name="not_active">GoodNoth isn\'t active in Vector — enable it and scope SystemUI + Nothing Wallpaper</string>
-    <string name="restart_systemui">Restart SystemUI</string>
-    <string name="feature_status">Feature status</string>
-    <string name="all_active">All features active</string>
-    <string name="unsupported">Unsupported on this build:</string>
-    <string name="sb_clock_pattern">Status bar clock pattern</string>
-    <string name="sb_clock_pattern_hint">e.g. HH:mm:ss or EEE h:mm. Empty = stock.</string>
-    <string name="invalid_pattern">Invalid pattern</string>
-    <string name="overlays">Overlays</string>
-    <string name="overlay_test">Test overlay (tall QS tiles)</string>
-    <string name="fabricate_qs_columns">Fabricate: split-shade QS columns = 6</string>
-    <string name="lock_screen">Lock screen</string>
-    <string name="lock_screen_summary">Clock face, size and position on your wallpaper</string>
-    <string name="cancel">Cancel</string>
-    <string name="status_bar">Status bar</string>
-    <string name="stock">Stock</string>
-    <string name="overlay_test_summary">Taller Quick Settings tiles, from an overlay</string>
-    <string name="fabricate_qs_columns_summary">Six columns in the split shade</string>
-    <string name="system">System</string>
-    <string name="restart_systemui_summary">Reloads the hooks. The lock screen restarts.</string>
-    <string name="customise">Customise</string>
-    <string name="applied">Applied</string>
     <string name="tab_home">Home</string>
     <string name="tab_lock">Lock screen</string>
     <string name="tab_system">System</string>
     <string name="tab_settings">Settings</string>
+
     <string name="status_checking">Checking the module…</string>
     <string name="status_working">Working</string>
     <string name="status_framework">%1$s %2$s · API %3$d</string>
@@ -34,8 +13,50 @@
     <string name="status_inactive_detail">Enable GoodNoth in Vector, scope SystemUI and Nothing Wallpaper, then reboot.</string>
     <string name="root_granted">Root granted</string>
     <string name="root_denied">Root not granted: grant it to GoodNoth in KernelSU.</string>
+    <string name="restart_systemui">Restart SystemUI</string>
+    <string name="restart_systemui_summary">Reloads the hooks. The lock screen restarts.</string>
+    <string name="feature_status">Feature status</string>
     <string name="feature_status_summary">Which hooks loaded on this build</string>
+
     <string name="lock_editor_title">Lock screen editor</string>
     <string name="lock_editor_body">Clock face, widgets and bottom shortcuts are set in Nothing\'s own editor.</string>
     <string name="lock_editor_open">Open Nothing\'s lock screen editor</string>
+
+    <string name="status_bar">Status bar</string>
+    <string name="sb_clock_pattern">Clock format</string>
+    <string name="stock">Nothing\'s clock</string>
+    <string name="sb_clock_pattern_title">Status bar clock format</string>
+    <string name="sb_clock_pattern_hint">For example HH:mm:ss or EEE h:mm. Leave empty for Nothing\'s clock.</string>
+    <string name="invalid_pattern">That isn\'t a valid date pattern.</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="quick_settings">Quick Settings</string>
+    <string name="fabricate_qs_columns">Six columns in the split shade</string>
+    <string name="fabricate_qs_columns_summary">Adds a SystemUI overlay. Applies right away.</string>
+    <string name="applied">Applied</string>
+    <string name="developer">Developer</string>
+    <string name="overlay_test">Test overlay</string>
+    <string name="overlay_test_summary">Taller Quick Settings tiles, for testing overlays</string>
+
+    <string name="appearance">Appearance</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="accent">Accent colour</string>
+    <string name="accent_monet">Wallpaper (Monet)</string>
+    <string name="floating_bar">Floating bar</string>
+    <string name="floating_bar_summary">Off docks the bar to the bottom edge</string>
+    <string name="glass">Glass on the bar</string>
+    <string name="glass_summary">Blur and lens effect behind the floating bar</string>
+    <string name="about">About</string>
+
+    <string name="about_title">About GoodNoth</string>
+    <string name="version">Version %1$s</string>
+    <string name="license">Licensed under GPL-3.0.</string>
+    <string name="credit_kernelsu">Floating bar and glass effects adapted from KernelSU (GPL-3.0).</string>
+    <string name="credit_miuix">Interface built with Miuix (Apache-2.0).</string>
+    <string name="feature_status_loading">Reading hook status…</string>
+    <string name="all_active">All hooks loaded on this build.</string>
+    <string name="unsupported">These hooks didn\'t load on this build:</string>
 </resources>
