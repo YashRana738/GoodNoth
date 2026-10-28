@@ -11,6 +11,7 @@ import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.Frame
 import dev.ntweaks.hook.clock.ClockLayoutHook
+import dev.ntweaks.hook.clock.FaceCreateHook
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 
@@ -99,6 +100,11 @@ object EditorBox {
         if (bottom == 0f) bottom = target(h, mode, top)
         val left = ClockLayoutHook.resting(h)[0].toFloat()
         return mode to Frame(left, top, left + h.width, bottom)
+    }
+
+    /** The custom clock's view in the editor preview. */
+    fun clock(): View? = host?.get()?.let { h ->
+        FaceCreateHook.liveViews.firstOrNull { c -> c.isAttachedToWindow && generateSequence(c.parent) { it.parent }.any { it === h } }
     }
 
     /** Redraws the box's border view (and what [BoxGestures] draws on it). */

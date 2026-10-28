@@ -34,6 +34,9 @@ object FaceDrawHook {
     }
 
     private val states = WeakHashMap<View, ViewState>()
+
+    /** Clock [v]'s tallest digit as last warped, or null before a warp. */
+    fun tallest(v: View): Int? = states[v]?.renderer?.tallest()
     private var fonts: FontLoader? = null
     private var loggedFailure = false
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly

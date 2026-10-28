@@ -19,13 +19,15 @@ import dev.ntweaks.clock.DepthWarp
 import dev.ntweaks.clock.Frame
 import dev.ntweaks.hook.clock.ClockLayoutHook
 import dev.ntweaks.hook.clock.DepthMask
+import dev.ntweaks.hook.clock.FaceDrawHook
 import io.github.libxposed.api.XposedModule
 
 /**
  * Resize the custom clock (not the short one) inside its mode's box in Nothing's editor preview. A tap still opens Nothing's sheet;
- * dragging the clock up or down shrinks or grows it from its anchored top, and one starting near a corner resizes it
- * (width about the centre, height from the opposite edge). It stays inside the box and, with Warp, leaves its digits their floor above the subject; past
- * that it stretches (rubber band) and springs back on release. Each mode keeps its own layout, staged in the draft.
+ * dragging the clock up or down shrinks or grows it from its anchored top, left or right narrows or widens it about its
+ * centre (a drag keeps to the axis it starts along), and one starting near a corner resizes it (width about the centre,
+ * height from the opposite edge). It stays inside the box and, with Warp, leaves its digits their floor above the
+ * subject; past that it stretches (rubber band) and springs back on release. Each mode keeps its own layout, staged in the draft.
  */
 object BoxGestures {
     private const val CORNER_DP = 28
@@ -36,12 +38,17 @@ object BoxGestures {
 
     private class Drag(
         val mode: Mode, val box: Frame, val start: Layout, val cx: Int, val cy: Int, val x0: Float, val y0: Float,
-        val ok: (Layout) -> Boolean,
+        val inBox: (Layout) -> Boolean, val fits: (Layout) -> Boolean,
     ) {
         var good = start
         var shown = start
         var dragging = false
-        var enforce = ok(start) // an already invalid layout isn't held to the rules until it becomes valid
+        var sideways = false // a body drag: along x (width) rather than y (height)
+        // A layout already breaking a rule isn't held to that rule until it keeps it: Warp's subject rule often fails
+        // where a clock starts, and that mustn't let it out of its box.
+        var boxed = inBox(start)
+        var clear = fits(start)
+        fun ok(l: Layout) = (!boxed || inBox(l)) && (!clear || fits(l))
     }
 
     private var drag: Drag? = null
@@ -66,6 +73,7 @@ object BoxGestures {
                     if (!d.dragging) {
                         if (Math.hypot((e.rawX - d.x0).toDouble(), (e.rawY - d.y0).toDouble()) < ViewConfiguration.get(v.context).scaledTouchSlop) return@intercept chain.proceed()
                         d.dragging = true
+                        d.sideways = Math.abs(e.rawX - d.x0) > Math.abs(e.rawY - d.y0)
                         v.parent?.requestDisallowInterceptTouchEvent(true)
                         val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
                         try { chain.proceed(arrayOf(cancel)) } finally { cancel.recycle() }
@@ -94,7 +102,7 @@ object BoxGestures {
         }
         if (corner == null && (e.rawX !in f.l..f.r || e.rawY !in f.t..f.b)) return null
         val fits = subjectRule(v, box, ClockStyle.read(all))
-        return Drag(mode, box, l, corner?.first ?: 0, corner?.second ?: 0, e.rawX, e.rawY) { ClockBox.valid(box, it, fits) }
+        return Drag(mode, box, l, corner?.first ?: 0, corner?.second ?: 0, e.rawX, e.rawY, { ClockBox.valid(box, it) }) { fits(ClockBox.frame(box, it)) }
     }
 
     /** With Warp, the Depth rule for a clock frame, from the subject measured once per drag; without, anything fits. */
@@ -116,9 +124,13 @@ object BoxGestures {
 
     private fun move(v: View, d: Drag, e: MotionEvent) {
         val density = v.resources.displayMetrics.density
-        val wanted = ClockBox.dragged(d.box, d.start, d.cx, d.cy, e.rawX - d.x0, e.rawY - d.y0)
-        if (!d.enforce && d.ok(wanted)) d.enforce = true
-        d.good = if (d.enforce) ClockBox.limit(d.good, wanted, d.ok) else wanted
+        val body = d.cx == 0
+        val wanted = ClockBox.dragged(
+            d.box, d.start, d.cx, d.cy, if (body && !d.sideways) 0f else e.rawX - d.x0, if (body && d.sideways) 0f else e.rawY - d.y0,
+        )
+        if (!d.boxed && d.inBox(wanted)) d.boxed = true
+        if (!d.clear && d.fits(wanted)) d.clear = true
+        d.good = ClockBox.limit(d.good, wanted, d::ok)
         d.shown = ClockBox.rubber(d.box, d.good, wanted, RUBBER_DP * density, RUBBER_SIZE)
         write(d.mode, d.shown)
         outline = d.mode
@@ -153,7 +165,9 @@ object BoxGestures {
     /** On the box's border view [v]: the clock's dashed outline while dragging, and its corners kept from the back gesture. */
     fun drawOn(v: View, canvas: Canvas) {
         val (mode, box) = EditorBox.frame() ?: return
-        val f = ClockBox.frame(box, ClockBox.read(StockEditor.draft.all, mode))
+        val whole = ClockBox.frame(box, ClockBox.read(StockEditor.draft.all, mode))
+        // Around the clock as drawn: with Warp its digits may stop short of its frame's bottom.
+        val f = EditorBox.clock()?.let(FaceDrawHook::tallest)?.takeIf { it < whole.h }?.let { whole.copy(b = whole.t + it) } ?: whole
         val at = ClockLayoutHook.resting(v)
         val l = f.l - at[0]; val t = f.t - at[1]; val r = f.r - at[0]; val b = f.b - at[1]
         val density = v.resources.displayMetrics.density
