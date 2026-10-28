@@ -31,7 +31,7 @@ class TiltLight {
 
     private val listener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
-            if (onGravity(event.values[0], event.values[1])) {
+            if (onGravity(event.values[0], event.values[1], event.values[2])) {
                 openViews.toList().forEach { (it as? View)?.postInvalidateOnAnimation() }
             }
         }
@@ -39,9 +39,9 @@ class TiltLight {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
-    /** Updates [angle] from gravity [gx], [gy]; true when it moved at least a 2° step from the last drawn angle. */
-    fun onGravity(gx: Float, gy: Float): Boolean {
-        angle = TiltMath.lowPass(angle, TiltMath.angle(gx, gy))
+    /** Updates [angle] from gravity [gx], [gy], [gz]; true when it moved at least a 2° step from the last drawn angle. */
+    fun onGravity(gx: Float, gy: Float, gz: Float = 0f): Boolean {
+        angle = TiltMath.lowPass(angle, TiltMath.angle(gx, gy, gz))
         if (!TiltMath.stepped(drawnAngle, angle)) return false
         drawnAngle = angle
         return true

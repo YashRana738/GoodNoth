@@ -8,8 +8,12 @@ object TiltMath {
     /** An upright phone, and the editor's fixed light: the top left, as KernelSU's bubble is lit. */
     const val EDITOR = -135f
 
-    /** The light angle for gravity [gx], [gy] (sensor axes: y up): world-up on screen, turned -45° like the bubble's. */
-    fun angle(gx: Float, gy: Float): Float = norm(Math.toDegrees(atan2(-gy, gx).toDouble()).toFloat() - 45f)
+    /**
+     * The light angle for gravity [gx], [gy], [gz] (sensor axes: y up, z out of the screen): both rolling left/right
+     * ([gx]) and pitching forward/back ([gy] - [gz]) sweep the light around the clock, turned -45° like the bubble's.
+     */
+    fun angle(gx: Float, gy: Float, gz: Float = 0f): Float =
+        norm(Math.toDegrees(atan2(-(gy - gz), gx).toDouble()).toFloat() - 45f)
 
     /** [prev] moved [k] of the way to [next], the short way round. */
     fun lowPass(prev: Float, next: Float, k: Float = 0.2f): Float = norm(prev + k * norm(next - prev))

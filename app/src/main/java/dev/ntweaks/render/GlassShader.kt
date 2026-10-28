@@ -102,16 +102,17 @@ half4 main(float2 p) {
     float t = clamp(depth / edge, 0.0, 1.0);
     float curve = 1.0 - smoothstep(1.0 - clamp(rounded, 0.03, 1.0), 1.0, t);
     float d = curve * edge * bend * clamp(slope * 2.0, 0.0, 1.0);
-    float2 s = p - n * d;
+    float2 s = p - (n + light * 0.25) * d;
     float split = d * dispersion * clamp(abs(n.x * n.y) * 2.0, 0.0, 1.0) * 0.5;
     half3 c = half3(content.eval(s - n * split).r, content.eval(s).g, content.eval(s + n * split).b);
     c = material(c);
-    // The curve brightens facing the light (Kyant's glass clock) and darkens a little facing away.
+    // The curve brightens and catches a specular sheen facing the light, and darkens facing away.
     float facing = dot(n, light);
-    c *= half(1.0 + 0.4 * curve * max(facing, 0.0) - 0.15 * curve * max(-facing, 0.0));
-    // A thin glint right on the outline along the light; the far side at half.
-    float side = pow(max(facing, 0.0), 2.0) + 0.5 * pow(max(-facing, 0.0), 2.0);
-    c += half(side * 0.5 * (1.0 - smoothstep(0.0, rim * 1.5, depth)) + 0.06 * (1.0 - smoothstep(0.0, rim, depth)));
+    c *= half(1.0 + 0.45 * curve * max(facing, 0.0) - 0.25 * curve * max(-facing, 0.0));
+    c += half(curve * pow(max(facing, 0.0), 3.0) * 0.22);
+    // A glint right on the outline along the light; a faint rim on the far side.
+    float side = pow(max(facing, 0.0), 2.0) + 0.25 * pow(max(-facing, 0.0), 3.0);
+    c += half(side * 0.65 * (1.0 - smoothstep(0.0, rim * 2.0, depth)) + 0.06 * (1.0 - smoothstep(0.0, rim, depth)));
     return half4(clamp(c, 0.0, 1.0), 1.0);
 }
 """
