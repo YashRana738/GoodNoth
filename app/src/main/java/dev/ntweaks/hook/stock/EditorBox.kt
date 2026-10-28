@@ -7,6 +7,7 @@ import android.view.animation.PathInterpolator
 import dev.ntweaks.clock.ClockBox
 import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.ClockSettings.Mode
+import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.Frame
 import dev.ntweaks.hook.clock.ClockLayoutHook
 import io.github.libxposed.api.XposedModule
@@ -71,15 +72,25 @@ object EditorBox {
 
     private fun mode(): Mode? = ClockSettings.modeFor(StockEditor.expand, face)
 
-    /** The staged mode and its box on screen for a custom clock view [v] in the preview; null elsewhere or for a stock face. */
+    /**
+     * The mode and its box on screen for a custom clock view [v] in one of Nothing's previews; null elsewhere or for a
+     * stock face. The editor's preview shows the staged mode; Nothing's lock screen page (ClockHostView, whose clocks
+     * sit in a swipeable pager) the saved one. The box spans the clock's own page, so the pager's scroll can't shift it.
+     */
     fun box(v: View): Pair<Mode, Frame>? {
-        val h = host?.get() ?: return null
-        val mode = shown ?: return null
-        if (generateSequence(v.parent) { it.parent }.none { it === h }) return null
+        val h = generateSequence(v.parent) { it.parent }.filterIsInstance<View>().firstOrNull { it.javaClass.name in HOSTS } ?: return null
         val top = top(h) ?: return null
-        if (bottom == 0f) bottom = target(h, mode, top)
-        return mode to Frame(0f, top, h.rootView.width.toFloat(), bottom)
+        val left = ClockLayoutHook.resting(v.parent as View)[0].toFloat()
+        if (h === host?.get()) {
+            val mode = shown ?: return null
+            if (bottom == 0f) bottom = target(h, mode, top)
+            return mode to Frame(left, top, left + h.width, bottom)
+        }
+        val mode = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH) ?: return null
+        return mode to Frame(left, top, left + h.width, target(h, mode, top))
     }
+
+    private val HOSTS = setOf("$VIEWS.ClockHostEditPreview", "$VIEWS.ClockHostView")
 
     private fun top(h: View): Float? {
         val date = h.findViewById<View>(NtViews.id(h.context, "top_area"))?.takeIf { it.isLaidOut } ?: return null
