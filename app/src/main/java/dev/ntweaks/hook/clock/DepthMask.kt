@@ -32,6 +32,8 @@ object DepthMask {
         c.declaredConstructors.forEach { ctor ->
             m.hook(ctor).intercept { chain -> chain.proceed().also { controller = WeakReference(chain.thisObject) } }
         }
+        // Nothing reloads the subject when it's saved again (same wallpaper, new cut-out): so does the stored copy.
+        m.hook(c.getDeclaredMethod("updateDepthEffectWallpaper")).intercept { chain -> storedId = Int.MIN_VALUE; chain.proceed() }
     }
 
     /** [v]'s top-left on screen. */
@@ -63,10 +65,11 @@ object DepthMask {
         if (now - storedChecked > 5000) {
             storedChecked = now
             val id = wm.getWallpaperId(android.app.WallpaperManager.FLAG_LOCK)
-            if (id != storedId) {
+            if (id != storedId || storedBitmap == null) {
                 storedId = id
                 storedBitmap = wm.javaClass.getMethod("getDepthEffectWallpaperBitmapAsUser", Int::class.java, Boolean::class.java)
                     .invoke(wm, android.os.Process.myUid() / 100000, false) as Bitmap?
+                Log.i(Keys.TAG, "stored depth subject for wallpaper $id: ${storedBitmap?.let { "${it.width}x${it.height}" }}")
             }
         }
         val src = storedBitmap ?: return null
@@ -78,10 +81,11 @@ object DepthMask {
         val x = if (big) (screenW * 0.1 / 2).toInt() else 0
         val y = if (big) (src.height - screenH) / 2 else 0
         Layer(if (read) readable(src, v) else src, 1f, x.toFloat(), 1f, y.toFloat(), Triple(System.identityHashCode(src), -x, -y))
-    }.getOrNull()
+    }.onFailure { if (!storedFailed) { storedFailed = true; Log.e(Keys.TAG, "stored depth subject", it) } }.getOrNull()
+    private var storedFailed = false
 
     private fun lockScreen(read: Boolean): Layer? {
-        val view = controller?.get()?.let { viewField.get(it) as ImageView? } ?: return null
+        val view = controller?.get()?.let { viewField.get(it) as ImageView? }?.takeIf { it.isShown } ?: return null
         val src = (view.drawable as? BitmapDrawable)?.bitmap ?: return null
         val loc = IntArray(2).also(view::getLocationOnScreen)
         val key = Triple(System.identityHashCode(src), loc[0], loc[1])

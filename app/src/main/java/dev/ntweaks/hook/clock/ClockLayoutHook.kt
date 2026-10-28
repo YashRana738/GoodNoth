@@ -35,6 +35,8 @@ object ClockLayoutHook {
     private var modeFrom = Frame(0f, 0f, 0f, 0f)
     private var modeAnim: ValueAnimator? = null
     private var lastPlaced: String? = null // the last placement logged
+    private val full = java.util.WeakHashMap<View, Int>() // lock screen clock: its frame's height before hugging its digits
+    private val tallest = java.util.WeakHashMap<View, Int>() // its tallest digit, from the last warp
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         val setMeasured = View::class.java.getDeclaredMethod("setMeasuredDimension", Int::class.java, Int::class.java).apply { isAccessible = true }
@@ -109,6 +111,16 @@ object ClockLayoutHook {
 
     fun relayout() = FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } }
 
+    /** The lock screen clock [v]'s frame height (with room made for notifications), which Warp measures against; null elsewhere. */
+    fun fullHeight(v: View): Int? = full[v]
+
+    /** Warp found [v]'s tallest digit [h] tall: the clock (and so the notifications under it) hugs it. */
+    fun content(v: View, h: Int) {
+        if (full[v] == null || tallest[v] == h) return
+        tallest[v] = h
+        v.post { v.requestLayout() }
+    }
+
     private fun pinWidgets(root: View) {
         if (boxBottom == 0f) return
         val w = root.findViewById<View>(root.resources.getIdentifier("nt_widget_host_view_container", "id", root.context.packageName)) ?: return
@@ -121,9 +133,11 @@ object ClockLayoutHook {
         EditorBox.box(v)?.let { (mode, box) -> return mode to ClockBox.frame(box, ClockBox.read(prefs.all, mode)) }
         if (!isLockClock(v)) return null
         val mode = prefs.clockMode() ?: return null
-        val f = box(v, mode)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, mode)) } ?: return null
-        if (mode != Mode.DYNAMIC || limit == 0f) return mode to follow(mode, f)
-        return mode to follow(mode, ClockBox.collapse(f, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density))
+        val whole = box(v, mode)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, mode)) } ?: return null
+        val room = if (mode != Mode.DYNAMIC || limit == 0f) whole
+            else ClockBox.collapse(whole, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
+        full[v] = room.h.toInt()
+        return mode to follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
     }
 
     /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */

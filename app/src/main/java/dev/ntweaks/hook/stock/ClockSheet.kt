@@ -94,9 +94,6 @@ object ClockSheet {
         StockEditor.expandListeners += { refresh() }
     }
 
-    /** Whether the clock sheet is up. */
-    fun isOpen() = page?.get()?.isAttachedToWindow == true
-
     private fun over(v: View, e: MotionEvent) = android.graphics.Rect().let { v.getGlobalVisibleRect(it) && it.contains(e.rawX.toInt(), e.rawY.toInt()) }
 
     private fun decorate(tile: View, custom: Boolean) {

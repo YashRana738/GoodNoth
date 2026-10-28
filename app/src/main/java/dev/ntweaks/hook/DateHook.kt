@@ -26,7 +26,7 @@ import java.util.WeakHashMap
  * view shows it in a TextView under `row`, whose size, colour and font are set again whenever it rebinds.
  */
 object DateHook {
-    private class Original(var size: Float, var color: Int?, val typeface: android.graphics.Typeface?)
+    private class Original(var size: Float, var color: Int?, val typeface: android.graphics.Typeface?, val shadow: FloatArray, val shadowColor: Int)
 
     private val views = WeakHashMap<TextView, Original>()
     @Volatile private var lastDate: String? = null
@@ -84,7 +84,9 @@ object DateHook {
     }
 
     private fun style(m: XposedModule, tv: TextView, prefs: SharedPreferences) {
-        val o = views.getOrPut(tv) { Original(tv.textSize, tv.currentTextColor, tv.typeface) }
+        val o = views.getOrPut(tv) {
+            Original(tv.textSize, tv.currentTextColor, tv.typeface, floatArrayOf(tv.shadowRadius, tv.shadowDx, tv.shadowDy), tv.shadowColor)
+        }
         val s = DateStyle.read(settings(prefs))
         tv.visibility = if (s.show) View.VISIBLE else View.GONE
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, o.size * s.sizePct / 100f)
@@ -93,6 +95,8 @@ object DateHook {
             (fonts ?: FontLoader(m, tv.context).also { fonts = it }).typeface(c.font, c.weight)
         } else o.typeface
         tv.setTextColor(o.color ?: tv.currentTextColor) // goes through the setTextColor hook
+        if (prefs.clockMode() != null) tv.setShadowLayer(0f, 0f, 0f, 0)
+        else tv.setShadowLayer(o.shadow[0], o.shadow[1], o.shadow[2], o.shadowColor)
     }
 
     /** The date's colour under the custom clock's settings [all], given Nothing's own ([nothing]). */

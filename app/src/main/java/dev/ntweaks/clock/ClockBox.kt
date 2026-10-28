@@ -47,11 +47,12 @@ object ClockBox {
         Layout(a.dx + (b.dx - a.dx) * t, a.dy + (b.dy - a.dy) * t, a.scale + (b.scale - a.scale) * t, a.width + (b.width - a.width) * t)
 
     /**
-     * [l] dragged by ([dx], [dy]) px in [box]: moved, or resized from corner ([cx], [cy]) (-1 left/top, 1 right/bottom;
-     * cx 0 moves). Width changes about the centre, height from the opposite edge, so a top corner moves the top.
+     * [l] dragged by ([dx], [dy]) px in [box]: from its body (cx 0) it grows or shrinks down from its anchored top;
+     * from corner ([cx], [cy]) (-1 left/top, 1 right/bottom) the width changes about the centre and the height from
+     * the opposite edge, so a top corner moves the top.
      */
     fun dragged(box: Frame, l: Layout, cx: Int, cy: Int, dx: Float, dy: Float): Layout =
-        if (cx == 0) l.copy(dx = l.dx + dx / box.w, dy = l.dy + dy / box.h)
+        if (cx == 0) l.copy(scale = l.scale + dy / box.h)
         else l.copy(width = l.width + 2 * cx * dx / box.w, scale = l.scale + cy * dy / box.h, dy = if (cy < 0) l.dy + dy / box.h else l.dy)
 
     /** As far from [good] towards [wanted] as [ok] allows, horizontally then vertically, so a drag slides along an edge. */

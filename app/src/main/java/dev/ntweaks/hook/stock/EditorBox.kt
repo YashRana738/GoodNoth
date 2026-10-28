@@ -7,6 +7,7 @@ import android.view.animation.PathInterpolator
 import dev.ntweaks.clock.ClockBox
 import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.ClockSettings.Mode
+import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.Frame
 import dev.ntweaks.hook.clock.ClockLayoutHook
@@ -16,7 +17,7 @@ import java.lang.ref.WeakReference
 /**
  * The custom clock's box in Nothing's editor preview, for the staged mode: from under the preview's date to
  * [ClockBox.bottom], as on the lock screen. Nothing's clock border follows it and, while the clock area is expanded,
- * the widget area fades out; both animate when the mode changes, once the clock sheet (which covers them) has closed.
+ * the widget area fades out; both animate when the mode changes.
  * A stock face leaves Nothing's boxes alone.
  */
 object EditorBox {
@@ -29,8 +30,7 @@ object EditorBox {
         private set
     private var host: WeakReference<View>? = null // ClockHostEditPreview
     private var bottom = 0f // the box's bottom on screen, animated
-    private var shown: Mode? = null // the mode the preview shows; lags the staged one while the sheet is open
-    private var deferred = false
+    private var shown: Mode? = null // the mode the preview shows
     private var anim: ValueAnimator? = null
 
     fun install(m: XposedModule, cl: ClassLoader) {
@@ -38,8 +38,11 @@ object EditorBox {
         val setUp = hostClass.declaredMethods.first { it.name == "a" && it.parameterCount == 5 && it.parameterTypes[0] == Boolean::class.java }
         m.hook(setUp).intercept { chain ->
             host = WeakReference(chain.thisObject as View)
+            val was = face
             chain.getArg(1)?.let { model -> face = runCatching { model.javaClass.getMethod("e").invoke(model) as String? }.getOrNull() }
-            chain.proceed().also { update(animate = false) }
+            // Nothing re-applies the face when Expand changes, maybe before our listener: that change animates too.
+            chain.proceed().also { update(animate = face == was && shown != null) }
+            if (face != was && face == FaceList.DEPTH && ClockStyle.read(StockEditor.draft.all).warp) DepthToggle.on()
         }
 
         // Nothing sizes the preview to its clock slot and the card around it clips: tall enough for the box instead.
@@ -61,13 +64,11 @@ object EditorBox {
             val nothing = height.get(v)
             height.set(v, (bottom - ClockLayoutHook.resting(v)[1]).toInt())
             try { chain.proceed() } finally { height.set(v, nothing) }
+            BoxGestures.drawOn(v, chain.getArg(0) as Canvas)
+            null
         }
 
-        // A mode picked in the sheet plays once the sheet is gone.
-        m.hook(cl.loadClass("$VIEWS.ClockPickerBottomSheet").getDeclaredMethod("onDetachedFromWindow")).intercept { chain ->
-            chain.proceed().also { if (deferred) { deferred = false; update(animate = true) } }
-        }
-        StockEditor.expandListeners += { if (ClockSheet.isOpen()) deferred = true else update(animate = true) }
+        StockEditor.expandListeners += { update(animate = true) }
     }
 
     private fun mode(): Mode? = ClockSettings.modeFor(StockEditor.expand, face)
@@ -90,6 +91,22 @@ object EditorBox {
         return mode to Frame(left, top, left + h.width, target(h, mode, top))
     }
 
+    /** The editor preview's staged mode and its box on screen, while it shows the custom clock. */
+    fun frame(): Pair<Mode, Frame>? {
+        val h = host?.get()?.takeIf { it.isAttachedToWindow } ?: return null
+        val mode = shown ?: return null
+        val top = top(h) ?: return null
+        if (bottom == 0f) bottom = target(h, mode, top)
+        val left = ClockLayoutHook.resting(h)[0].toFloat()
+        return mode to Frame(left, top, left + h.width, bottom)
+    }
+
+    /** Redraws the box's border view (and what [BoxGestures] draws on it). */
+    fun redrawBorder() {
+        val h = host?.get() ?: return
+        h.findViewById<View>(NtViews.id(h.context, "bgBorder"))?.invalidate()
+    }
+
     private val HOSTS = setOf("$VIEWS.ClockHostEditPreview", "$VIEWS.ClockHostView")
 
     private fun top(h: View): Float? {
@@ -106,6 +123,7 @@ object EditorBox {
     private fun update(animate: Boolean) {
         val h = host?.get() ?: return
         val mode = mode()
+        if (mode == shown && anim?.isRunning == true) return // already on its way there
         shown = mode
         widgets(h, show = mode?.expanded != true, animate)
         anim?.cancel()

@@ -71,6 +71,12 @@ class ClockBoxTest {
         assertEquals(0.5f, l.dy, 0.01f)
     }
 
+    @Test fun bodyDragResizesFromTheTop() {
+        val l = ClockBox.dragged(box, ClockBox.Layout(dy = 0.1f, scale = 0.5f), cx = 0, cy = 0, dx = 50f, dy = 40f)
+        assertEquals(0.6f, l.scale, 0.001f)
+        assertEquals(ClockBox.Layout(dy = 0.1f, scale = l.scale), l) // top, centre and width stay
+    }
+
     @Test fun topCornerMovesTheTop() {
         val l = ClockBox.dragged(box, ClockBox.Layout(), cx = 1, cy = -1, dx = -100f, dy = 100f)
         assertEquals(0.8f, l.width, 0.001f) // about the centre: both sides in by 100

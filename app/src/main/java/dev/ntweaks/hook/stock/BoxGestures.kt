@@ -1,0 +1,169 @@
+package dev.ntweaks.hook.stock
+
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Rect
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import dev.ntweaks.Keys
+import dev.ntweaks.clock.ClockBox
+import dev.ntweaks.clock.ClockBox.Layout
+import dev.ntweaks.clock.ClockSettings.Mode
+import dev.ntweaks.clock.ClockStyle
+import dev.ntweaks.clock.DepthWarp
+import dev.ntweaks.clock.Frame
+import dev.ntweaks.hook.clock.ClockLayoutHook
+import dev.ntweaks.hook.clock.DepthMask
+import io.github.libxposed.api.XposedModule
+
+/**
+ * Resize the custom clock (not the short one) inside its mode's box in Nothing's editor preview. A tap still opens Nothing's sheet;
+ * dragging the clock up or down shrinks or grows it from its anchored top, and one starting near a corner resizes it
+ * (width about the centre, height from the opposite edge). It stays inside the box and, with Warp, leaves its digits their floor above the subject; past
+ * that it stretches (rubber band) and springs back on release. Each mode keeps its own layout, staged in the draft.
+ */
+object BoxGestures {
+    private const val CORNER_DP = 28
+    private const val RUBBER_DP = 120
+    private const val RUBBER_SIZE = 0.3f
+    private const val BACK_MS = 280L
+    private const val COLUMN = 8 // px per subject column measured at a drag's start
+
+    private class Drag(
+        val mode: Mode, val box: Frame, val start: Layout, val cx: Int, val cy: Int, val x0: Float, val y0: Float,
+        val ok: (Layout) -> Boolean,
+    ) {
+        var good = start
+        var shown = start
+        var dragging = false
+        var enforce = ok(start) // an already invalid layout isn't held to the rules until it becomes valid
+    }
+
+    private var drag: Drag? = null
+    private var back: ValueAnimator? = null
+    private val dashed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = -1
+        alpha = 200
+    }
+
+    fun install(m: XposedModule, cl: ClassLoader) {
+        val host = cl.loadClass("com.nothing.wallpaper.picker.lockscreen.ui.view.ClockHostEditPreview")
+        // ClockHostEditPreview doesn't override it: ViewGroup's, for that one view.
+        m.hook(ViewGroup::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)).intercept { chain ->
+            val v = chain.thisObject as View
+            if (!host.isInstance(v)) return@intercept chain.proceed()
+            val e = chain.getArg(0) as MotionEvent
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { back?.cancel(); drag = start(v, e); chain.proceed() } // Nothing still sees it: a tap opens its sheet
+                MotionEvent.ACTION_MOVE -> {
+                    val d = drag ?: return@intercept chain.proceed()
+                    if (!d.dragging) {
+                        if (Math.hypot((e.rawX - d.x0).toDouble(), (e.rawY - d.y0).toDouble()) < ViewConfiguration.get(v.context).scaledTouchSlop) return@intercept chain.proceed()
+                        d.dragging = true
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                        try { chain.proceed(arrayOf(cancel)) } finally { cancel.recycle() }
+                    }
+                    move(v, d, e)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val d = drag.also { drag = null }
+                    if (d?.dragging == true) { release(v, d); true } else chain.proceed()
+                }
+                else -> if (drag?.dragging == true) true else chain.proceed()
+            }
+        }
+    }
+
+    /** The drag a touch at [e] starts on the clock, or null when it misses the clock. */
+    private fun start(v: View, e: MotionEvent): Drag? {
+        val (mode, box) = EditorBox.frame()?.takeIf { it.first != Mode.SMALL } ?: return null // the short clock keeps Nothing's slot
+        val all = StockEditor.draft.all
+        val l = ClockBox.read(all, mode)
+        val f = ClockBox.frame(box, l)
+        val reach = CORNER_DP * v.resources.displayMetrics.density
+        val corner = listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1).firstOrNull { (cx, cy) ->
+            Math.abs(e.rawX - if (cx < 0) f.l else f.r) <= reach && Math.abs(e.rawY - if (cy < 0) f.t else f.b) <= reach
+        }
+        if (corner == null && (e.rawX !in f.l..f.r || e.rawY !in f.t..f.b)) return null
+        val fits = subjectRule(v, box, ClockStyle.read(all))
+        return Drag(mode, box, l, corner?.first ?: 0, corner?.second ?: 0, e.rawX, e.rawY) { ClockBox.valid(box, it, fits) }
+    }
+
+    /** With Warp, the Depth rule for a clock frame, from the subject measured once per drag; without, anything fits. */
+    private fun subjectRule(v: View, box: Frame, style: ClockStyle): (Frame) -> Boolean {
+        if (!style.warp) return { true }
+        val x0 = box.l.toInt()
+        val tops = IntArray(((box.w + COLUMN - 1) / COLUMN).toInt()) { i ->
+            DepthMask.subjectTop(v, x0 + i * COLUMN, x0 + (i + 1) * COLUMN, box.t.toInt(), box.b.toInt()) ?: Int.MAX_VALUE
+        }
+        val density = v.resources.displayMetrics.density
+        val gap = (style.gapDp * density).toInt()
+        return { f ->
+            val from = ((f.l - box.l) / COLUMN).toInt().coerceIn(0, tops.size)
+            val to = ((f.r - box.l + COLUMN - 1) / COLUMN).toInt().coerceIn(from, tops.size)
+            val top = (from until to).minOfOrNull { tops[it] }?.takeIf { it != Int.MAX_VALUE }
+            DepthWarp.clears(top, f.t.toInt(), f.h.toInt(), gap, density)
+        }
+    }
+
+    private fun move(v: View, d: Drag, e: MotionEvent) {
+        val density = v.resources.displayMetrics.density
+        val wanted = ClockBox.dragged(d.box, d.start, d.cx, d.cy, e.rawX - d.x0, e.rawY - d.y0)
+        if (!d.enforce && d.ok(wanted)) d.enforce = true
+        d.good = if (d.enforce) ClockBox.limit(d.good, wanted, d.ok) else wanted
+        d.shown = ClockBox.rubber(d.box, d.good, wanted, RUBBER_DP * density, RUBBER_SIZE)
+        write(d.mode, d.shown)
+        outline = d.mode
+    }
+
+    /** Springs back from the rubber band to the last good layout. */
+    private fun release(v: View, d: Drag) {
+        val from = d.shown
+        back = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = BACK_MS
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { write(d.mode, ClockBox.lerp(from, d.good, it.animatedValue as Float)) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { outline = null; v.invalidate(); EditorBox.redrawBorder() }
+            })
+            start()
+        }
+    }
+
+    private fun write(mode: Mode, l: Layout) {
+        StockEditor.draft.edit()
+            .putFloat(Keys.layout(Keys.CLOCK_DX, mode), l.dx.coerceIn(-1f, 1f))
+            .putFloat(Keys.layout(Keys.CLOCK_DY, mode), l.dy.coerceIn(-1f, 1f))
+            .putFloat(Keys.layout(Keys.CLOCK_SCALE, mode), l.scale.coerceIn(0.15f, 1.25f))
+            .putFloat(Keys.layout(Keys.CLOCK_WIDTH, mode), l.width.coerceIn(0.15f, 1.25f))
+            .apply()
+        EditorBox.redrawBorder()
+    }
+
+    private var outline: Mode? = null // while dragging: the mode whose clock gets a dashed outline
+
+    /** On the box's border view [v]: the clock's dashed outline while dragging, and its corners kept from the back gesture. */
+    fun drawOn(v: View, canvas: Canvas) {
+        val (mode, box) = EditorBox.frame() ?: return
+        val f = ClockBox.frame(box, ClockBox.read(StockEditor.draft.all, mode))
+        val at = ClockLayoutHook.resting(v)
+        val l = f.l - at[0]; val t = f.t - at[1]; val r = f.r - at[0]; val b = f.b - at[1]
+        val density = v.resources.displayMetrics.density
+        if (outline == mode) {
+            dashed.strokeWidth = 1.5f * density
+            dashed.pathEffect = DashPathEffect(floatArrayOf(6 * density, 4 * density), 0f)
+            canvas.drawRoundRect(l, t, r, b, 12 * density, 12 * density, dashed)
+        }
+        val reach = (CORNER_DP * density).toInt()
+        val corners = listOf(l to t, r to t, l to b, r to b).map { (x, y) -> Rect(x.toInt() - reach, y.toInt() - reach, x.toInt() + reach, y.toInt() + reach) }
+        if (corners != v.systemGestureExclusionRects) v.systemGestureExclusionRects = corners
+    }
+}

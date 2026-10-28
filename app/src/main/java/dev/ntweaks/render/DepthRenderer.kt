@@ -23,6 +23,9 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
     override fun text(s: FaceState) =
         DepthWarp.timeText(s.now.get(Calendar.HOUR_OF_DAY), s.now.get(Calendar.MINUTE), s.is24)
 
+    /** The tallest digit from the last [warp], or null before one. */
+    fun tallest(): Int? = warped?.max()
+
     /** Measures each digit's warped height for [time] in a [w] x [h] clock; [subjectTop] is view-local. */
     fun warp(w: Int, h: Int, time: String, subjectTop: (x0: Int, x1: Int) -> Int?) {
         val (xs, fit) = layout(w, time)

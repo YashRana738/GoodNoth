@@ -103,21 +103,25 @@ object FaceDrawHook {
     }
 
     /**
-     * Measures the subject again only when something it depends on changed and has stayed put for a frame
-     * (wake and unlock animations move the clock every frame), and never while dozing.
+     * Measures the subject again when something it depends on changed, never while dozing. A moved clock waits until
+     * it has stayed put for a frame (wake and unlock animations move it every frame); a resized one (the editor's
+     * Expand animation, Dynamic giving way to notifications) warps every frame, about a millisecond each.
      */
     private fun warpIfSettled(v: View, st: ViewState, r: DepthRenderer, text: String, cal: Calendar, dozing: Boolean, style: ClockStyle) {
         val loc = rest(v)
         val mask = DepthMask.maskKey(v)
+        // Against the clock's whole frame, not its view: the view may hug the last warp's tallest digit.
+        val h = ClockLayoutHook.fullHeight(v) ?: v.height
         val key = WarpKey(
-            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], v.width, v.height,
+            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], v.width, h,
             mask?.first ?: 0, mask?.second ?: 0, mask?.third ?: 0, style.hashCode(),
         )
         if (!key.needsRecompute(st.warpKey, dozing, st.doze ?: 0f)) { st.pendingKey = null; return }
-        if (key != st.pendingKey) { st.pendingKey = key; v.postInvalidateOnAnimation(); return }
+        if (key != st.pendingKey && st.warpKey?.movedTo(loc[0], loc[1]) != false) { st.pendingKey = key; v.postInvalidateOnAnimation(); return }
         val t0 = SystemClock.uptimeMillis()
-        r.warp(v.width, v.height, text) { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1], loc[1] + v.height)?.minus(loc[1]) }
-        Log.d(Keys.TAG, "depth warp at y=${loc[1]} in ${SystemClock.uptimeMillis() - t0} ms")
+        r.warp(v.width, h, text) { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1], loc[1] + h)?.minus(loc[1]) }
+        r.tallest()?.let { ClockLayoutHook.content(v, it) }
+        Log.d(Keys.TAG, "depth warp at y=${loc[1]} h=$h tallest=${r.tallest()} in ${SystemClock.uptimeMillis() - t0} ms")
         st.warpKey = key
         st.pendingKey = null
     }
