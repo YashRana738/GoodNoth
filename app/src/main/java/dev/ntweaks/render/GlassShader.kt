@@ -21,21 +21,16 @@ object GlassPath {
 }
 
 /**
- * Liquid glass for any shape, after the iOS glass clock. Each character is a bevelled glass slab:
- * - a thin steep wall at the outline;
- * - a straight chamfer [GlassParams.bevelPx] wide, or narrower on thin strokes ([GlassParams.share] of the
- *   character's own stroke half-width);
- * - a sharp crease onto a flat face.
+ * Liquid glass for any shape, after the iOS glass clock and Kyant's glass clock. Each character is a glass slab
+ * whose edge is sharp at the outline and curves smoothly into a flat face. The edge is [GlassParams.bevelPx] wide,
+ * or narrower on thin strokes ([GlassParams.share] of the character's own stroke half-width). It bends the
+ * wallpaper inward by up to 3x its width, as iOS does, holding most of that across the band and easing into the face. The edge direction
+ * comes from a wide ring of depth taps: it turns smoothly round curves and fades out where a stroke's two edges
+ * meet. The colours split toward diagonal edges.
  *
- * The wall bends the wallpaper inward by up to 3x the chamfer's width, as iOS does. The chamfer shifts it by a
- * constant amount, and at the crease the bending stops at once. The edge direction comes from a wide ring of depth
- * taps: it turns smoothly round curves and fades out where a stroke's two edges meet. The colours split toward
- * diagonal edges.
- *
- * Kyant's glass-clock material applies: saturation 1.5 and a light white wash. The chamfer is shaded as one tilted
- * facet. The crease and the outer wall each catch a thin line along the light, the far side at half or dark. Frost
- * blurs the wallpaper (done by the caller) and thickens the wash. The depth comes from [GlyphDepth]: true
- * distances, so the bevel keeps the font's corners.
+ * The face is a pane, not a hole. The caller always blurs the wallpaper slightly ([GlassParams.blur]). The shader
+ * applies a material after Kyant's: softer contrast, saturation 1.25, a 15% white wash that Frost thickens. The
+ * curve brightens facing the light and darkens a little facing away; a thin glint runs on the outline. The depth comes from [GlyphDepth]: true distances, so the edge keeps the font's corners.
  */
 object GlassShader {
     /** Characters with their own stroke width: HH:mm. */
@@ -88,30 +83,25 @@ half4 main(float2 p) {
     g /= 4.0 * reach;
     float slope = length(g);
     float2 n = slope > 0.001 ? -g / slope : float2(0.0);
-    // The slab's section: a steep rounded wall at the outline, a straight chamfer, then a sharp crease onto the
-    // flat face. The chamfer's constant slope shifts the wallpaper by a constant amount, so the crease is where the
-    // bending stops at once: the crisp inner line that makes it read as cut glass.
-    float wall = min(rim, edge * 0.4);
-    float chamfer = 1.0 - smoothstep(edge - 0.75, edge + 0.75, depth);
-    float steep = circleMap(1.0 - clamp(depth / wall, 0.0, 1.0));
-    float d = (0.35 + 0.65 * steep) * chamfer * edge * bend * clamp(slope * 2.0, 0.0, 1.0);
+    // The whole edge band bends hard and eases smoothly into the flat face; the outline itself stays crisp (the
+    // clip is the font's own). A circular profile spends its bend in the last few pixels, invisible on soft skies.
+    float t = clamp(depth / edge, 0.0, 1.0);
+    float curve = 1.0 - smoothstep(0.0, 1.0, t);
+    float d = curve * edge * bend * clamp(slope * 2.0, 0.0, 1.0);
     float2 s = p - n * d;
     float split = d * dispersion * clamp(abs(n.x * n.y) * 2.0, 0.0, 1.0) * 0.5;
     half3 c = half3(content.eval(s - n * split).r, content.eval(s).g, content.eval(s + n * split).b);
+    // Kyant's glass-clock material, so the face reads as a pane: softer contrast, a touch darker, more colour, a wash.
+    c = (c - 0.5) * 0.85 + 0.5 - 0.04;
     half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
     c = mix(half3(lum), c, half(saturation));
     c = mix(c, half3(1.0), half(haze));
-    // The chamfer is one tilted facet: lit where it faces the light, shaded where it faces away.
+    // The curve brightens facing the light (Kyant's glass clock) and darkens a little facing away.
     float facing = dot(n, light);
-    c *= half(1.0 + chamfer * (0.3 * max(facing, 0.0) - 0.12 * max(-facing, 0.0)));
-    // The crease catches a thin line: bright facing the light, dark facing away.
-    float crease = 1.0 - smoothstep(0.0, rim * 0.6, abs(depth - edge));
-    c += half(crease * (0.1 + 0.35 * max(facing, 0.0)));
-    c *= half(1.0 - crease * 0.2 * max(-facing, 0.0));
-    // A thin glint on the outer wall along the light; the far wall at half.
+    c *= half(1.0 + 0.4 * curve * max(facing, 0.0) - 0.15 * curve * max(-facing, 0.0));
+    // A thin glint right on the outline along the light; the far side at half.
     float side = pow(max(facing, 0.0), 2.0) + 0.5 * pow(max(-facing, 0.0), 2.0);
-    float glint = 0.65 * (1.0 - smoothstep(0.0, rim * 1.5, depth)) + 0.15 * (1.0 - smoothstep(0.0, rim * 4.0, depth));
-    c += half(side * glint + 0.06 * (1.0 - smoothstep(0.0, rim, depth)));
+    c += half(side * 0.5 * (1.0 - smoothstep(0.0, rim * 1.5, depth)) + 0.06 * (1.0 - smoothstep(0.0, rim, depth)));
     return half4(clamp(c, 0.0, 1.0), 1.0);
 }
 """
@@ -136,8 +126,8 @@ half4 main(float2 p) {
         s.setFloatUniform("dispersion", p.dispersion)
         s.setFloatUniform("light", cos(a).toFloat(), sin(a).toFloat())
         s.setFloatUniform("rim", 1f * density)
-        s.setFloatUniform("haze", 0.08f + 0.25f * frost.coerceIn(0f, 1f))
-        s.setFloatUniform("saturation", 1.5f)
+        s.setFloatUniform("haze", 0.15f + 0.2f * frost.coerceIn(0f, 1f))
+        s.setFloatUniform("saturation", 1.25f)
         s.setFloatUniform("ridgeA", ridges[0], ridges[1], ridges[2], ridges[3])
         s.setFloatUniform("ridgeB", ridges[4])
         s.setFloatUniform("splits", splits[0], splits[1], splits[2], splits[3])
