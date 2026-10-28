@@ -30,14 +30,15 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The custom clock's settings on its page, shared by every mode. Style: Font, Colour (with see-through and AOD) and
- * Animation. Layout, under [ClockSheet]'s Clock area: Size, Depth and Date. Each control writes [StockEditor.draft],
- * which the preview follows; every control re-reads the draft when it (or Expand) changes, discard included, and
- * controls that would do nothing are hidden.
+ * The custom clock's settings on its page, shared by every mode. Style and Layout tabs each list tappable group tiles
+ * that open their own sub-page: Font, Colour, Liquid glass and Animation under Style; Clock area (with Size), Depth
+ * and Date under Layout. Each control writes [StockEditor.draft], which the preview follows; every control re-reads
+ * the draft when it (or Expand) changes, discard included, and controls that would do nothing are hidden.
  */
 object CustomSections {
     private val DATE_PATTERNS = listOf("", "EEEE d MMMM", "d MMM", "EEE d", "dd/MM", "EEEE")
     private val ANIMS = listOf("none", "slide", "fade", "roll", "blur")
+    private val ANIM_LABELS = listOf("None", "Slide", "Fade", "Roll", "Blur")
 
     private val draft get() = StockEditor.draft
     private val refreshers = mutableListOf<() -> Unit>()
@@ -47,19 +48,96 @@ object CustomSections {
 
     private fun refresh() = refreshers.forEach { it() }
 
-    /** The style pane, the rest of the layout pane (Size, Depth), its Date section and the Liquid glass page. */
-    fun build(ctx: Context, m: XposedInterface): List<View> {
+    class Built(
+        val styleList: View,
+        val layoutList: View,
+        val sizePane: View,
+        val panes: Map<ClockSheet.Part, View>,
+    )
+
+    /** Builds the Style and Layout group lists, the Size section for Clock area, and each group's sub-page. */
+    fun build(ctx: Context, m: XposedInterface): Built {
         refreshers.clear()
         draft.unregisterOnSharedPreferenceChangeListener(listener)
         draft.registerOnSharedPreferenceChangeListener(listener)
         if (!listening) { listening = true; StockEditor.expandListeners += { refresh() } }
         fun column() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val style = column().apply { font(ctx, m, this); colour(ctx, this); animation(ctx, this) }
-        val layout = column().apply { size(ctx, this); depth(ctx, this) }
-        val date = column().apply { date(ctx, this) }
-        val glass = column().apply { liquid(ctx, this) }
+
+        val fontRow = pageRow(ctx, "Font") { ClockSheet.focus(ClockSheet.Part.FONT) }
+        val colourRow = pageRow(ctx, "Colour") { ClockSheet.focus(ClockSheet.Part.COLOUR) }
+        val glassRow = pageRow(ctx, "Liquid glass") { ClockSheet.focus(ClockSheet.Part.GLASS) }
+        val animRow = pageRow(ctx, "Animation") { ClockSheet.focus(ClockSheet.Part.ANIMATION) }
+        val styleList = column().apply {
+            addView(fontRow.first)
+            addView(colourRow.first)
+            addView(glassRow.first)
+            addView(animRow.first)
+        }
+
+        val depthRow = pageRow(ctx, "Depth") { ClockSheet.focus(ClockSheet.Part.DEPTH) }
+        val dateRow = pageRow(ctx, "Date") { ClockSheet.focus(ClockSheet.Part.DATE) }
+        val layoutList = column().apply {
+            addView(depthRow.first)
+            addView(dateRow.first)
+        }
+
+        val presets = ColorPresets.all(ctx.getColor(android.R.color.system_accent1_200), ctx.getColor(android.R.color.system_accent3_200))
+        refreshers += {
+            val all = draft.all
+            val s = ClockStyle.read(all)
+            val c = ColorPrefs.read(all)
+            val d = DateStyle.read(all)
+            fontRow.second.text = "${FontImport.label(s.font)} · ${s.weight}"
+            val presetLabel = ColorPresets.selected(all, presets)?.let { id -> presets.firstOrNull { it.id == id }?.label }
+            colourRow.second.text = when (c.mode) {
+                "glass" -> "Liquid glass"
+                "monet" -> if (c.monetSource == "accent") "Monet · Accent" else "Monet"
+                "gradient" -> presetLabel ?: "Gradient"
+                "custom" -> presetLabel ?: "Solid"
+                else -> "Default"
+            }
+            glassRow.first.visibility = shown(c.mode == "glass")
+            glassRow.second.text = "${c.liquid}%"
+            animRow.second.text = ANIM_LABELS.getOrElse(ANIMS.indexOf(s.anim)) { "None" }
+            depthRow.second.text = if (s.warp) "On · ${s.gapDp} dp" else "Off"
+            dateRow.second.text = if (!d.show) "Off" else if (d.pattern.isEmpty()) "Stock"
+                else runCatching { SimpleDateFormat(d.pattern, Locale.getDefault()).format(Date()) }.getOrDefault(d.pattern)
+        }
+
+        val panes = mapOf(
+            ClockSheet.Part.FONT to column().apply { font(ctx, m, this) },
+            ClockSheet.Part.COLOUR to column().apply { colour(ctx, this) },
+            ClockSheet.Part.GLASS to column().apply { liquid(ctx, this) },
+            ClockSheet.Part.ANIMATION to column().apply { animation(ctx, this) },
+            ClockSheet.Part.DEPTH to column().apply { depth(ctx, this) },
+            ClockSheet.Part.DATE to column().apply { date(ctx, this) },
+        )
+        val sizePane = column().apply { size(ctx, this) }
         refresh()
-        return listOf(style, layout, date, glass)
+        return Built(styleList, layoutList, sizePane, panes)
+    }
+
+    /** A tappable group tile: [label] on the left, current value summary + `›` on the right. */
+    fun pageRow(ctx: Context, label: String, onClick: () -> Unit): Pair<View, TextView> {
+        val value = TextView(ctx).apply {
+            setTextAppearance(NtViews.id(ctx, "ntRobotoTextAppearance", "style"))
+            setTextColor(ctx.getColor(NtViews.id(ctx, "material_color_on_surface_variant", "color")))
+            textSize = 14f
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val arrow = TextView(ctx).apply {
+            setTextAppearance(NtViews.id(ctx, "ntRobotoMediumTextAppearance.Primary", "style"))
+            text = "›"
+            textSize = 20f
+            setPadding(NtViews.dp(ctx, 10), 0, 0, 0)
+        }
+        val trailing = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(value)
+            addView(arrow)
+        }
+        return row(ctx, label, trailing, -2, onClick) to value
     }
 
     /** Liquid glass, a page of its own: the edge's height, curve, refraction and colour split, then the face. */
@@ -91,7 +169,6 @@ object CustomSections {
     }.apply()
 
     private fun colour(ctx: Context, col: LinearLayout) {
-        col.addView(NtViews.header(ctx, "Colour"))
         val presets = ColorPresets.all(ctx.getColor(android.R.color.system_accent1_200), ctx.getColor(android.R.color.system_accent3_200))
         val size = NtViews.dp(ctx, 44)
         val circles = LinearLayout(ctx).apply {
@@ -102,7 +179,7 @@ object CustomSections {
                 }, LinearLayout.LayoutParams(size, size).apply { if (i > 0) marginStart = NtViews.dp(ctx, 12) })
             }
         }
-        col.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(circles) })
+        col.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(circles) }, gapAbove(ctx))
         refreshers += { NtViews.select(circles, presets.indexOfFirst { it.id == ColorPresets.selected(draft.all, presets) }) }
 
         col.addView(NtViews.caption(ctx, "Custom"))
@@ -170,7 +247,6 @@ object CustomSections {
     }
 
     private fun font(ctx: Context, m: XposedInterface, col: LinearLayout) {
-        col.addView(NtViews.header(ctx, "Font"))
         val imported = runCatching { m.listRemoteFiles().filter { it.startsWith(FontImport.PREFIX) }.sorted().map(FontSpec::Imported) }.getOrDefault(emptyList())
         // ponytail: every phone font loads up front; a lazy list if the phone ships many more
         val specs = FontImport.BUNDLED + FontImport.nothing() + imported + FontImport.phone()
@@ -208,9 +284,8 @@ object CustomSections {
     })
 
     private fun animation(ctx: Context, col: LinearLayout) {
-        col.addView(NtViews.header(ctx, "Animation"))
         col.addView(NtViews.caption(ctx, "When the minute changes"))
-        val anim = NtViews.options(ctx, listOf("None", "Slide", "Fade", "Roll", "Blur")) { i ->
+        val anim = NtViews.options(ctx, ANIM_LABELS) { i ->
             put(Keys.CLOCK_ANIM to ANIMS[i])
             // A minute ahead and back, so the preview plays the animation.
             put(Keys.PREVIEW_SHIFT to 1)
@@ -236,9 +311,8 @@ object CustomSections {
     }
 
     private fun depth(ctx: Context, col: LinearLayout) {
-        col.addView(NtViews.header(ctx, "Depth"))
         val warp = NtViews.switchRow(ctx, "Warp", "Bends the digits around the wallpaper's subject.", true) { put(Keys.CLOCK_WARP to it); if (it) DepthToggle.on() }
-        col.addView(warp)
+        col.addView(warp, gapAbove(ctx))
         val gap = slider(ctx, "Gap above the subject", 0, 48, 1, " dp", Keys.CLOCK_GAP) { ClockStyle.read(it).gapDp }
         col.addView(gap, gapAbove(ctx))
         refreshers += {
@@ -249,9 +323,8 @@ object CustomSections {
     }
 
     private fun date(ctx: Context, col: LinearLayout) {
-        col.addView(NtViews.header(ctx, "Date"))
         val show = NtViews.switchRow(ctx, "Show date", "", true) { put(Keys.DATE_SHOW to it) }
-        col.addView(show)
+        col.addView(show, gapAbove(ctx))
         val options = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL } // only matters with the date shown
         col.addView(options)
         options.addView(NtViews.caption(ctx, "Format"))

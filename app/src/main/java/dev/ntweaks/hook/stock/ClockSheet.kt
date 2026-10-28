@@ -34,8 +34,17 @@ object ClockSheet {
     private const val PARAMS = "androidx.constraintlayout.widget.ConstraintLayout\$LayoutParams"
     private val STOCK = listOf("clock_style_text", "clockListView", "clock_size_text", "clockSize", "clock_align_text", "clockAlign")
 
-    /** A part of the preview whose settings the page can narrow to. */
-    enum class Part { CLOCK, DATE, GLASS }
+    /** A page or preview part the sheet can narrow to. */
+    enum class Part(val title: String, val layoutTab: Boolean = false) {
+        CLOCK("Clock"),
+        FONT("Font"),
+        COLOUR("Colour"),
+        GLASS("Liquid glass"),
+        ANIMATION("Animation"),
+        AREA("Clock area", layoutTab = true),
+        DEPTH("Depth", layoutTab = true),
+        DATE("Date", layoutTab = true),
+    }
 
     /** The part the page shows the settings of; null for all of them. */
     var focus: Part? = null
@@ -44,13 +53,14 @@ object ClockSheet {
     private var page: WeakReference<ViewGroup>? = null
     private var tabs: LinearLayout? = null
     private var stylePane: View? = null
-    private var settingsPane: View? = null
-    private var datePane: View? = null
-    private var glassPane: View? = null
+    private var layoutPane: View? = null
+    private var panes: Map<Part, View> = emptyMap()
     private var tab = 0
+    private var glassParent: Part? = null
     private var back: View? = null
     private var body: View? = null
     private var expandRow: View? = null
+    private var expandSub: TextView? = null
     private var modes: LinearLayout? = null
     private var stockTitle: CharSequence? = null
     private var onBack: OnBackInvokedCallback? = null
@@ -171,23 +181,34 @@ object ClockSheet {
 
         val pad = NtViews.dp(ctx, 24)
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, 0, pad, pad) }
-        val (style, rest, date, glass) = CustomSections.build(ctx, m)
-        val settings = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        settings.addView(NtViews.header(ctx, "Clock area"))
+        val built = CustomSections.build(ctx, m)
+        val areaRow = CustomSections.pageRow(ctx, "Clock area") { focus(Part.AREA) }
+        expandSub = areaRow.second
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(areaRow.first)
+            addView(built.layoutList)
+        }
+        val area = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         expandRow = NtViews.switchRow(ctx, "Expand clock area", "Turn on to expand the clock area and hide widgets.",
             StockEditor.expand != 0) { on -> StockEditor.setExpand(if (on) lastMode else 0) }
-        settings.addView(expandRow)
+        area.addView(expandRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
         modes = NtViews.options(ctx, listOf("Static", "Dynamic"), perRow = 2) { i -> lastMode = i + 1; StockEditor.setExpand(i + 1) }
-        settings.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
-        settings.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
+        area.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
+        area.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
             "and gives up height when notifications need the room.").also { modesTip = WeakReference(it) })
-        settings.addView(rest)
-        stylePane = style; settingsPane = settings; datePane = date; glassPane = glass
+        area.addView(built.sizePane)
+
+        stylePane = built.styleList
+        layoutPane = layout
+        panes = built.panes + (Part.AREA to area)
         val tabs = NtViews.options(ctx, listOf("Style", "Layout"), perRow = 2) { i -> tab = i; show() }
         this.tabs = tabs
         tab = 0
         column.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = NtViews.dp(ctx, 4) })
-        listOf(style, settings, date, glass).forEach(column::addView)
+        column.addView(built.styleList)
+        column.addView(layout)
+        panes.values.forEach(column::addView)
         show()
         body = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
@@ -207,30 +228,34 @@ object ClockSheet {
 
     /** Narrows the page to [part]'s settings (null: all of them). */
     fun focus(part: Part?) {
+        if (part == Part.GLASS) glassParent = focus.takeIf { it == Part.COLOUR }
         focus = part
-        if (part == Part.DATE) tab = 1
+        if (part?.layoutTab == true) tab = 1 else if (part != null && part != Part.CLOCK) tab = 0
         show()
         EditorBox.redrawBorder()
     }
 
     /**
-     * Shows the panes for [tab] and [focus]: the date or the liquid glass on its own, the clock without the date, or
-     * everything.
+     * Shows the panes for [tab] and [focus]: a sub-page on its own, or the Style / Layout group list.
      */
     private fun show() {
-        val alone = focus == Part.DATE || focus == Part.GLASS
-        tabs?.let { NtViews.select(it, tab); it.visibility = if (alone) View.GONE else View.VISIBLE }
-        stylePane?.visibility = if (!alone && tab == 0) View.VISIBLE else View.GONE
-        settingsPane?.visibility = if (!alone && tab == 1) View.VISIBLE else View.GONE
-        datePane?.visibility = if (focus == Part.DATE || (focus == null && tab == 1)) View.VISIBLE else View.GONE
-        glassPane?.visibility = if (focus == Part.GLASS) View.VISIBLE else View.GONE
+        val f = focus
+        val sub = f != null && f != Part.CLOCK
+        tabs?.let { NtViews.select(it, tab); it.visibility = if (sub) View.GONE else View.VISIBLE }
+        stylePane?.visibility = if (!sub && tab == 0) View.VISIBLE else View.GONE
+        layoutPane?.visibility = if (!sub && tab == 1) View.VISIBLE else View.GONE
+        panes.forEach { (part, v) -> v.visibility = if (f == part) View.VISIBLE else View.GONE }
         page?.get()?.findViewById<TextView>(NtViews.id(page!!.get()!!.context, "clock_title"))?.takeIf { body?.visibility == View.VISIBLE }
-            ?.text = when (focus) { Part.DATE -> "Date"; Part.CLOCK -> "Clock"; Part.GLASS -> "Liquid glass"; null -> "Custom clock" }
+            ?.text = f?.title ?: "Custom clock"
         (body as? ScrollView)?.scrollTo(0, 0)
     }
 
-    /** Back: from one part's settings to all of them, then off the page. */
-    private fun back() = if (focus != null) focus(null) else close()
+    /** Back: from a sub-page to its parent page (Liquid glass returns to Colour when opened from there), then off the page. */
+    private fun back() = when (focus) {
+        Part.GLASS -> focus(glassParent)
+        null -> close()
+        else -> focus(null)
+    }
 
     private fun open() {
         val p = page?.get() ?: return
@@ -264,6 +289,7 @@ object ClockSheet {
         val expand = StockEditor.expand
         if (expand != 0) lastMode = expand
         expandRow?.let { NtViews.switchOf(it).isChecked = expand != 0 }
+        expandSub?.text = when (expand) { 1 -> "Static"; 2 -> "Dynamic"; else -> "Standard" }
         modes?.let { NtViews.select(it, expand - 1); it.visibility = if (expand != 0) View.VISIBLE else View.GONE }
         modesTip?.get()?.visibility = if (expand != 0) View.VISIBLE else View.GONE
     }
