@@ -17,7 +17,9 @@ import io.github.libxposed.api.XposedModule
 /**
  * While the custom clock is the face, it sits in its mode's box on the lock screen (from under the date row; see
  * [ClockBox.bottom]) at that mode's saved size and position. Expanded, the notifications start just below the clock;
- * small, the widgets keep their stock place. Nothing's own faces are left alone.
+ * small, the widgets keep their stock place. On AOD an expanded clock shrinks to Nothing's own clock slot (the Small
+ * size and position) with Nothing's doze animation, rather than growing to fill its box. Nothing's own faces are
+ * left alone.
  */
 object ClockLayoutHook {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
@@ -137,7 +139,11 @@ object ClockLayoutHook {
         val room = if (mode != Mode.DYNAMIC || limit == 0f) whole
             else ClockBox.collapse(whole, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
         full[v] = room.h.toInt()
-        return mode to follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
+        val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
+        val doze = FaceDrawHook.doze(v)
+        if (!mode.expanded || doze <= 0f) return mode to awake
+        val aod = box(v, Mode.SMALL)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, Mode.SMALL)) } ?: return mode to awake
+        return mode to ClockBox.lerp(awake, aod, doze.coerceAtMost(1f))
     }
 
     /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */

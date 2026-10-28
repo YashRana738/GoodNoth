@@ -60,6 +60,9 @@ object FaceDrawHook {
     private var glassFailed = false // a shader or node failure turns liquid glass off for this process, logged once
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
+    /** Nothing's doze amount for clock [v]: 0 awake, 1 on AOD. */
+    fun doze(v: View): Float = states[v]?.doze ?: 0f
+
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         val base = env.baseView
         // The only Boolean (boxed) field is isRegionDark in both apps. isDoze/isScreenOff keep their names in
@@ -136,6 +139,7 @@ object FaceDrawHook {
                 if (FaceCreateHook.faceOf[v] != null) {
                     states.getOrPut(v) { ViewState() }.doze = chain.getArg(1) as Float
                     v.invalidate()
+                    v.requestLayout() // expanded clocks shrink to Nothing's slot on AOD (ClockLayoutHook)
                 }
                 chain.proceed()
             }
