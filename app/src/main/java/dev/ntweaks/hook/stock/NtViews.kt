@@ -78,6 +78,10 @@ object NtViews {
                         text = label
                         gravity = Gravity.CENTER
                         setTextAppearance(id(ctx, "ntRobotoMediumTextAppearance.Primary", "style"))
+                        // One line, shrunk to fit a long label ("Wednesday 28 October") rather than cut off.
+                        maxLines = 1
+                        setPadding(dp(ctx, 8), 0, dp(ctx, 8), 0)
+                        setAutoSizeTextTypeUniformWithConfiguration(dp(ctx, 11), textSize.toInt().coerceAtLeast(dp(ctx, 11) + 1), 1, android.util.TypedValue.COMPLEX_UNIT_PX)
                         background = tileBackground(ctx)
                         setOnClickListener { onPick(r * perRow + j) }
                     }), LinearLayout.LayoutParams(0, dp(ctx, 56), 1f).apply { if (j > 0) marginStart = gap })
