@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.HorizontalPager
@@ -29,6 +30,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -39,6 +44,7 @@ import dev.ntweaks.ui.component.Tab
 import dev.ntweaks.ui.component.rememberBlurBackdrop
 import dev.ntweaks.ui.screen.AboutScreen
 import dev.ntweaks.ui.screen.FeatureStatusScreen
+import dev.ntweaks.ui.screen.FrameworkInfo
 import dev.ntweaks.ui.screen.HomeScreen
 import dev.ntweaks.ui.screen.LocalBlur
 import dev.ntweaks.ui.screen.SettingsScreen
@@ -65,8 +71,11 @@ import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 class MainActivity : ComponentActivity() {
     private val module = mutableStateOf(ModuleState())
     private val onService: (XposedService?) -> Unit = { s ->
+        val framework = s?.let { FrameworkInfo.read { FrameworkInfo(it.frameworkName, it.frameworkVersion, it.apiVersion) } }
         // Vector binds a moment after launch: a null before that is "still checking", not "not active".
-        runOnUiThread { module.value = module.value.copy(service = s, checking = module.value.checking && s == null) }
+        runOnUiThread {
+            module.value = module.value.copy(service = s, framework = framework, checking = module.value.checking && s == null)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,37 +124,46 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
             LocalFloatingBar provides appearance.floatingBar,
             LocalBlur provides appearance.blur,
         ) {
+            // An open page covers the tabs; they leave keyboard focus and TalkBack until it closes.
+            val focus = LocalFocusManager.current
+            LaunchedEffect(page) { if (page != null) focus.clearFocus() }
+            val covered = if (page == null) Modifier else Modifier
+                .focusProperties { onEnter = { cancelFocusChange() } }
+                .focusGroup()
+                .clearAndSetSemantics {}
             Box(Modifier.fillMaxSize().background(surface)) {
-                // The docked bar blurs the pager; the floating glass bar refracts it.
-                Box(if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
-                    HorizontalPager(
-                        state = pager,
-                        beyondViewportPageCount = Tab.entries.size - 1,
-                        modifier = Modifier.fillMaxSize()
-                            .pagerGestureOverride(pager, appearance.pager, enabled = true)
-                            .then(if (appearance.floatingBar && appearance.glass) Modifier.layerBackdrop(backdrop) else Modifier),
-                        overscrollEffect = null,
-                        userScrollEnabled = !intercept,
-                        pageNestedScrollConnection = if (intercept) PagerGestureNestedScrollConnection
-                            else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal),
-                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec),
-                    ) { i ->
-                        when (Tab.entries[i]) {
-                            Tab.HOME -> HomeScreen(module, actions) { page = it }
-                            Tab.LOCK -> LockScreenScreen(module)
-                            Tab.SYSTEM -> SystemScreen(module, actions)
-                            Tab.SETTINGS -> SettingsScreen { page = it }
+                Box(Modifier.fillMaxSize().then(covered)) {
+                    // The docked bar blurs the pager; the floating glass bar refracts it.
+                    Box(if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
+                        HorizontalPager(
+                            state = pager,
+                            beyondViewportPageCount = Tab.entries.size - 1,
+                            modifier = Modifier.fillMaxSize()
+                                .pagerGestureOverride(pager, appearance.pager, enabled = true)
+                                .then(if (appearance.floatingBar && appearance.glass) Modifier.layerBackdrop(backdrop) else Modifier),
+                            overscrollEffect = null,
+                            userScrollEnabled = !intercept,
+                            pageNestedScrollConnection = if (intercept) PagerGestureNestedScrollConnection
+                                else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal),
+                            flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec),
+                        ) { i ->
+                            when (Tab.entries[i]) {
+                                Tab.HOME -> HomeScreen(module, actions) { page = it }
+                                Tab.LOCK -> LockScreenScreen(module)
+                                Tab.SYSTEM -> SystemScreen(module, actions)
+                                Tab.SETTINGS -> SettingsScreen { page = it }
+                            }
                         }
                     }
+                    BottomBar(
+                        selected = pager.targetPage,
+                        onSelect = { scope.launch { pager.animateScrollToPage(it) } },
+                        backdrop = backdrop,
+                        blurBackdrop = blurBackdrop,
+                        appearance = appearance,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
-                BottomBar(
-                    selected = pager.targetPage,
-                    onSelect = { scope.launch { pager.animateScrollToPage(it) } },
-                    backdrop = backdrop,
-                    blurBackdrop = blurBackdrop,
-                    appearance = appearance,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
                 AnimatedVisibility(
                     visible = page != null,
                     enter = slideInHorizontally { it },
@@ -165,6 +183,8 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                     page?.let { shown = it }
                     Box(
                         Modifier.fillMaxSize()
+                            // Takes every touch, so drags in the list's side gutters don't reach the pager behind.
+                            .pointerInput(Unit) {}
                             .graphicsLayer { translationX = back * size.width / 3; scaleX = 1f - back * 0.08f; scaleY = scaleX }
                             .background(surface),
                     ) {

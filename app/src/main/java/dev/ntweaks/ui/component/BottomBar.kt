@@ -84,7 +84,8 @@ fun BottomBar(
             FloatingBottomBarItem(selected = selected == i, onClick = { activate(i) }, modifier = Modifier.defaultMinSize(minWidth = 76.dp)) {
                 val label = stringResource(tab.label)
                 Icon(imageVector = tab.icon, contentDescription = label)
-                Text(text = label, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+                // Ellipsis, not KernelSU's Visible: at large font sizes a label would otherwise run into its neighbour.
+                Text(text = label, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

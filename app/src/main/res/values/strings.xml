@@ -33,6 +33,7 @@
     <string name="quick_settings">Quick Settings</string>
     <string name="fabricate_qs_columns">Six columns in the split shade</string>
     <string name="fabricate_qs_columns_summary">Adds a SystemUI overlay. Applies right away.</string>
+    <string name="running">Running…</string>
     <string name="applied">Applied</string>
     <string name="developer">Developer</string>
     <string name="overlay_test">Test overlay</string>

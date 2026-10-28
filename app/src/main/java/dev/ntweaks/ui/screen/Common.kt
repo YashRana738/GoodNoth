@@ -56,8 +56,23 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 /** Pages that open over the tabs. */
 enum class Page { FEATURE_STATUS, ABOUT }
 
-/** The module as the app sees it: still waiting for Vector, bound ([service]) or not, and whether su works. */
-data class ModuleState(val checking: Boolean = true, val service: XposedService? = null, val root: Boolean? = null)
+/**
+ * The module as the app sees it: still waiting for Vector, bound ([service]) or not, what Vector reported about
+ * itself ([framework]), and whether su works.
+ */
+data class ModuleState(
+    val checking: Boolean = true,
+    val service: XposedService? = null,
+    val framework: FrameworkInfo? = null,
+    val root: Boolean? = null,
+)
+
+/** What Vector reports about itself, read once when it binds: the getters are binder calls that throw once it dies. */
+data class FrameworkInfo(val name: String, val version: String, val api: Int) {
+    companion object {
+        fun read(get: () -> FrameworkInfo): FrameworkInfo? = runCatching(get).getOrNull()
+    }
+}
 
 /** Whether the bar floats (true) or is docked; tab lists leave room for it. */
 val LocalFloatingBar = compositionLocalOf { true }

@@ -69,7 +69,7 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
                 ArrowPreference(
                     modifier = Modifier.focusRing(),
                     title = stringResource(R.string.fabricate_qs_columns),
-                    summary = stringResource(R.string.fabricate_qs_columns_summary),
+                    summary = stringResource(if (applying) R.string.running else R.string.fabricate_qs_columns_summary),
                     enabled = !applying,
                     onClick = {
                         applying = true
@@ -88,7 +88,7 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
                 SwitchPreference(
                     modifier = Modifier.focusRing(),
                     title = stringResource(R.string.overlay_test),
-                    summary = stringResource(R.string.overlay_test_summary),
+                    summary = stringResource(if (overlayBusy) R.string.running else R.string.overlay_test_summary),
                     checked = overlay == true,
                     enabled = overlay != null && !overlayBusy,
                     onCheckedChange = { on ->

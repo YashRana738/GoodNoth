@@ -36,7 +36,7 @@ fun HomeScreen(module: ModuleState, actions: Actions, open: (Page) -> Unit) {
                 ArrowPreference(
                     modifier = Modifier.focusRing(),
                     title = stringResource(R.string.restart_systemui),
-                    summary = stringResource(R.string.restart_systemui_summary),
+                    summary = stringResource(if (restarting) R.string.running else R.string.restart_systemui_summary),
                     enabled = !restarting,
                     onClick = {
                         restarting = true
@@ -77,7 +77,7 @@ private fun StatusCard(module: ModuleState) {
             Text(stringResource(title), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = content)
             val detail = when {
                 module.checking -> null
-                s != null -> stringResource(R.string.status_framework, s.frameworkName, s.frameworkVersion, s.apiVersion)
+                s != null -> module.framework?.let { stringResource(R.string.status_framework, it.name, it.version, it.api) }
                 else -> stringResource(R.string.status_inactive_detail)
             }
             if (detail != null) Text(detail, fontSize = 15.sp, color = content, modifier = Modifier.padding(top = 6.dp))
