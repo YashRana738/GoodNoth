@@ -39,11 +39,15 @@ uniform float shadow;
 float circleMap(float x) { return 1.0 - sqrt(1.0 - x * x); }
 
 half4 main(float2 p) {
+    // The blurred mask is 8-bit: over 1 px its slope is mostly rounding noise, so measure it across a step that
+    // grows with the bevel, and let the bend fade out where the slope is too shallow to trust.
+    float e = max(1.0, bevel * 0.08);
     float h = mask.eval(p).a;
-    float2 g = float2(mask.eval(p + float2(1.0, 0.0)).a - mask.eval(p - float2(1.0, 0.0)).a,
-                      mask.eval(p + float2(0.0, 1.0)).a - mask.eval(p - float2(0.0, 1.0)).a);
-    float2 n = length(g) > 0.0001 ? -normalize(g) : float2(0.0);
-    float t = clamp((h - 0.5) * 2.0, 0.0, 1.0);
+    float2 g = float2(mask.eval(p + float2(e, 0.0)).a - mask.eval(p - float2(e, 0.0)).a,
+                      mask.eval(p + float2(0.0, e)).a - mask.eval(p - float2(0.0, e)).a);
+    float slope = length(g);
+    float2 n = slope > 0.0001 ? -g / slope * smoothstep(0.01, 0.04, slope) : float2(0.0);
+    float t = smoothstep(0.5, 0.95, h);
     float d = circleMap(1.0 - t) * amount;
     float2 s = p - n * d;
     half3 c = half3(content.eval(s - n * d * dispersion * 0.5).r,
