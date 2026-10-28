@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.View
 import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockStyle
+import dev.ntweaks.clock.Frame
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorResolver
 import dev.ntweaks.clock.DigitAnim
@@ -37,6 +38,15 @@ object FaceDrawHook {
 
     /** Clock [v]'s tallest digit as last warped, or null before a warp. */
     fun tallest(v: View): Int? = states[v]?.renderer?.tallest()
+
+    /** How tall [v]'s tallest digit would be in frame [f] on screen (its bottom the most room there is); null before it drew. */
+    fun reach(v: View, f: Frame): Int? {
+        val st = states[v] ?: return null
+        val r = st.renderer ?: return null
+        val text = st.shown ?: return null
+        val l = f.l.toInt(); val t = f.t.toInt(); val h = f.h.toInt()
+        return r.heights(f.w.toInt(), h, text) { x0, x1 -> DepthMask.subjectTop(v, l + x0, l + x1, t, t + h)?.minus(t) }.max()
+    }
     private var fonts: FontLoader? = null
     private var loggedFailure = false
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly

@@ -34,6 +34,7 @@ object BoxGestures {
     private const val RUBBER_DP = 120
     private const val RUBBER_SIZE = 0.3f
     private const val BACK_MS = 280L
+    private const val MIN_SCALE = 0.3f // ClockBox.valid's
     private const val COLUMN = 8 // px per subject column measured at a drag's start
 
     private class Drag(
@@ -130,7 +131,12 @@ object BoxGestures {
         )
         if (!d.boxed && d.inBox(wanted)) d.boxed = true
         if (!d.clear && d.fits(wanted)) d.clear = true
-        d.good = ClockBox.limit(d.good, wanted, d::ok)
+        d.good = ClockBox.limit(d.good, wanted, d::ok).let { g ->
+            // No taller than the room it can really take (with Warp, its tallest digit's): past that is rubber band.
+            val f = ClockBox.frame(d.box, g)
+            val cap = (EditorBox.reach(d.box, g) - f.t) / d.box.h
+            if (g.scale > cap) g.copy(scale = maxOf(cap, minOf(g.scale, MIN_SCALE))) else g
+        }
         d.shown = ClockBox.rubber(d.box, d.good, wanted, RUBBER_DP * density, RUBBER_SIZE)
         write(d.mode, d.shown)
         outline = d.mode

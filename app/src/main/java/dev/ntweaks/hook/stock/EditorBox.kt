@@ -12,6 +12,7 @@ import dev.ntweaks.clock.FaceList
 import dev.ntweaks.clock.Frame
 import dev.ntweaks.hook.clock.ClockLayoutHook
 import dev.ntweaks.hook.clock.FaceCreateHook
+import dev.ntweaks.hook.clock.FaceDrawHook
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 
@@ -63,7 +64,9 @@ object EditorBox {
             val v = chain.thisObject as View
             if (shown == null || bottom == 0f) return@intercept chain.proceed()
             val nothing = height.get(v)
-            height.set(v, (bottom - ClockLayoutHook.resting(v)[1]).toInt())
+            // The room the clock can really take: with Warp, down to where its tallest digit would stop.
+            val reach = frame()?.let { (mode, box) -> reach(box, ClockBox.read(StockEditor.draft.all, mode)) } ?: bottom
+            height.set(v, (reach - ClockLayoutHook.resting(v)[1]).toInt())
             try { chain.proceed() } finally { height.set(v, nothing) }
             BoxGestures.drawOn(v, chain.getArg(0) as Canvas)
             null
@@ -100,6 +103,16 @@ object EditorBox {
         if (bottom == 0f) bottom = target(h, mode, top)
         val left = ClockLayoutHook.resting(h)[0].toFloat()
         return mode to Frame(left, top, left + h.width, bottom)
+    }
+
+    /**
+     * The lowest the clock at layout [l] can reach in [box]: its box's bottom, or with Warp where its tallest digit
+     * would stop above the subject.
+     */
+    fun reach(box: Frame, l: ClockBox.Layout): Float {
+        val f = ClockBox.frame(box, l)
+        val c = clock() ?: return box.b
+        return FaceDrawHook.reach(c, f.copy(b = box.b))?.let { minOf(box.b, f.t + it) } ?: box.b
     }
 
     /** The custom clock's view in the editor preview. */

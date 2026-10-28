@@ -28,11 +28,16 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
 
     /** Measures each digit's warped height for [time] in a [w] x [h] clock; [subjectTop] is view-local. */
     fun warp(w: Int, h: Int, time: String, subjectTop: (x0: Int, x1: Int) -> Int?) {
+        before = warped
+        warped = heights(w, h, time, subjectTop)
+    }
+
+    /** Each digit's warped height for [time] in a [w] x [h] clock, without keeping it. */
+    fun heights(w: Int, h: Int, time: String, subjectTop: (x0: Int, x1: Int) -> Int?): IntArray {
         val (xs, fit) = layout(w, time)
         val minH = DepthWarp.minHeight(h, density)
         val gap = (style.gapDp * density).toInt()
-        before = warped
-        warped = IntArray(4) { slot ->
+        return IntArray(4) { slot ->
             val i = slotIndex(slot)
             val x0 = xs[i].toInt(); val x1 = (xs[i] + paint.measureText(time, i, i + 1) * fit).toInt()
             if (style.warp) DepthWarp.digitHeight(subjectTop(x0, x1), 0, minH, h, gap) else h
