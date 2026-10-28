@@ -179,6 +179,9 @@ object CustomSections {
         col.addView(anim)
         refreshers += { NtViews.select(anim, ANIMS.indexOf(ClockStyle.read(draft.all).anim)) }
         col.addView(slider(ctx, "Gap", 0, 48, 1, " dp", Keys.CLOCK_GAP) { ClockStyle.read(it).gapDp })
+        val warp = NtViews.switchRow(ctx, "Warp", "Bends the digits around the wallpaper's subject.", true) { put(Keys.CLOCK_WARP to it) }
+        col.addView(warp, gapAbove(ctx))
+        refreshers += { NtViews.switchOf(warp).isChecked = ClockStyle.read(draft.all).warp }
     }
 
     private fun date(ctx: Context, col: LinearLayout) {

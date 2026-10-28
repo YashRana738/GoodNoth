@@ -22,8 +22,8 @@ object StockEditor {
     var expand = 0
         private set
 
-    /** The sheet, told when [expand] changes elsewhere (discard, Nothing's Expand widget area). */
-    var onExpandChanged: ((Int) -> Unit)? = null
+    /** Told whenever [expand] changes, here or elsewhere (discard, Nothing's Expand widget area). */
+    val expandListeners = mutableListOf<(Int) -> Unit>()
 
     private var vm: WeakReference<Any>? = null
     private var context: Context? = null
@@ -68,7 +68,7 @@ object StockEditor {
         if (v == expand) return
         expand = v
         if (v != 0) widgetOff()
-        onExpandChanged?.invoke(v)
+        expandListeners.forEach { it(v) }
     }
 
     /** A new editing session from what's saved: on opening the editor and on discard. */
@@ -77,7 +77,7 @@ object StockEditor {
         expand0 = Settings.Secure.getInt(r, ClockSettings.EXPAND, 0)
         source = FlatJson.decode(Settings.Secure.getString(r, ClockSettings.CLOCK))
         draft.reset(source)
-        if (expand != expand0) { expand = expand0; onExpandChanged?.invoke(expand0) }
+        if (expand != expand0) { expand = expand0; expandListeners.forEach { it(expand0) } }
     }
 
     private fun save() {

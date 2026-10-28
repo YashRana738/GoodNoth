@@ -23,8 +23,11 @@ object ClockSettings {
         faceJson?.let { Regex("\"clockId\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) }
 
     /** The custom clock's mode, or null when another face is in use. */
-    fun mode(expand: Int, faceJson: String?): Mode? = when {
-        faceId(faceJson) != FaceList.DEPTH -> null
+    fun mode(expand: Int, faceJson: String?): Mode? = modeFor(expand, faceId(faceJson))
+
+    /** [mode] for the face [face] (its clockId). */
+    fun modeFor(expand: Int, face: String?): Mode? = when {
+        face != FaceList.DEPTH -> null
         expand == 1 -> Mode.STATIC
         expand == 2 -> Mode.DYNAMIC
         else -> Mode.SMALL

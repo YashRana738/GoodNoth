@@ -16,13 +16,15 @@ stock behaviour is untouched unless the user turns on **Expand clock area**.
 - The options page has an **Expand clock area** switch, mirroring Nothing's "Expand widget area": on, the widgets
   are hidden and the clock gets a bigger box. With it on the user picks a mode:
   - **Static:** the box is the area Nothing gives the clock and widgets in stock. It never changes.
-  - **Dynamic:** the box can reach 50% of the screen. When the notifications no longer fit below the clock, the
+  - **Dynamic:** the box reaches down to just above the fingerprint icon. When the notifications no longer fit below the clock, the
     clock collapses just enough to make room, and grows back as they're cleared. A notification that fits leaves
     it alone.
 - Expand off: the custom clock sits in Nothing's normal clock slot (the **small** clock), widgets shown.
 - All three (small, static, dynamic) are customisable. The look (colour, font, effects, date) is shared; size and
   position are kept per mode, each inside its own box.
-- A **Warp** option under the floating Effect button.
+- A **Warp** switch in the custom clock's Effects section.
+- Moving between modes (in the editor, or on the lock screen after Done) animates the clock to the new box; it
+  never jumps.
 - Manual drag and resize in every mode, **only inside that mode's box**, with the same percentage rules as before.
 - Follow Nothing's design language (their sheet rows, headers, option buttons), not Material.
 - Drop: the GoodNoth editor, Glass colour mode, and every other custom face ("hidden clocks").
@@ -86,7 +88,7 @@ Hook points from the decompiled app (names as jadx shows them; resolve by struct
     container of our sections, using `NTClockEditTextStyle` headers:
     - **Colour:** preset circles; Custom (Solid / Monet / Gradient) with its controls; Opacity; AOD colour.
     - **Font:** weight; font list; "Import font…".
-    - **Effects:** digit animation (Blur plays a preview tick); gap.
+    - **Effects:** digit animation (each choice plays a preview tick); gap; Warp.
     - **Date:** show, format (presets + custom pattern), caps, font, size, colour.
   - Back (arrow or system back) returns to the stock sections.
 - **Boxes:** with expand on, hide the widget `CellLayout`, its empty view and `accessibility_layout`; grow the
@@ -97,9 +99,6 @@ Hook points from the decompiled app (names as jadx shows them; resolve by struct
   - drag moves; any corner resizes, width about the centre and height from the opposite edge;
   - past a limit the clock follows with a rubber band and springs back on release;
   - corner handles are excluded from the system back gesture.
-- **Effect popup:** append a "Warp digits" row to `C0773e.c()`'s list (own on/off state, independent of the
-  Depth / No Effect radio); handle its click before `LSF.Y3`, which ignores unknown types. Enabled only while
-  Depth (Beta) is on and expand clock is on.
 - **Saving:** stage our values with Nothing's (their `select_*` SavedState keys pattern); write the Secure keys in
   the Done path (`I7/b.d()` / `J7.i.C0()` area); Cancel (`J7.i.z0()`) drops them.
 - **Font import:** "Import font…" starts a small transparent GoodNoth activity that opens the system document
@@ -112,14 +111,15 @@ The box runs from under the date row. Its bottom:
 - **Small** (expand off): Nothing's stock clock slot, 145dp.
 - **Static:** down by the area Nothing's clock and widgets take in stock (333dp on the Phone 2: default face slot
   145dp + widgets 187dp; the same for the Big and small clock sizes).
-- **Dynamic:** 50% of the screen height.
+- **Dynamic:** down to 16dp above the fingerprint icon (`config_udfps_sensor_props` y − radius; 2093 on the
+  Phone 2); half the screen height on phones without one.
 
 A layout is valid when:
 
 - `scale` 0.3..1 and `width` 0.3..1 (fractions of the box);
 - the clock's rect stays inside the box, with its centre in the box's middle half horizontally;
-- Depth subject rule: the subject's highest point inside the clock's columns is at least 50% down the clock
-  (`DepthWarp.clearance(...) >= MIN_FRACTION`, `MIN_FRACTION = 0.5`); digits never warp below half height.
+- Depth subject rule: digits never warp shorter than half the small clock (`DepthWarp.minHeight`: 50% of the
+  145dp slot), the same in every mode, so a bigger clock doesn't raise the limit.
 
 If the saved layout is already invalid (wallpaper changed), the gesture isn't fought until it's valid again.
 

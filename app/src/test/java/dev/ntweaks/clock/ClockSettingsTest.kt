@@ -25,6 +25,13 @@ class ClockSettingsTest {
         assertNull(ClockSettings.mode(1, null))
     }
 
+    @Test fun modeForFaceId() {
+        assertEquals(Mode.DYNAMIC, ClockSettings.modeFor(2, FaceList.DEPTH))
+        assertEquals(Mode.SMALL, ClockSettings.modeFor(0, FaceList.DEPTH))
+        assertNull(ClockSettings.modeFor(2, "NSEGMENTS"))
+        assertNull(ClockSettings.modeFor(0, null))
+    }
+
     @Test fun onlyStaticAndDynamicExpand() {
         assertFalse(Mode.SMALL.expanded)
         assertTrue(Mode.STATIC.expanded)

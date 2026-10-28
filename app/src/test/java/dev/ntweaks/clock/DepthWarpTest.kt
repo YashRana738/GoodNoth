@@ -23,6 +23,13 @@ class DepthWarpTest {
 
     @Test fun minimumIsHalf() = assertEquals(0.5f, DepthWarp.MIN_FRACTION)
 
+    @Test fun shortestDigitIsHalfTheSmallClockInEveryMode() {
+        val half = (145 * 2.625f / 2).toInt() // half of the small clock's slot
+        assertEquals(half, DepthWarp.minHeight(380, 2.625f))
+        assertEquals(half, DepthWarp.minHeight(1800, 2.625f))
+        assertEquals(120, DepthWarp.minHeight(120, 2.625f)) // never taller than the clock
+    }
+
     @Test fun clearance() {
         assertEquals(1f, DepthWarp.clearance(null, clockTop = 300, height = 800, gap = 20))
         assertEquals(0.6f, DepthWarp.clearance(800, clockTop = 300, height = 800, gap = 20))

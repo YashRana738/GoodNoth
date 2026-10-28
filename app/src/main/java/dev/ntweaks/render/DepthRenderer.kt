@@ -26,7 +26,7 @@ class DepthRenderer(typeface: Typeface, private val style: ClockStyle, private v
     /** Measures each digit's warped height for [time] in a [w] x [h] clock; [subjectTop] is view-local. */
     fun warp(w: Int, h: Int, time: String, subjectTop: (x0: Int, x1: Int) -> Int?) {
         val (xs, fit) = layout(w, time)
-        val minH = (h * DepthWarp.MIN_FRACTION).toInt()
+        val minH = DepthWarp.minHeight(h, density)
         val gap = (style.gapDp * density).toInt()
         before = warped
         warped = IntArray(4) { slot ->

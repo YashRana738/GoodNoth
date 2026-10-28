@@ -39,7 +39,12 @@ class ClockBoxTest {
 
     @Test fun staticBoxIsStockArea() = assertEquals(1125f, ClockBox.bottom(Mode.STATIC, 251f, 2.625f, 2412), 1f)
 
-    @Test fun dynamicBoxIsHalfScreen() = assertEquals(1206f, ClockBox.bottom(Mode.DYNAMIC, 251f, 2.625f, 2412), 0.01f)
+    @Test fun dynamicBoxIsHalfScreenWithoutFingerprint() = assertEquals(1206f, ClockBox.bottom(Mode.DYNAMIC, 251f, 2.625f, 2412), 0.01f)
+
+    @Test fun dynamicBoxReachesFingerprintIcon() =
+        assertEquals(2093f - 16 * 2.625f, ClockBox.bottom(Mode.DYNAMIC, 251f, 2.625f, 2412, fodTop = 2093f), 0.01f)
+
+    @Test fun fingerprintLeavesOtherBoxes() = assertEquals(1125f, ClockBox.bottom(Mode.STATIC, 251f, 2.625f, 2412, fodTop = 2093f), 1f)
 
     private val saved = Frame(0f, 100f, 1000f, 500f)
 

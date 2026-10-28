@@ -19,11 +19,10 @@ import java.util.WeakHashMap
 
 /**
  * The editor preview's date line (Nothing's `TopAreaView`, which draws its date string `r` with paint `L`) styled like
- * the lock screen's by [DateHook], while the preview shows the custom clock.
+ * the lock screen's by [DateHook], while the preview shows the custom clock ([EditorBox.face]).
  */
 object PreviewDate {
     private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
-    private var face: String? = null // the face the preview shows
     private val views: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
     private var fonts: FontLoader? = null
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
@@ -31,11 +30,7 @@ object PreviewDate {
     fun install(m: XposedModule, cl: ClassLoader, prefs: SharedPreferences) {
         val host = cl.loadClass("$VIEWS.ClockHostEditPreview")
         val setUp = host.declaredMethods.first { it.name == "a" && it.parameterCount == 5 && it.parameterTypes[0] == Boolean::class.java }
-        m.hook(setUp).intercept { chain ->
-            chain.getArg(1)?.let { model -> face = runCatching { model.javaClass.getMethod("e").invoke(model) as String? }.getOrNull() }
-            redraw()
-            chain.proceed()
-        }
+        m.hook(setUp).intercept { chain -> chain.proceed().also { redraw() } } // the face changed
 
         val top = cl.loadClass("$VIEWS.TopAreaView")
         val date = top.getDeclaredField("r").apply { isAccessible = true }
@@ -44,7 +39,7 @@ object PreviewDate {
             val v = chain.thisObject as View
             views += v
             val original = date.get(v) as String?
-            if (face != FaceList.DEPTH || original == null) return@intercept chain.proceed()
+            if (EditorBox.face != FaceList.DEPTH || original == null) return@intercept chain.proceed()
             val all = prefs.all
             val s = DateStyle.read(all)
             val p = paint.get(v) as Paint

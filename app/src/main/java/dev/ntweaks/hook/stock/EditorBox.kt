@@ -1,0 +1,120 @@
+package dev.ntweaks.hook.stock
+
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.view.View
+import android.view.animation.PathInterpolator
+import dev.ntweaks.clock.ClockBox
+import dev.ntweaks.clock.ClockSettings
+import dev.ntweaks.clock.ClockSettings.Mode
+import dev.ntweaks.clock.Frame
+import dev.ntweaks.hook.clock.ClockLayoutHook
+import io.github.libxposed.api.XposedModule
+import java.lang.ref.WeakReference
+
+/**
+ * The custom clock's box in Nothing's editor preview, for the staged mode: from under the preview's date to
+ * [ClockBox.bottom], as on the lock screen. Nothing's clock border follows it and, while the clock area is expanded,
+ * the widget area fades out; both animate when the mode changes. A stock face leaves Nothing's boxes alone.
+ */
+object EditorBox {
+    private const val VIEWS = "com.nothing.wallpaper.picker.lockscreen.ui.view"
+    private const val MS = 400L
+    private val EASE = PathInterpolator(0.4f, 0f, 0f, 1f)
+
+    /** The face the preview shows. */
+    var face: String? = null
+        private set
+    private var host: WeakReference<View>? = null // ClockHostEditPreview
+    private var bottom = 0f // the box's bottom on screen, animated
+    private var anim: ValueAnimator? = null
+
+    fun install(m: XposedModule, cl: ClassLoader) {
+        val hostClass = cl.loadClass("$VIEWS.ClockHostEditPreview")
+        val setUp = hostClass.declaredMethods.first { it.name == "a" && it.parameterCount == 5 && it.parameterTypes[0] == Boolean::class.java }
+        m.hook(setUp).intercept { chain ->
+            host = WeakReference(chain.thisObject as View)
+            chain.getArg(1)?.let { model -> face = runCatching { model.javaClass.getMethod("e").invoke(model) as String? }.getOrNull() }
+            chain.proceed().also { update(animate = false) }
+        }
+
+        // Nothing sizes the preview to its clock slot and the card around it clips: tall enough for the box instead.
+        val setMeasured = View::class.java.getDeclaredMethod("setMeasuredDimension", Int::class.java, Int::class.java).apply { isAccessible = true }
+        m.hook(hostClass.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
+            chain.proceed().also {
+                val h = chain.thisObject as View
+                val need = (bottom - ClockLayoutHook.resting(h)[1]).toInt()
+                if (mode() != null && bottom > 0f && need > h.measuredHeight) setMeasured.invoke(h, h.measuredWidth, need)
+            }
+        }
+
+        // The border is drawn to height `t` (set by ClockHostEditBorderView.d); ours while the custom clock shows.
+        val border = cl.loadClass("$VIEWS.ClockHostEditBorderView")
+        val height = border.getDeclaredField("t").apply { isAccessible = true }
+        m.hook(border.getDeclaredMethod("onDraw", Canvas::class.java)).intercept { chain ->
+            val v = chain.thisObject as View
+            if (mode() == null || bottom == 0f) return@intercept chain.proceed()
+            val nothing = height.get(v)
+            height.set(v, (bottom - ClockLayoutHook.resting(v)[1]).toInt())
+            try { chain.proceed() } finally { height.set(v, nothing) }
+        }
+
+        StockEditor.expandListeners += { update(animate = true) }
+    }
+
+    private fun mode(): Mode? = ClockSettings.modeFor(StockEditor.expand, face)
+
+    /** The staged mode and its box on screen for a custom clock view [v] in the preview; null elsewhere or for a stock face. */
+    fun box(v: View): Pair<Mode, Frame>? {
+        val h = host?.get() ?: return null
+        val mode = mode() ?: return null
+        if (generateSequence(v.parent) { it.parent }.none { it === h }) return null
+        val top = top(h) ?: return null
+        if (bottom == 0f) bottom = target(h, mode, top)
+        return mode to Frame(0f, top, h.rootView.width.toFloat(), bottom)
+    }
+
+    private fun top(h: View): Float? {
+        val date = h.findViewById<View>(NtViews.id(h.context, "top_area"))?.takeIf { it.isLaidOut } ?: return null
+        return (ClockLayoutHook.resting(date)[1] + date.height).toFloat()
+    }
+
+    private fun target(h: View, mode: Mode, top: Float) =
+        ClockBox.bottom(mode, top, h.resources.displayMetrics.density, h.rootView.height, ClockLayoutHook.fodTop())
+
+    private fun update(animate: Boolean) {
+        val h = host?.get() ?: return
+        val mode = mode()
+        widgets(h, show = mode?.expanded != true, animate)
+        anim?.cancel()
+        if (mode == null) { bottom = 0f; return } // Nothing's own border and layout
+        val to = top(h)?.let { target(h, mode, it) } ?: return
+        if (!animate || bottom == 0f) { bottom = to; redraw(h); return }
+        anim = ValueAnimator.ofFloat(bottom, to).apply {
+            duration = MS
+            interpolator = EASE
+            addUpdateListener { bottom = it.animatedValue as Float; redraw(h) }
+            start()
+        }
+    }
+
+    private fun redraw(h: View) {
+        h.requestLayout()
+        h.findViewById<View>(NtViews.id(h.context, "bgBorder"))?.invalidate()
+        ClockLayoutHook.relayout()
+    }
+
+    /** The widget area, faded out and untappable (invisible) while the clock area is expanded. */
+    private fun widgets(h: View, show: Boolean, animate: Boolean) {
+        listOf("workspace", "accessibility_layout").mapNotNull { h.rootView.findViewById<View>(NtViews.id(h.context, it)) }.forEach { w ->
+            val to = if (show) 1f else 0f
+            val settled = if (show) w.visibility == View.VISIBLE && w.alpha == 1f else w.visibility != View.VISIBLE
+            if (settled) return@forEach
+            w.animate().cancel()
+            if (show) w.visibility = View.VISIBLE
+            val hide = { if (!show) w.visibility = View.INVISIBLE }
+            if (animate) w.animate().alpha(to).setDuration(MS).setInterpolator(EASE).withEndAction(hide).start()
+            else { w.alpha = to; hide() }
+        }
+    }
+}

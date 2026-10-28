@@ -95,7 +95,7 @@ object ClockSheet {
             }
         }
 
-        StockEditor.onExpandChanged = { refresh() }
+        StockEditor.expandListeners += { refresh() }
     }
 
     private fun over(v: View, e: MotionEvent) = android.graphics.Rect().let { v.getGlobalVisibleRect(it) && it.contains(e.rawX.toInt(), e.rawY.toInt()) }
@@ -152,7 +152,7 @@ object ClockSheet {
         column.addView(expandRow)
         modes = NtViews.options(ctx, listOf("Static", "Dynamic"), perRow = 2) { i -> lastMode = i + 1; StockEditor.setExpand(i + 1) }
         column.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NtViews.dp(ctx, 8) })
-        column.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic can reach half the screen " +
+        column.addView(NtViews.caption(ctx, "Static keeps the stock clock and widget area. Dynamic reaches down to the fingerprint icon " +
             "and gives up height when notifications need the room.").also { modesTip = WeakReference(it) })
         sections = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(CustomSections.build(ctx, m)) }
         column.addView(sections)

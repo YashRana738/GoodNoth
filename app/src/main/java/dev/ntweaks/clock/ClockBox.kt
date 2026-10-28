@@ -45,13 +45,18 @@ object ClockBox {
 
     /**
      * The bottom of [mode]'s box starting at [top]. SMALL is Nothing's clock slot, STATIC the area its clock and widgets
-     * take (the same for the Big and small clock sizes), DYNAMIC half the screen.
+     * take (the same for the Big and small clock sizes), DYNAMIC down to just above the fingerprint icon at [fodTop]
+     * (half the screen without one).
      */
-    fun bottom(mode: Mode, top: Float, density: Float, screenH: Int) = when (mode) {
+    fun bottom(mode: Mode, top: Float, density: Float, screenH: Int, fodTop: Float? = null) = when (mode) {
         Mode.SMALL -> top + SLOT_DP * density
         Mode.STATIC -> top + STOCK_AREA_DP * density
-        Mode.DYNAMIC -> screenH * 0.5f
+        Mode.DYNAMIC -> fodTop?.let { it - FOD_GAP_DP * density } ?: (screenH * 0.5f)
     }
+
+    /** [a] moved [t] of the way to [b]. */
+    fun lerp(a: Frame, b: Frame, t: Float) =
+        Frame(a.l + (b.l - a.l) * t, a.t + (b.t - a.t) * t, a.r + (b.r - a.r) * t, a.b + (b.b - a.b) * t)
 
     /**
      * Dynamic: the clock at [f] gives up only the room [notifications] (their full height) lack above [limit], from its
@@ -65,4 +70,5 @@ object ClockBox {
     // ponytail: measured on the Phone 2 (default face slot 145dp, widgets 187dp), read Nothing's sizes if other devices differ
     const val SLOT_DP = 145
     private const val STOCK_AREA_DP = 333
+    private const val FOD_GAP_DP = 16
 }

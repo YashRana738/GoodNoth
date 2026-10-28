@@ -11,6 +11,7 @@ import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.ClockSettings.Mode
 import dev.ntweaks.clock.Frame
 import dev.ntweaks.hook.clockMode
+import dev.ntweaks.hook.stock.EditorBox
 import io.github.libxposed.api.XposedModule
 
 /**
@@ -29,6 +30,10 @@ object ClockLayoutHook {
     private var measuring = false
     private var smallShift = 0f // small: how far below the clock's bottom Nothing's widgets (and what follows them) belong
     private var density = 1f
+    private var lastMode: Mode? = null // the lock screen clock's mode, its frame now, and the move between modes
+    private var shown: Frame? = null
+    private var modeFrom = Frame(0f, 0f, 0f, 0f)
+    private var modeAnim: ValueAnimator? = null
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         val setMeasured = View::class.java.getDeclaredMethod("setMeasuredDimension", Int::class.java, Int::class.java).apply { isAccessible = true }
@@ -98,7 +103,7 @@ object ClockLayoutHook {
         }
     }
 
-    private fun relayout() = FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } }
+    fun relayout() = FaceCreateHook.liveViews.toList().forEach { v -> v.post { v.requestLayout() } }
 
     private fun pinWidgets(root: View) {
         if (boxBottom == 0f) return
@@ -108,11 +113,13 @@ object ClockLayoutHook {
 
     /** The mode and where the custom clock goes on screen, or null when it isn't the face or [v] isn't the lock screen clock. */
     private fun target(v: View, prefs: SharedPreferences): Pair<Mode, Frame>? {
-        if (FaceCreateHook.faceOf[v] == null || !isLockClock(v)) return null
+        if (FaceCreateHook.faceOf[v] == null) return null
+        EditorBox.box(v)?.let { (mode, box) -> return mode to ClockBox.frame(box, ClockBox.read(prefs.all, mode)) }
+        if (!isLockClock(v)) return null
         val mode = prefs.clockMode() ?: return null
         val f = box(v, mode)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, mode)) } ?: return null
-        if (mode != Mode.DYNAMIC || limit == 0f) return mode to f
-        return mode to ClockBox.collapse(f, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
+        if (mode != Mode.DYNAMIC || limit == 0f) return mode to follow(mode, f)
+        return mode to follow(mode, ClockBox.collapse(f, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density))
     }
 
     /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */
@@ -122,7 +129,32 @@ object ClockLayoutHook {
         val sliceId = v.resources.getIdentifier("keyguard_slice_view", "id", v.context.packageName)
         val slice = root.findViewById<View>(sliceId)?.takeIf { it.isLaidOut } ?: return null
         val top = (resting(slice)[1] + slice.height).toFloat()
-        return Frame(0f, top, root.width.toFloat(), ClockBox.bottom(mode, top, density, root.height))
+        return Frame(0f, top, root.width.toFloat(), ClockBox.bottom(mode, top, density, root.height, fodTop()))
+    }
+
+    /** The fingerprint icon's top on screen (`config_udfps_sensor_props` is x, y, radius), or null without one. */
+    // ponytail: in the panel's native pixels; scale by the display mode if a lower resolution is ever used
+    fun fodTop(): Float? = runCatching {
+        val res = android.content.res.Resources.getSystem()
+        res.getIntArray(res.getIdentifier("config_udfps_sensor_props", "array", "android")).takeIf { it.size >= 3 }?.let { (it[1] - it[2]).toFloat() }
+    }.getOrNull()
+
+    /** The lock screen clock eases to a new mode's frame (Done in the editor) instead of jumping. */
+    private fun follow(mode: Mode, f: Frame): Frame {
+        val from = shown
+        if (lastMode != null && mode != lastMode && from != null) {
+            modeAnim?.cancel()
+            modeFrom = from
+            modeAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 360
+                interpolator = PathInterpolator(0.4f, 0f, 0f, 1f)
+                addUpdateListener { relayout() }
+                start()
+            }
+        }
+        lastMode = mode
+        val t = modeAnim?.takeIf { it.isRunning }?.animatedValue as Float?
+        return (if (t == null) f else ClockBox.lerp(modeFrom, f, t)).also { shown = it }
     }
 
     /** After onLayout: moved by layout position, not translation, which Nothing animates (wake, re-lock). */
@@ -132,17 +164,17 @@ object ClockLayoutHook {
         val at = resting(parent)
         v.offsetLeftAndRight(f.l.toInt() - at[0] - v.left)
         v.offsetTopAndBottom(f.t.toInt() - at[1] - v.top)
+        // Let the clock draw outside its slot.
+        (parent as? ViewGroup)?.clipChildren = false
+        (parent.parent as? ViewGroup)?.clipChildren = false
         clockBottom = f.b
         val box = box(v, mode) ?: return
         boxBottom = box.b
         smallShift = box.h - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
-        // Let the clock draw outside its slot.
-        (parent as? ViewGroup)?.clipChildren = false
-        (parent.parent as? ViewGroup)?.clipChildren = false
     }
 
     /** [v]'s top-left on screen without the translations Nothing animates on it and its parents. */
-    private fun resting(v: View): IntArray {
+    fun resting(v: View): IntArray {
         val loc = IntArray(2).also(v::getLocationOnScreen)
         var cur: View? = v
         while (cur != null) {
