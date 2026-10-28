@@ -20,11 +20,22 @@
     <string name="overlay_test_summary">Taller Quick Settings tiles, from an overlay</string>
     <string name="fabricate_qs_columns_summary">Six columns in the split shade</string>
     <string name="system">System</string>
-    <string name="restart_systemui_summary">Applies hook changes that need a restart</string>
+    <string name="restart_systemui_summary">Reloads the hooks. The lock screen restarts.</string>
     <string name="customise">Customise</string>
     <string name="applied">Applied</string>
     <string name="tab_home">Home</string>
     <string name="tab_lock">Lock screen</string>
     <string name="tab_system">System</string>
     <string name="tab_settings">Settings</string>
+    <string name="status_checking">Checking the module…</string>
+    <string name="status_working">Working</string>
+    <string name="status_framework">%1$s %2$s · API %3$d</string>
+    <string name="status_inactive">Module not active</string>
+    <string name="status_inactive_detail">Enable GoodNoth in Vector, scope SystemUI and Nothing Wallpaper, then reboot.</string>
+    <string name="root_granted">Root granted</string>
+    <string name="root_denied">Root not granted: grant it to GoodNoth in KernelSU.</string>
+    <string name="feature_status_summary">Which hooks loaded on this build</string>
+    <string name="lock_editor_title">Lock screen editor</string>
+    <string name="lock_editor_body">Clock face, widgets and bottom shortcuts are set in Nothing\'s own editor.</string>
+    <string name="lock_editor_open">Open Nothing\'s lock screen editor</string>
 </resources>
