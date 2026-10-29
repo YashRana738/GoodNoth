@@ -26,9 +26,7 @@ object ClockLayoutHook {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
     private var clockBottom = 0f // the custom clock's awake bottom on screen, from the last time it was placed
     private var awakeBottom = 0f
-    private var awakeH = 0f
     private var stackBottom = 0f // where the notifications go under the clock: its awake bottom eased to its AOD one
-    private var stackH = 0f // likewise its height, for Small's shift
     private var widgetTop = 0f // small: where Nothing's widgets go, under the box or the AOD clock when that's lower
     private var aodEase = 0f // how far the shown clock is eased toward AOD, without its bounce
     private var limit = 0f // dynamic: the lowest the notifications may reach, from SystemUI's last stack fit
@@ -148,7 +146,7 @@ object ClockLayoutHook {
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
         // Only the slot that shows feeds the notifications: Nothing keeps both clock slots laid out.
         val feeds = v.isShown
-        if (feeds) { awakeBottom = awake.b; awakeH = awake.h; stackBottom = awake.b; stackH = awake.h; aodEase = 0f }
+        if (feeds) { awakeBottom = awake.b; stackBottom = awake.b; aodEase = 0f }
         val style = ClockStyle.read(prefs.all)
         val doze = FaceDrawHook.doze(v)
         val q = FaceDrawHook.aodSize(v, style) // the clock's own transition, which may swing on after Nothing's doze
@@ -156,7 +154,7 @@ object ClockLayoutHook {
         val aodBox = box(v, Mode.AOD) ?: return mode to awake
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(prefs.all, Mode.AOD))
         // On AOD the notifications sit under the AOD clock, following it in without its bounce.
-        if (feeds) ClockStyle.sCurve(doze).let { e -> stackBottom = awake.b + (aodTarget.b - awake.b) * e; stackH = awake.h + (aodTarget.h - awake.h) * e; aodEase = e }
+        if (feeds) ClockStyle.sCurve(doze).let { e -> stackBottom = awake.b + (aodTarget.b - awake.b) * e; aodEase = e }
         return mode to style.aodFrame(awake, aodTarget, q, aodBox)
     }
 
@@ -209,10 +207,9 @@ object ClockLayoutHook {
         if (!v.isShown) return // the hidden slot mustn't move the notifications
         clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
         val box = box(v, mode) ?: return
-        // Small: the widgets sit under the box, or under an AOD clock taller than it, which they make way for as it grows.
-        val under = if (stackBottom > 0f) stackBottom + GAP_DP * density * aodEase else f.b
-        widgetTop = maxOf(box.b, under)
-        smallShift = widgetTop - box.t - (if (stackH > 0f) stackH else f.h) // Nothing lays the widgets out under the clock's measured height, at the box's top
+        // Small: the widgets sit under the box, or under an AOD clock taller than it: they ride its frame, bounce and all.
+        widgetTop = maxOf(box.b, f.b + GAP_DP * density * aodEase)
+        smallShift = widgetTop - box.t - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
     }
 
     /** [v]'s top-left in its root view, without the translations Nothing animates on it and its parents. */
