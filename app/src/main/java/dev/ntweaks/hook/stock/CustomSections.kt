@@ -365,7 +365,7 @@ object CustomSections {
     private fun depth(ctx: Context, col: LinearLayout) {
         // Warp is picked with the depth effect itself (DepthToggle adds it to Nothing's effects button).
         val off = NtViews.caption(ctx, "Warp bends the digits around the wallpaper's subject. Turn it on with the effects " +
-            "button beside the wallpaper: Depth + Warp.")
+            "button beside the wallpaper.")
         col.addView(off, gapAbove(ctx))
         val gap = slider(ctx, "Gap above the subject", 0, 48, 1, " dp", Keys.CLOCK_GAP) { ClockStyle.read(it).gapDp }
         col.addView(gap, gapAbove(ctx))

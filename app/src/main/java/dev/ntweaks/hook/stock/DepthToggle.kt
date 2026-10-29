@@ -16,7 +16,7 @@ import java.lang.reflect.Method
  * face never overlaps too much; measured before the first warp, a tall clock did, and depth (and so Warp) was off.
  *
  * Warp is chosen with depth in Nothing's effects button (`E7.e`, a popup of `F7.f` rows): with the custom clock it
- * lists Depth, Depth + Warp and No Effect. Turning depth off turns Warp off too, so it can't come back on its own.
+ * lists Depth, Warp and No Effect. Turning depth off turns Warp off too, so it can't come back on its own.
  */
 object DepthToggle {
     private const val STATE = "com.nothing.wallpaper.picker.lockscreen.depth.DepthEffectState"
@@ -25,7 +25,7 @@ object DepthToggle {
     private lateinit var toggle: Method
     private lateinit var recheck: Method // Y: checkDepthApplicable, from the depth bitmap
     private lateinit var bitmap: Field // O: the depth bitmap
-    private const val WARP_TITLE = "Depth + Warp"
+    private const val WARP_TITLE = "Warp"
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val c = cl.loadClass("j7.j")
@@ -65,7 +65,7 @@ object DepthToggle {
         fun copy(r: Any, title: String, selected: Boolean, t: Any = rowType.get(r)) =
             make.newInstance(t, rowIcon.getInt(r), title, selected, rowEnabled.getBoolean(r))
 
-        // The rows: with depth available, Depth (plain) and Depth + Warp, then No Effect.
+        // The rows: with depth available, Depth (plain) and Warp, then No Effect.
         m.hook(popup.getDeclaredMethod("c")).intercept { chain ->
             val rows = chain.proceed() as List<*>
             val depth = rows.firstOrNull { (rowType.get(it) as Enum<*>).name == "EFFECT_DEPTH_ON" }
@@ -75,7 +75,7 @@ object DepthToggle {
             val title = rowTitle.get(depth) as String
             rows.flatMap { if (it === depth) listOf(copy(it, title, on && !warp), copy(it, WARP_TITLE, on && warp)) else listOf(it) }
         }
-        // A pick: Warp follows the row, and depth goes on as Nothing would (Depth + Warp also past its overlap check).
+        // A pick: Warp follows the row, and depth goes on as Nothing would (Warp also past its overlap check).
         val none = type.enumConstants.first { (it as Enum<*>).name == "EFFECT_NONE" }
         m.hook(popup.getDeclaredMethod("e", popup, Boolean::class.java, row)).intercept { chain ->
             val r = chain.getArg(2)
