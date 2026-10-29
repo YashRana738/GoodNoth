@@ -42,7 +42,7 @@ object CustomSections {
     private val ANIMS = listOf("none", "slide", "fade", "roll", "blur")
     private val ANIM_LABELS = listOf("None", "Slide", "Fade", "Roll", "Blur")
     private val AOD_ANIMS = listOf("smooth", "weight_bounce", "size_bounce", "both_bounce", "elastic")
-    private val AOD_ANIM_LABELS = listOf("Smooth", "Weight bounce", "Size bounce", "Weight & size", "Elastic")
+    private val AOD_ANIM_LABELS = listOf("Smooth", "Weight bounce", "Size bounce", "Wind-up", "Elastic")
 
     private val draft get() = StockEditor.draft
     private val refreshers = mutableListOf<() -> Unit>()
@@ -348,7 +348,7 @@ object CustomSections {
         }
     }
 
-    /** The expanded clock's size: set by dragging it in the preview (the short clock keeps Nothing's slot). */
+    /** The clock's size: set by dragging it in the preview, inside its mode's box. */
     private fun size(ctx: Context, col: LinearLayout) {
         val section = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         section.addView(NtViews.header(ctx, "Size"))
@@ -360,11 +360,10 @@ object CustomSections {
                 Keys.layout(Keys.CLOCK_SCALE, mode) to 1f, Keys.layout(Keys.CLOCK_WIDTH, mode) to 1f)
         }, gapAbove(ctx))
         col.addView(section)
-        refreshers += { section.visibility = shown(StockEditor.expand != 0) }
     }
 
     private fun depth(ctx: Context, col: LinearLayout) {
-        val warp = NtViews.switchRow(ctx, "Warp", "Bends the digits around the wallpaper's subject.", true) { put(Keys.CLOCK_WARP to it); if (it) DepthToggle.on() }
+        val warp = NtViews.switchRow(ctx, "Warp", "Bends the digits around the wallpaper's subject. Uses Nothing's depth effect, and turns it on.", true) { put(Keys.CLOCK_WARP to it); if (it) DepthToggle.on() }
         col.addView(warp, gapAbove(ctx))
         val gap = slider(ctx, "Gap above the subject", 0, 48, 1, " dp", Keys.CLOCK_GAP) { ClockStyle.read(it).gapDp }
         col.addView(gap, gapAbove(ctx))

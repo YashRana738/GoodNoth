@@ -14,8 +14,9 @@ import java.lang.ref.WeakReference
  * The wallpaper subject as Nothing cut it out for its depth effect. On the lock screen: an ImageView of the
  * subject (transparent elsewhere) laid over it by NTDepthEffectWallpaperController. In Nothing's editor: the
  * `wallpaper_depth_image` SubsamplingScaleImageView over the preview, which pans and zooms with the wallpaper.
- * With the depth effect off neither shows, but the subject Nothing cut out when it was last on is still stored
- * (`depth_effect_wallpaper`), so Warp works without the subject drawn over the clock.
+ * Elsewhere (the editor's carousel cards, a wake before the depth view shows) the subject Nothing stored
+ * (`depth_effect_wallpaper`) stands in, but only while depth is on: with it off that file can be a cut-out of an
+ * earlier wallpaper, and Warp would bend the digits round a subject that isn't there. No subject, no warp.
  */
 object DepthMask {
     private var controller: WeakReference<Any>? = null
@@ -51,7 +52,12 @@ object DepthMask {
         return firstOpaque(l.bmp, l.sx, l.tx, l.sy, l.ty, x0, x1, fromY, toY)
     }
 
-    private fun layer(v: View, read: Boolean): Layer? = lockScreen(read) ?: editor(v, read) ?: stored(v, read)
+    private fun layer(v: View, read: Boolean): Layer? =
+        lockScreen(read) ?: editor(v, read) ?: if (editing(v)) null else stored(v, read)
+
+    /** [v] is in the editor's preview, whose depth image shows exactly when depth is on for the wallpaper it previews. */
+    private fun editing(v: View) =
+        v.resources.getIdentifier("wallpaper_depth_image", "id", "com.nothing.wallpaper").let { it != 0 && v.rootView.findViewById<View>(it) != null }
 
     private var storedBitmap: Bitmap? = null
     private var storedId = Int.MIN_VALUE
@@ -60,6 +66,7 @@ object DepthMask {
     // ponytail: reads the file on the UI thread when the lock wallpaper changes (checked every 5 s); move off it if that janks
     /** The subject stored for the lock wallpaper, laid out as SystemUI lays its depth view: 1:1, centred on the screen. */
     private fun stored(v: View, read: Boolean): Layer? = runCatching {
+        if (android.provider.Settings.Secure.getInt(v.context.contentResolver, DEPTH_STATE, 0) != 1) return null
         val wm = android.app.WallpaperManager.getInstance(v.context)
         val now = android.os.SystemClock.uptimeMillis()
         if (now - storedChecked > 5000) {
@@ -83,6 +90,7 @@ object DepthMask {
         Layer(if (read) readable(src, v) else src, 1f, x.toFloat(), 1f, y.toFloat(), Triple(System.identityHashCode(src), -x, -y))
     }.onFailure { if (!storedFailed) { storedFailed = true; Log.e(Keys.TAG, "stored depth subject", it) } }.getOrNull()
     private var storedFailed = false
+    private const val DEPTH_STATE = "depth_effect_state" // Nothing's depth effect: 1 on
 
     private fun lockScreen(read: Boolean): Layer? {
         val view = controller?.get()?.let { viewField.get(it) as ImageView? }?.takeIf { it.isShown } ?: return null

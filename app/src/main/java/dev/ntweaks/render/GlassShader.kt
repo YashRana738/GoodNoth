@@ -34,7 +34,7 @@ object GlassPath {
  * meet. The colours split toward diagonal edges.
  *
  * The face is clear by default: it shows the wallpaper exactly. White washes it white, up to 50%. The
- * curve brightens facing the light and darkens a little facing away; a thin glint runs on the outline. A tint
+ * outer rim brightens facing the light and the curve darkens a little facing away; a thin glint runs on the outline. A tint
  * multiplies the glass toward its colour with a little of it washed in. The depth comes from [GlyphDepth]: true distances, so the edge keeps the font's corners.
  */
 object GlassShader {
@@ -106,10 +106,12 @@ half4 main(float2 p) {
     float split = d * dispersion * clamp(abs(n.x * n.y) * 2.0, 0.0, 1.0) * 0.5;
     half3 c = half3(content.eval(s - n * split).r, content.eval(s).g, content.eval(s + n * split).b);
     c = material(c);
-    // The curve brightens and catches a specular sheen facing the light, and darkens facing away.
+    // Facing the light, only the outermost rim brightens and catches a sheen, as on iOS: lighting the whole curve
+    // drew a second lit line where it meets the face. Facing away, the curve darkens.
     float facing = dot(n, light);
-    c *= half(1.0 + 0.65 * curve * max(facing, 0.0) - 0.35 * curve * max(-facing, 0.0));
-    c += half(curve * pow(max(facing, 0.0), 2.2) * 0.42);
+    float outer = 1.0 - smoothstep(0.0, max(edge * 0.4, rim * 3.0), depth);
+    c *= half(1.0 + 0.65 * outer * max(facing, 0.0) - 0.35 * curve * max(-facing, 0.0));
+    c += half(outer * pow(max(facing, 0.0), 2.2) * 0.42);
     // A glint right on the outline along the light; a faint rim on the far side.
     float side = pow(max(facing, 0.0), 2.0) + 0.15 * pow(max(-facing, 0.0), 3.0);
     c += half(side * 0.85 * (1.0 - smoothstep(0.0, rim * 2.5, depth)) + 0.05 * (1.0 - smoothstep(0.0, rim, depth)));

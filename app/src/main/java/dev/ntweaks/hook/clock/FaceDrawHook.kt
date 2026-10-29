@@ -35,6 +35,9 @@ object FaceDrawHook {
         var doze: Float? = null
         var displayDoze = 0f
         var lastDozeMs = 0L
+        var lastAmountMs = 0L // Nothing's last doze report
+        val motion = dev.ntweaks.clock.AodMotion() // the clock's own way to and from AOD
+        var motionSet = false
         var warpKey: WarpKey? = null
         var pendingKey: WarpKey? = null
         var drawnX = Int.MIN_VALUE
@@ -65,7 +68,8 @@ object FaceDrawHook {
     private var onCheckTilt: ((View) -> Unit)? = null
     private var loggedFailure = false
     private var loggedGlass = false // why the glass is or isn't drawn, once a process
-    private var glassFailed = false // a shader or node failure turns liquid glass off for this process, logged once
+    private var glassFailed = false // a shader or node failure turns liquid glass off until the next sleep
+    private const val STALE_DOZE_MS = 1500L
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
     /** Nothing's doze amount for clock [v]: 0 awake, 1 on AOD (or live preview doze in the editor). */
@@ -73,6 +77,23 @@ object FaceDrawHook {
         if (v === dev.ntweaks.hook.stock.EditorBox.clock()) return dev.ntweaks.hook.stock.EditorBox.previewDoze
         return states[v]?.displayDoze ?: 0f
     }
+
+    private fun isEditor(v: View) = v === dev.ntweaks.hook.stock.EditorBox.clock()
+
+    /** How far clock [v]'s size is from awake (0) to AOD (1) as [style]'s transition carries it; past either end for a bounce. */
+    fun aodSize(v: View, style: ClockStyle): Float {
+        if (v === dev.ntweaks.hook.stock.EditorBox.clock()) return dev.ntweaks.hook.stock.EditorBox.motion.size(now(), style)
+        return states[v]?.motion?.size(now(), style) ?: 0f
+    }
+
+    /** Whether clock [v] is still in its transition to or from AOD (a spring may swing on after Nothing's doze ends). */
+    private fun moving(v: View, style: ClockStyle): Boolean {
+        if (v === dev.ntweaks.hook.stock.EditorBox.clock()) return dev.ntweaks.hook.stock.EditorBox.motion.moving(now(), style)
+        return states[v]?.motion?.moving(now(), style) == true
+    }
+
+    /** The frame's time while drawing, so layout and draw agree. */
+    private fun now() = android.view.animation.AnimationUtils.currentAnimationTimeMillis()
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         val base = env.baseView
@@ -106,6 +127,15 @@ object FaceDrawHook {
                 val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, prefs.getInt(Keys.PREVIEW_SHIFT, 0).coerceIn(-1, 1)) }
                 val is24 = DateFormat.is24HourFormat(v.context)
                 val now = SystemClock.uptimeMillis()
+                // A doze Nothing stopped reporting (a fingerprint unlock straight from AOD skips the wake on the hidden
+                // clock) gives way to the view's own state: stuck on 1, the awake clock drew solid AOD ink, no glass.
+                // The view's own flags can be as stale as the doze, so the screen being on and awake decides.
+                if ((st.doze ?: 0f) >= 1f && !isEditor(v)) {
+                    val pm = power ?: v.context.getSystemService(android.os.PowerManager::class.java).also { power = it }
+                    if (pm?.isInteractive == true) {
+                        if (now - st.lastAmountMs > STALE_DOZE_MS) st.doze = 0f else v.postInvalidateDelayed(STALE_DOZE_MS)
+                    }
+                }
                 val targetDoze = st.doze ?: if (asleepNow) 1f else 0f
                 if (st.lastDozeMs == 0L) {
                     st.displayDoze = targetDoze
@@ -122,7 +152,13 @@ object FaceDrawHook {
                 val isEditorClock = v === dev.ntweaks.hook.stock.EditorBox.clock()
                 val dozeAmount = if (isEditorClock) dev.ntweaks.hook.stock.EditorBox.previewDoze else st.displayDoze
                 val onAod = dozeAmount >= 0.99f
-                r.currentWeight = style.aodWeightAt(dozeAmount)
+                if (!isEditorClock) {
+                    // Missed callbacks (a first draw, a restarted SystemUI) still end up where Nothing is.
+                    if (!st.motionSet) { st.motionSet = true; st.motion.jump(if (targetDoze >= 0.5f) 1f else 0f) }
+                    else if (!st.motion.moving(now(), style) && kotlin.math.abs(targetDoze - st.motion.to) > 0.5f) st.motion.go(if (targetDoze >= 0.5f) 1f else 0f, now(), style)
+                }
+                val motion = if (isEditorClock) dev.ntweaks.hook.stock.EditorBox.motion else st.motion
+                r.currentWeight = style.aodWeightAt(motion.weight(now(), style))
                 val text = r.text(FaceState(cal, is24, onAod, dark(v)))
                 if (text != st.shown) { st.prev = st.shown; st.shown = text; st.animStart = now }
                 val progress = if (st.prev == null) 1f else DigitAnim.progress(now - st.animStart, onAod, style.anim)
@@ -135,9 +171,9 @@ object FaceDrawHook {
                 st.drawnX = screen[0]
                 st.drawnY = screen[1]
                 watchMoves(v, st)
-                warpIfSettled(v, st, r, text, cal, onAod, style)
+                warpIfSettled(v, st, r, text, cal, onAod, style, moving(v, style))
                 // Liquid glass shows the wallpaper sharp, or blurred by its frost; with no wallpaper to show it falls back to frosted or plain.
-                if (s.dozing && !isEditorClock) Backdrop.asleep()
+                if (s.dozing && !isEditorClock) { Backdrop.asleep(); glassFailed = false } // a failure gets another go next wake
                 updateTilt(v, st, colors, asleepNow)
                 val lightDeg = if (colors.tilt) (tilt?.angle ?: TiltMath.EDITOR) else TiltMath.EDITOR
                 val glassFade = 1f - ClockStyle.sCurve(dozeAmount)
@@ -165,7 +201,7 @@ object FaceDrawHook {
                     r.backdrop = frosted()
                     r.draw(canvas, v.width, v.height, s, ink)
                 }
-                val dozeAnimating = !isEditorClock && kotlin.math.abs(targetDoze - st.displayDoze) > 0.002f
+                val dozeAnimating = (!isEditorClock && kotlin.math.abs(targetDoze - st.displayDoze) > 0.002f) || moving(v, style)
                 if (progress < 1f || dozeAnimating) {
                     v.postInvalidateOnAnimation()
                     if (dozeAnimating) v.requestLayout()
@@ -185,7 +221,12 @@ object FaceDrawHook {
                 if (FaceCreateHook.faceOf[v] != null) {
                     val st = states.getOrPut(v) { ViewState() }
                     val linear = (chain.getArg(0) as Float).coerceIn(0f, 1f)
+                    // Which way Nothing is going starts our own transition there; it runs on whatever Nothing does next.
+                    val was = st.doze
+                    if (was != null && linear != was) st.motion.go(if (linear > was) 1f else 0f, now(), ClockStyle.read(prefs.all))
+                    st.motionSet = true
                     st.doze = linear
+                    st.lastAmountMs = SystemClock.uptimeMillis()
                     if (kotlin.math.abs(linear - st.displayDoze) <= 0.22f) {
                         st.displayDoze = linear
                         st.lastDozeMs = SystemClock.uptimeMillis()
@@ -203,6 +244,11 @@ object FaceDrawHook {
                 if (FaceCreateHook.faceOf[v] != null) {
                     val st = states.getOrPut(v) { ViewState() }
                     val d = chain.getArg(0) as Boolean
+                    st.motion.go(if (d) 1f else 0f, now(), ClockStyle.read(prefs.all))
+                    st.motionSet = true
+                    st.lastAmountMs = SystemClock.uptimeMillis()
+                    // Our own steps start now: from an old timestamp the first one jumped ahead of Nothing's doze.
+                    st.lastDozeMs = SystemClock.uptimeMillis()
                     if (d && (st.doze ?: 0f) < 0.5f) st.doze = 1f
                     else if (!d && (st.doze ?: 1f) > 0.5f) st.doze = 0f
                     v.invalidate()
@@ -224,7 +270,7 @@ object FaceDrawHook {
      * it has stayed put for a frame (wake and unlock animations move it every frame); a resized one (the editor's
      * Expand animation, Dynamic giving way to notifications) warps every frame, about a millisecond each.
      */
-    private fun warpIfSettled(v: View, st: ViewState, r: DepthRenderer, text: String, cal: Calendar, dozing: Boolean, style: ClockStyle) {
+    private fun warpIfSettled(v: View, st: ViewState, r: DepthRenderer, text: String, cal: Calendar, dozing: Boolean, style: ClockStyle, moving: Boolean) {
         val loc = rest(v)
         val mask = DepthMask.maskKey(v)
         // Against the clock's whole frame, not its view: the view may hug the last warp's tallest digit.
@@ -233,8 +279,9 @@ object FaceDrawHook {
             cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], v.width, h,
             mask?.first ?: 0, mask?.second ?: 0, mask?.third ?: 0, style.hashCode(),
         )
-        // The shown doze too: Nothing reports awake as a wake starts, but a warp mid-transition measures a squeezed clock.
-        if (!key.needsRecompute(st.warpKey, dozing, maxOf(st.doze ?: 0f, doze(v)))) { st.pendingKey = null; return }
+        // The shown doze and the clock's own transition too: Nothing reports awake as a wake starts, and a spring swings
+        // on after; a warp mid-transition measures a squeezed or bouncing clock.
+        if (!key.needsRecompute(st.warpKey, dozing, if (moving) 1f else maxOf(st.doze ?: 0f, doze(v)))) { st.pendingKey = null; return }
         if (key != st.pendingKey && st.warpKey?.movedTo(loc[0], loc[1]) != false) { st.pendingKey = key; v.postInvalidateOnAnimation(); return }
         val t0 = SystemClock.uptimeMillis()
         r.warp(v.width, h, text) { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1], loc[1] + h)?.minus(loc[1]) }

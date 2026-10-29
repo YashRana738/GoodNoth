@@ -148,14 +148,15 @@ object ClockLayoutHook {
         // Only the slot that shows feeds the notifications: Nothing keeps both clock slots laid out.
         val feeds = v.isShown
         if (feeds) { awakeBottom = awake.b; awakeH = awake.h; stackBottom = awake.b; stackH = awake.h }
+        val style = ClockStyle.read(prefs.all)
         val doze = FaceDrawHook.doze(v)
-        if (doze <= 0f) return mode to awake
+        val q = FaceDrawHook.aodSize(v, style) // the clock's own transition, which may swing on after Nothing's doze
+        if (doze <= 0f && q == 0f) return mode to awake
         val aodBox = box(v, Mode.AOD) ?: return mode to awake
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(prefs.all, Mode.AOD))
         // On AOD the notifications sit under the AOD clock, following it in without its bounce.
         if (feeds) ClockStyle.sCurve(doze).let { e -> stackBottom = awake.b + (aodTarget.b - awake.b) * e; stackH = awake.h + (aodTarget.h - awake.h) * e }
-        val style = ClockStyle.read(prefs.all)
-        return mode to style.aodFrame(awake, aodTarget, doze.coerceAtMost(1f), aodBox)
+        return mode to style.aodFrame(awake, aodTarget, q, aodBox)
     }
 
     /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */

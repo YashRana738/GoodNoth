@@ -37,6 +37,8 @@ object EditorBox {
     /** Live 0..1 doze progress in the editor preview (0 lock screen, 1 black-screen AOD). */
     var previewDoze = 0f
         private set
+    /** The preview clock's own way to and from AOD, as on the lock screen. */
+    val motion = dev.ntweaks.clock.AodMotion()
     private var aodAnim: ValueAnimator? = null
     private val stockBg = java.util.WeakHashMap<View, android.graphics.drawable.Drawable?>() // wallpaper parents blacked out for AOD
     private var host: WeakReference<View>? = null // ClockHostEditPreview
@@ -150,10 +152,13 @@ object EditorBox {
         top(h)?.let { t -> lastTop = t; bottom = target(h, Mode.AOD, t) }
         aodAnim?.cancel()
         previewDoze = 0f
+        val style = ClockStyle.read(StockEditor.draft.all)
+        motion.jump(0f)
+        motion.go(1f, android.view.animation.AnimationUtils.currentAnimationTimeMillis(), style)
         applyAodVisuals(h, 0f)
         redraw(h)
         aodAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 680L
+            duration = style.aodMs
             interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener {
                 previewDoze = it.animatedValue as Float
@@ -167,14 +172,17 @@ object EditorBox {
     private fun animateDoze(to: Float) {
         val h = host?.get() ?: run { previewDoze = to; return }
         aodAnim?.cancel()
+        val style = ClockStyle.read(StockEditor.draft.all)
         if (kotlin.math.abs(previewDoze - to) < 0.01f) {
             previewDoze = to
+            motion.jump(to)
             applyAodVisuals(h, to)
             redraw(h)
             return
         }
+        motion.go(to, android.view.animation.AnimationUtils.currentAnimationTimeMillis(), style)
         aodAnim = ValueAnimator.ofFloat(previewDoze, to).apply {
-            duration = 620L
+            duration = style.aodMs
             interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener {
                 previewDoze = it.animatedValue as Float
@@ -212,7 +220,7 @@ object EditorBox {
 
     /**
      * The mode and frame for a custom clock view [v] in one of Nothing's previews, including the live S-curve
-     * transition between the awake lock-screen frame and the AOD frame when [previewDoze] is between 0 and 1.
+     * transition between the awake lock-screen frame and the AOD frame while [motion] runs.
      */
     fun editorTarget(v: View, all: Map<String, *>): Pair<Mode, Frame>? {
         val (m, b) = box(v) ?: return null
@@ -220,8 +228,10 @@ object EditorBox {
         if (h == null || ! (v === clock() || generateSequence(v.parent) { it.parent }.any { it === h })) {
             return m to ClockBox.frame(b, ClockBox.read(all, m))
         }
-        if (previewDoze <= 0f) return m to ClockBox.frame(b, ClockBox.read(all, m))
-        if (previewDoze >= 1f) return Mode.AOD to ClockBox.clampedFrame(b, ClockBox.read(all, Mode.AOD)) // as on the lock screen
+        val style = ClockStyle.read(all)
+        val q = motion.size(android.view.animation.AnimationUtils.currentAnimationTimeMillis(), style)
+        if (previewDoze <= 0f && q == 0f) return m to ClockBox.frame(b, ClockBox.read(all, m))
+        if (previewDoze >= 1f && q == 1f) return Mode.AOD to ClockBox.clampedFrame(b, ClockBox.read(all, Mode.AOD)) // as on the lock screen
         val t = top(h) ?: return m to ClockBox.frame(b, ClockBox.read(all, m))
         val left = ClockLayoutHook.resting(v.parent as View)[0].toFloat()
         val awMode = awakeMode() ?: Mode.SMALL
@@ -230,7 +240,7 @@ object EditorBox {
         val awFrame = FaceDrawHook.reach(v, awWhole)?.takeIf { it < awWhole.h }?.let { awWhole.copy(b = awWhole.t + it) } ?: awWhole
         val aodBox = Frame(left, t, left + h.width, target(h, Mode.AOD, t))
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(all, Mode.AOD))
-        return Mode.AOD to ClockStyle.read(all).aodFrame(awFrame, aodTarget, previewDoze, aodBox)
+        return Mode.AOD to style.aodFrame(awFrame, aodTarget, q, aodBox)
     }
 
     /**

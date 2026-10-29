@@ -23,7 +23,7 @@ import dev.ntweaks.hook.clock.FaceDrawHook
 import io.github.libxposed.api.XposedModule
 
 /**
- * Resize the custom clock (not the short one) inside its mode's box in Nothing's editor preview. A tap still opens Nothing's sheet;
+ * Resize the custom clock inside its mode's box in Nothing's editor preview. A tap still opens Nothing's sheet;
  * dragging the clock up or down shrinks or grows it from its anchored top, left or right narrows or widens it about its
  * centre (a drag keeps to the axis it starts along), and one starting near a corner resizes it (width about the centre,
  * height from the opposite edge). It stays inside the box and, with Warp, leaves its digits their floor above the
@@ -70,9 +70,12 @@ object BoxGestures {
             val e = chain.getArg(0) as MotionEvent
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    back?.cancel()
+                    // Land a spring back still running: cut short, the clock would stay rubber banded, past its limits.
+                    back?.takeIf { it.isRunning }?.end() // a finished one would start again and replay its drag
                     drag = start(v, e)
                     tapped = if (ClockSheet.isOpen()) partAt(e.rawX, e.rawY) else null
+                    // Off the clock and the date the box is empty: the wallpaper under it pans, as around the short clock.
+                    if (drag == null && EditorBox.frame() != null && partAt(e.rawX, e.rawY) == null) return@intercept false
                     chain.proceed() // Nothing still sees it: a tap opens its sheet
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -111,7 +114,7 @@ object BoxGestures {
 
     /** The drag a touch at [e] starts on the clock, or null when it misses the clock. */
     private fun start(v: View, e: MotionEvent): Drag? {
-        val (mode, box) = EditorBox.frame()?.takeIf { it.first != Mode.SMALL } ?: return null // the short clock keeps Nothing's slot
+        val (mode, box) = EditorBox.frame() ?: return null
         val all = StockEditor.draft.all
         val l = ClockBox.read(all, mode)
         val f = ClockBox.frame(box, l)

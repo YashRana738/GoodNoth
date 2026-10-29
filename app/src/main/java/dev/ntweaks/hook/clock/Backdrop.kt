@@ -29,8 +29,8 @@ object Backdrop {
     private var lockFailed = false
     private val shots by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
-    /** The screen went off or to AOD: mark live wallpapers stale so the next settled wake refreshes them. */
-    fun asleep() { stale = true }
+    /** The screen went off or to AOD: mark live wallpapers stale so the next settled wake refreshes them, and retry a failed snapshot. */
+    fun asleep() { stale = true; lockFailed = false }
 
     /** Screen px per backdrop px for [blur] 0..100: the downscale is the blur. */
     fun down(blur: Int) = 2 + blur * 46 / 100

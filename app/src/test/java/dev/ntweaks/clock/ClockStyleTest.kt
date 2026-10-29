@@ -43,12 +43,48 @@ class ClockStyleTest {
         assertEquals(false, dev.ntweaks.Keys.isClock("date_show"))
     }
 
-    @Test fun aodWeightBounceDipsThinnerBeforeReturning() {
-        val style = ClockStyle.read(mapOf("clock_weight" to 800, "clock_aod_weight" to 500, "clock_aod_anim" to "weight_bounce"))
-        assertEquals(800f, style.aodWeightAt(0f), 0.1f)
-        assertEquals(500f, style.aodWeightAt(1f), 0.1f)
-        val mid = style.aodWeightAt(0.5f)
-        org.junit.Assert.assertTrue("expected mid weight $mid < 500", mid < 500f)
+    private fun style(anim: String) = ClockStyle.read(mapOf("clock_weight" to 800, "clock_aod_weight" to 500, "clock_aod_anim" to anim))
+    private fun curve(anim: String, weight: Boolean = false) = (0..100).map { style(anim).aodMotion(it / 100f, weight) }
+
+    @Test fun everyAodMotionStartsAtRestAndLandsExactly() = ClockStyle.AOD_ANIMS.forEach { anim ->
+        val c = curve(anim)
+        assertEquals(anim, 0f, c.first(), 0f)
+        assertEquals(anim, 1f, c.last(), 0f)
+        org.junit.Assert.assertTrue("$anim starts from rest: ${c[1]}", kotlin.math.abs(c[1]) < 0.02f)
+        org.junit.Assert.assertTrue("$anim lands softly: ${c[99]}", kotlin.math.abs(c[99] - 1f) < 0.02f)
+    }
+
+    @Test fun aodMotionsDiffer() {
+        assertEquals(curve("smooth").maxOrNull()!!, 1f, 0f) // never past the end
+        org.junit.Assert.assertTrue(curve("size_bounce").maxOrNull()!! > 1.1f) // one clear overshoot
+        assertEquals(1f, curve("size_bounce", weight = true).maxOrNull()!!, 0f) // a size bounce leaves the weight smooth
+        org.junit.Assert.assertTrue(curve("weight_bounce", weight = true).maxOrNull()!! > 1.1f)
+        org.junit.Assert.assertTrue(curve("both_bounce").minOrNull()!! < -0.05f) // winds back first
+        // Elastic swings past and back more than once.
+        val e = curve("elastic")
+        val turns = (1 until e.size - 1).count { (e[it] - e[it - 1]) * (e[it + 1] - e[it]) < 0f }
+        org.junit.Assert.assertTrue("elastic turns $turns", turns >= 3)
+    }
+
+    @Test fun aodWeightSwingsFurtherPastTheEnds() {
+        val s = style("weight_bounce")
+        assertEquals(800f, s.aodWeightAt(0f), 0.1f)
+        assertEquals(500f, s.aodWeightAt(1f), 0.1f)
+        assertEquals(650f, s.aodWeightAt(0.5f), 0.1f)
+        assertEquals(500f - 300f * 0.1f * 2.5f, s.aodWeightAt(1.1f), 0.1f)
+        assertEquals(900f, s.aodWeightAt(-0.5f), 0.1f) // within the font's range
+    }
+
+    @Test fun aodMotionRetargetsFromWhereItIs() {
+        val s = style("smooth")
+        val m = AodMotion().apply { jump(0f) }
+        m.go(1f, 0L, s)
+        val mid = m.size(s.aodMs / 2, s)
+        m.go(0f, s.aodMs / 2, s) // woken halfway to AOD
+        assertEquals(mid, m.size(s.aodMs / 2, s), 0.001f)
+        org.junit.Assert.assertTrue(m.moving(s.aodMs, s))
+        assertEquals(0f, m.size(s.aodMs * 2, s), 0f)
+        org.junit.Assert.assertFalse(m.moving(s.aodMs * 2, s))
     }
 
     @Test fun aodFrameLeavesTheAwakeClockWhole() {
@@ -58,10 +94,10 @@ class ClockStyleTest {
         val box = Frame(0f, 292f, 1080f, 1291f)
         val near = style.aodFrame(awake, Frame(0f, 292f, 1080f, 791f), 0.01f, box)
         assertEquals(awake.t, near.t, 1f)
-        assertEquals(awake.b, near.b, 2f)
+        assertEquals(awake.b + (791f - awake.b) * 0.01f, near.b, 0.5f) // just its share of the way, not cut to the box
     }
 
-    @Test fun aodSizeBounceCompressesAndClampsInsideBounds() {
+    @Test fun aodSizeBounceOvershootsAndClampsInsideBounds() {
         val style = ClockStyle.read(mapOf("clock_aod_anim" to "size_bounce"))
         val awake = Frame(0f, 200f, 1000f, 1000f)
         val targetAod = Frame(-100f, 200f, 1100f, 600f)
@@ -70,9 +106,12 @@ class ClockStyleTest {
         assertEquals(0f, end.l, 0.1f)
         assertEquals(1000f, end.r, 0.1f)
         assertEquals(400f, end.h, 0.5f)
-        val mid = style.aodFrame(awake, targetAod, 0.5f, bounds)
-        val linearMidH = (awake.h + end.h) * 0.5f
-        org.junit.Assert.assertTrue("expected mid height ${mid.h} < $linearMidH", mid.h < linearMidH)
-        assertEquals(200f, mid.t, 0.1f)
+        // Past the end it shrinks under its AOD size, about its top; before the start it grows past its awake size.
+        val past = style.aodFrame(awake, targetAod, 1.2f, bounds)
+        org.junit.Assert.assertTrue("past AOD, under ${end.h}: ${past.h}", past.h < end.h)
+        assertEquals(200f, past.t, 0.1f)
+        val before = style.aodFrame(awake, targetAod, -0.2f, bounds)
+        org.junit.Assert.assertTrue("before awake, over ${awake.h}: ${before.h}", before.h > awake.h)
+        org.junit.Assert.assertTrue("a little off the sides at most: ${before.l}", before.l >= -60f)
     }
 }

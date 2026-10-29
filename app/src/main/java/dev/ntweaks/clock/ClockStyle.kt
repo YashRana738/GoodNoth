@@ -42,55 +42,53 @@ data class ClockStyle(
     val aodAnim: String = "smooth",
 ) {
     /**
-     * Continuous font weight at [doze] 0..1 (0 awake, 1 on AOD) along a smooth S-curve.
-     * With `weight_bounce` or `both_bounce`, the weight dips thinner in the middle of the transition
-     * along a raised-cosine S-bell (zero velocity at both endpoints) before coming back to [aodWeight];
-     * `elastic` dips thinner then slightly overshoots along a zero-endpoint wave.
+     * Font weight at [q] along the way from awake (0) to AOD (1), as [aodMotion] carries it. Past either end (a
+     * bounce, a wind-up) it swings [WEIGHT_SWING] times further, so the swing shows as plainly as the size's.
      */
-    fun aodWeightAt(doze: Float): Float {
-        if (doze <= 0f) return weight.toFloat()
-        if (doze >= 1f) return aodWeight.toFloat()
-        val s = sCurve(doze)
-        val base = weight + (aodWeight - weight) * s
-        val raw = when (aodAnim) {
-            "weight_bounce", "both_bounce" -> {
-                val thinTarget = maxOf(100f, minOf(weight, aodWeight) * 0.35f)
-                val dip = (base - thinTarget).coerceAtLeast(180f) * sBell(doze)
-                base - dip
-            }
-            "elastic" -> {
-                base - 220f * sWave(doze)
-            }
-            else -> base
-        }
-        return raw.coerceIn(100f, 900f)
+    fun aodWeightAt(q: Float): Float {
+        val past = q - q.coerceIn(0f, 1f)
+        return (weight + (aodWeight - weight) * (q + past * (WEIGHT_SWING - 1f))).coerceIn(100f, 900f)
     }
 
     /**
-     * Clock frame at [doze] 0..1 between [awake] and [targetAod] along a quintic S-curve (`6t^5 - 15t^4 + 10t^3`),
-     * optionally clamped inside [bounds] so the clock never goes out of screen boundaries.
-     * With `size_bounce`, `both_bounce`, or `elastic`, the frame compresses from its anchored top with zero velocity
-     * at both endpoints before settling cleanly into [targetAod].
+     * Clock frame at [q] along the way from [awake] (0) to [targetAod] (1), as [aodMotion] carries it; [targetAod] is
+     * kept inside [bounds]. Past either end the path carries on, so a bounce grows or shrinks the clock past its
+     * size about its top, and may run a little off the screen's sides rather than flatten against them.
      */
-    fun aodFrame(awake: Frame, targetAod: Frame, doze: Float, bounds: Frame? = null): Frame {
-        val clampedEnd = bounds?.let { clampInside(targetAod, it) } ?: targetAod
-        if (doze <= 0f) return awake
-        if (doze >= 1f) return clampedEnd
-        val s = sCurve(doze)
-        val f = ClockBox.lerp(awake, clampedEnd, s)
-        val bounce = when (aodAnim) {
-            "size_bounce", "both_bounce" -> 1f - 0.14f * sBell(doze)
-            "elastic" -> 1f - 0.11f * sWave(doze)
-            else -> 1f
-        }
-        val bounced = if (bounce == 1f) f else {
-            val fcx = (f.l + f.r) / 2f
-            val bw = f.w * bounce
-            val bh = f.h * bounce
-            Frame(fcx - bw / 2f, f.t, fcx + bw / 2f, f.t + bh)
-        }
-        // Inside the AOD box or the awake frame: a clock taller than the box (Dynamic, warped) isn't cut short on its way.
-        return bounds?.let { clampInside(bounced, Frame(minOf(it.l, awake.l), minOf(it.t, awake.t), maxOf(it.r, awake.r), maxOf(it.b, awake.b))) } ?: bounced
+    fun aodFrame(awake: Frame, targetAod: Frame, q: Float, bounds: Frame? = null): Frame {
+        val end = bounds?.let { clampInside(targetAod, it) } ?: targetAod
+        if (q == 0f) return awake
+        if (q == 1f) return end
+        val f = ClockBox.lerp(awake, end, q)
+        // Inside the AOD box or the awake frame (a clock taller than the box isn't cut short on its way), give or take
+        // a bounce's overshoot. The notifications follow Nothing's doze, not this.
+        return bounds?.let {
+            val spill = it.w * 0.06f
+            clampInside(f, Frame(minOf(it.l, awake.l) - spill, minOf(it.t, awake.t), maxOf(it.r, awake.r) + spill, Float.MAX_VALUE))
+        } ?: f
+    }
+
+    /** How long one transition to or from AOD takes in this style: the springs need longer to settle. */
+    val aodMs: Long get() = when (aodAnim) {
+        "elastic" -> 1100L
+        "both_bounce" -> 800L
+        "size_bounce", "weight_bounce" -> 700L
+        else -> 500L
+    }
+
+    /**
+     * How far along a transition the size, or the [weight], is at [t] 0..1 of [aodMs]: 0 where it started, 1 where it
+     * ends, and outside that for an overshoot (past the end) or a wind-up (back before the start). Each starts from
+     * rest and lands on 1 exactly. Smooth is an S-curve; a bounce a spring with one clear overshoot; wind-up dips back
+     * first, then overshoots; elastic a looser spring that swings past and back a few times.
+     */
+    fun aodMotion(t: Float, weight: Boolean): Float = when {
+        t <= 0f -> 0f
+        t >= 1f -> 1f
+        aodAnim == "elastic" -> spring(t, 0.3f)
+        aodAnim == "both_bounce" -> windUp(t)
+        aodAnim == (if (weight) "weight_bounce" else "size_bounce") -> spring(t, 0.45f)
+        else -> sCurve(t)
     }
 
     companion object {
@@ -103,17 +101,25 @@ data class ClockStyle(
             return x * x * x * (x * (x * 6f - 15f) + 10f)
         }
 
-        /** Raised-cosine bell over [sCurve]: 0 -> 1 -> 0 with zero velocity at both endpoints and peak 1 at t=0.5. */
-        fun sBell(t: Float): Float {
-            val s = sCurve(t)
-            val v = kotlin.math.sin(s * Math.PI).toFloat()
-            return v * v
+        private const val WEIGHT_SWING = 2.5f
+
+        /**
+         * A spring released from rest at 0 toward 1 with damping [zeta], fast enough that its swings have died down
+         * (to 1%) by [t] = 1, nudged so it lands on 1 exactly.
+         */
+        fun spring(t: Float, zeta: Float): Float {
+            val w = 4.6f / zeta // zeta * w: e^-4.6 = 1% left at t = 1
+            val wd = w * kotlin.math.sqrt(1f - zeta * zeta)
+            fun x(t: Float) = 1f - kotlin.math.exp(-zeta * w * t) * (kotlin.math.cos(wd * t) + zeta * w / wd * kotlin.math.sin(wd * t))
+            return x(t) + (1f - x(1f)) * sCurve(t)
         }
 
-        /** Smooth single wave over [sCurve] with a `sin(pi*s)` envelope so velocity is zero at both endpoints. */
-        fun sWave(t: Float): Float {
-            val s = sCurve(t)
-            return (kotlin.math.sin(s * 2.0 * Math.PI) * kotlin.math.sin(s * Math.PI)).toFloat()
+        /** Anticipate-overshoot: back about 12% first, then about 12% past, from rest to rest (Android's, tension 3). */
+        fun windUp(t: Float): Float {
+            val tension = 3f
+            fun a(t: Float) = t * t * ((tension + 1) * t - tension)
+            fun o(t: Float) = t * t * ((tension + 1) * t + tension)
+            return if (t < 0.5f) 0.5f * a(t * 2f) else 0.5f * (o(t * 2f - 2f) + 2f)
         }
 
         private fun clampInside(f: Frame, bounds: Frame): Frame {
