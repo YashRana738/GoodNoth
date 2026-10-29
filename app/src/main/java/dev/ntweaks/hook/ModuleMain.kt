@@ -95,6 +95,7 @@ class ModuleMain : XposedModule() {
             val a = chain.getArg(0) as Application
             if (a.packageName == pkg && app == null) {
                 app = a
+                if (pkg == "com.nothing.wallpaper") StockEditor.seedFrom(a)
                 report()
             }
             result

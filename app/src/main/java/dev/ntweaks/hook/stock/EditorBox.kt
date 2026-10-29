@@ -35,12 +35,16 @@ object EditorBox {
     private var bottom = 0f // the box's bottom on screen, animated
     private var shown: Mode? = null // the mode the preview shows
     private var anim: ValueAnimator? = null
+    private val settledHosts = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val hostClass = cl.loadClass("$VIEWS.ClockHostEditPreview")
         val setUp = hostClass.declaredMethods.first { it.name == "a" && it.parameterCount == 5 && it.parameterTypes[0] == Boolean::class.java }
         m.hook(setUp).intercept { chain ->
-            host = WeakReference(chain.thisObject as View)
+            val h = chain.thisObject as View
+            StockEditor.seedFrom(h.context)
+            if (host?.get() !== h) bottom = 0f
+            host = WeakReference(h)
             val was = face
             chain.getArg(1)?.let { model -> face = runCatching { model.javaClass.getMethod("e").invoke(model) as String? }.getOrNull() }
             // Nothing re-applies the face when Expand changes, maybe before our listener: that change animates too.
@@ -50,11 +54,34 @@ object EditorBox {
 
         // Nothing sizes the preview to its clock slot and the card around it clips: tall enough for the box instead.
         val setMeasured = View::class.java.getDeclaredMethod("setMeasuredDimension", Int::class.java, Int::class.java).apply { isAccessible = true }
-        m.hook(hostClass.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
+        m.hook(View::class.java.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
             chain.proceed().also {
                 val h = chain.thisObject as View
-                val need = (bottom - ClockLayoutHook.resting(h)[1]).toInt()
-                if (shown != null && bottom > 0f && need > h.measuredHeight) setMeasured.invoke(h, h.measuredWidth, need)
+                if (h.javaClass.name !in HOSTS) return@also
+                StockEditor.seedFrom(h.context)
+                val mode = if (h === host?.get()) shown else ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH)
+                val t = top(h)
+                val b = if (h === host?.get()) {
+                    if (mode != null && bottom == 0f && t != null) bottom = target(h, mode, t)
+                    bottom
+                } else if (mode != null && t != null) target(h, mode, t) else 0f
+                val need = (b - ClockLayoutHook.resting(h)[1]).toInt()
+                if (mode != null && b > 0f && need > h.measuredHeight) setMeasured.invoke(h, h.measuredWidth, need)
+            }
+        }
+        m.hook(View::class.java.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java)).intercept { chain ->
+            chain.proceed().also {
+                val h = chain.thisObject as View
+                if (h.javaClass.name !in HOSTS) return@also
+                if (h === host?.get() && shown != null && bottom == 0f) {
+                    val to = top(h)?.let { target(h, shown!!, it) } ?: return@also
+                    bottom = to
+                    h.post { redraw(h) }
+                } else if (h !== host?.get() && settledHosts.add(h)) {
+                    val mode = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH)
+                    widgets(h, show = mode?.expanded != true, animate = false)
+                    h.post { h.requestLayout(); ClockLayoutHook.relayout() }
+                }
             }
         }
 
@@ -89,6 +116,7 @@ object EditorBox {
      */
     fun box(v: View): Pair<Mode, Frame>? {
         val h = generateSequence(v.parent) { it.parent }.filterIsInstance<View>().firstOrNull { it.javaClass.name in HOSTS } ?: return null
+        StockEditor.seedFrom(v.context)
         val top = top(h) ?: return null
         val left = ClockLayoutHook.resting(v.parent as View)[0].toFloat()
         if (h === host?.get()) {

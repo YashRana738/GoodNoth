@@ -71,6 +71,14 @@ object StockEditor {
         expandListeners.forEach { it(v) }
     }
 
+    /** Seeds from [ctx] if not yet seeded (e.g. on the Customise home/lock carousel before LockScreenViewModel is built). */
+    fun seedFrom(ctx: Context) {
+        if (context == null) {
+            context = ctx.applicationContext
+            seed()
+        }
+    }
+
     /** A new editing session from what's saved: on opening the editor and on discard. */
     private fun seed() {
         val r = context?.contentResolver ?: return
