@@ -198,16 +198,22 @@ object ClockLayoutHook {
         smallShift = box.h - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
     }
 
-    /** [v]'s top-left on screen without the translations Nothing animates on it and its parents. */
+    /** [v]'s top-left in its root view, without the translations Nothing animates on it and its parents. */
     fun resting(v: View): IntArray {
-        val loc = IntArray(2).also(v::getLocationOnScreen)
+        var x = 0
+        var y = 0
         var cur: View? = v
-        while (cur != null) {
-            loc[0] -= cur.translationX.toInt()
-            loc[1] -= cur.translationY.toInt()
-            cur = cur.parent as? View
+        while (cur != null && cur !== v.rootView) {
+            x += cur.left
+            y += cur.top
+            val p = cur.parent as? View
+            if (p != null) {
+                x -= p.scrollX
+                y -= p.scrollY
+            }
+            cur = p
         }
-        return loc
+        return intArrayOf(x, y)
     }
 
     /** Both lock screen slots: with notifications showing, the face sits in lockscreen_clock_view, not _large. */

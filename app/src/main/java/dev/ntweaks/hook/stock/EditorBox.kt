@@ -33,9 +33,10 @@ object EditorBox {
         private set
     private var host: WeakReference<View>? = null // ClockHostEditPreview
     private var bottom = 0f // the box's bottom on screen, animated
+    private var lastTop = 0f
     private var shown: Mode? = null // the mode the preview shows
     private var anim: ValueAnimator? = null
-    private val settledHosts = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
+    private val hostTops = java.util.WeakHashMap<View, Float>()
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val hostClass = cl.loadClass("$VIEWS.ClockHostEditPreview")
@@ -43,7 +44,7 @@ object EditorBox {
         m.hook(setUp).intercept { chain ->
             val h = chain.thisObject as View
             StockEditor.seedFrom(h.context)
-            if (host?.get() !== h) bottom = 0f
+            if (host?.get() !== h) { bottom = 0f; lastTop = 0f }
             host = WeakReference(h)
             val was = face
             chain.getArg(1)?.let { model -> face = runCatching { model.javaClass.getMethod("e").invoke(model) as String? }.getOrNull() }
@@ -57,7 +58,11 @@ object EditorBox {
         m.hook(hostClass.getDeclaredMethod("onMeasure", Int::class.java, Int::class.java)).intercept { chain ->
             chain.proceed().also {
                 val h = chain.thisObject as View
-                if (shown != null && bottom == 0f) top(h)?.let { bottom = target(h, shown!!, it) }
+                val t = top(h)
+                if (shown != null && t != null && (bottom == 0f || (anim?.isRunning != true && kotlin.math.abs(t - lastTop) > 1f))) {
+                    lastTop = t
+                    bottom = target(h, shown!!, t)
+                }
                 val need = (bottom - ClockLayoutHook.resting(h)[1]).toInt()
                 if (shown != null && bottom > 0f && need > h.measuredHeight) setMeasured.invoke(h, h.measuredWidth, need)
             }
@@ -72,14 +77,21 @@ object EditorBox {
                 chain.proceed().also {
                     val h = chain.thisObject as View
                     if (h.javaClass.name !in HOSTS) return@also
-                    if (h === host?.get() && shown != null && bottom == 0f) {
-                        val to = top(h)?.let { target(h, shown!!, it) } ?: return@also
-                        bottom = to
-                        h.post { redraw(h) }
+                    val t = top(h) ?: return@also
+                    if (h === host?.get() && shown != null) {
+                        if (bottom == 0f || (anim?.isRunning != true && kotlin.math.abs(t - lastTop) > 1f)) {
+                            lastTop = t
+                            bottom = target(h, shown!!, t)
+                            h.post { redraw(h) }
+                        }
                     } else if (h !== host?.get()) {
                         val mode = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH)
                         widgets(h, show = mode?.expanded != true, animate = false)
-                        if (settledHosts.add(h)) h.post { ClockLayoutHook.relayout() }
+                        val prev = hostTops[h]
+                        if (prev == null || kotlin.math.abs(t - prev) > 1f) {
+                            hostTops[h] = t
+                            h.post { ClockLayoutHook.relayout() }
+                        }
                     }
                 }
             }
@@ -121,7 +133,10 @@ object EditorBox {
         val left = ClockLayoutHook.resting(v.parent as View)[0].toFloat()
         if (h === host?.get()) {
             val mode = shown ?: return null
-            if (bottom == 0f) bottom = target(h, mode, top)
+            if (bottom == 0f || (anim?.isRunning != true && kotlin.math.abs(top - lastTop) > 1f)) {
+                lastTop = top
+                bottom = target(h, mode, top)
+            }
             return mode to Frame(left, top, left + h.width, bottom)
         }
         val mode = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH) ?: return null
@@ -133,7 +148,10 @@ object EditorBox {
         val h = host?.get()?.takeIf { it.isAttachedToWindow } ?: return null
         val mode = shown ?: return null
         val top = top(h) ?: return null
-        if (bottom == 0f) bottom = target(h, mode, top)
+        if (bottom == 0f || (anim?.isRunning != true && kotlin.math.abs(top - lastTop) > 1f)) {
+            lastTop = top
+            bottom = target(h, mode, top)
+        }
         val left = ClockLayoutHook.resting(h)[0].toFloat()
         return mode to Frame(left, top, left + h.width, bottom)
     }
@@ -190,8 +208,10 @@ object EditorBox {
         shown = mode
         widgets(h, show = mode?.expanded != true, animate)
         anim?.cancel()
-        if (mode == null) { bottom = 0f; return } // Nothing's own border and layout
-        val to = top(h)?.let { target(h, mode, it) } ?: return
+        if (mode == null) { bottom = 0f; lastTop = 0f; return } // Nothing's own border and layout
+        val t = top(h) ?: return
+        lastTop = t
+        val to = target(h, mode, t)
         if (!animate || bottom == 0f) { bottom = to; redraw(h); return }
         anim = ValueAnimator.ofFloat(bottom, to).apply {
             duration = MS
