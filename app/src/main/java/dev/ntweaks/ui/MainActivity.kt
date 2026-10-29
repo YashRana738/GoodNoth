@@ -53,6 +53,7 @@ import dev.ntweaks.ui.screen.SystemScreen
 import dev.ntweaks.ui.screen.LocalFloatingBar
 import dev.ntweaks.ui.screen.LockScreenScreen
 import dev.ntweaks.ui.screen.ModuleState
+import dev.ntweaks.ui.screen.BottomTextScreen
 import dev.ntweaks.ui.screen.Page
 import dev.ntweaks.ui.screen.PagerHold
 import dev.ntweaks.ui.theme.AppTheme
@@ -170,7 +171,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                         ) { i ->
                             when (Tab.entries[i]) {
                                 Tab.HOME -> HomeScreen(module, actions) { page = it }
-                                Tab.LOCK -> LockScreenScreen(module)
+                                Tab.LOCK -> LockScreenScreen(module) { page = it }
                                 Tab.SYSTEM -> SystemScreen(module, actions)
                                 Tab.SETTINGS -> SettingsScreen { page = it }
                             }
@@ -212,6 +213,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                         when (shown) {
                             Page.FEATURE_STATUS -> FeatureStatusScreen { page = null }
                             Page.ABOUT -> AboutScreen { page = null }
+                            Page.BOTTOM_TEXT -> BottomTextScreen(module) { page = null }
                             null -> Unit
                         }
                     }

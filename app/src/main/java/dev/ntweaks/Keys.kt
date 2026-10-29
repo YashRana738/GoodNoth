@@ -73,7 +73,19 @@ object Keys {
     const val DATE_COLOR = "date_color"           // ARGB int
     val DATE_KEYS = setOf(DATE_SHOW, DATE_PATTERN, DATE_CAPS, DATE_FONT, DATE_SIZE, DATE_COLOR_MODE, DATE_COLOR)
 
+    // Bottom text. Stored under the old help_* names so settings survive the rename.
+    const val BOTTOM_MODE = "help_mode"           // stock | custom | charging
+    const val BOTTOM_TEXT = "help_text"           // String, the custom idle line
+    const val BOTTOM_COLOR = "help_color"         // RGB int; absent = stock
+    const val BOTTOM_OPACITY = "help_opacity"     // % 10..100
+    const val BOTTOM_FONT = "help_font"           // FontSpec.encode(); absent = stock
+    const val BOTTOM_WEIGHT = "help_weight"       // 100..900; absent = stock
+    const val BOTTOM_SIZE = "help_size"           // % 70..160
+    const val BOTTOM_CAPS = "help_caps"           // Boolean
+    val BOTTOM_KEYS = setOf(BOTTOM_MODE, BOTTOM_TEXT, BOTTOM_COLOR, BOTTOM_OPACITY, BOTTOM_FONT, BOTTOM_WEIGHT, BOTTOM_SIZE, BOTTOM_CAPS)
+
     const val F_SB_CLOCK = "sb_clock"
+    const val F_BOTTOM_TEXT = "bottom_text"
     const val F_DEBUG_BOGUS = "debug_bogus"
     const val F_CLOCK_WALLPAPER = "clock_wallpaper"
     const val F_CLOCK_LIST = "clock_list"

@@ -3,6 +3,11 @@
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Nothing's wallpaper app holds the stock fonts (Space Age, Segments) the bottom text can use. -->
+    <queries>
+        <package android:name="com.nothing.wallpaper" />
+    </queries>
+
     <application
         android:name=".App"
         android:description="@string/xposed_description"
