@@ -36,6 +36,7 @@ object FaceDrawHook {
         var displayDoze = 0f
         var lastDozeMs = 0L
         var lastAmountMs = 0L // Nothing's last doze report
+        var awakeSince = 0L // when the screen was first seen on while the doze still said AOD; 0 otherwise
         val motion = dev.ntweaks.clock.AodMotion() // the clock's own way to and from AOD
         var motionSet = false
         var warpKey: WarpKey? = null
@@ -129,13 +130,12 @@ object FaceDrawHook {
                 val now = SystemClock.uptimeMillis()
                 // A doze Nothing stopped reporting (a fingerprint unlock straight from AOD skips the wake on the hidden
                 // clock) gives way to the view's own state: stuck on 1, the awake clock drew solid AOD ink, no glass.
-                // The view's own flags can be as stale as the doze, so the screen being on and awake decides.
-                if ((st.doze ?: 0f) >= 1f && !isEditor(v)) {
-                    val pm = power ?: v.context.getSystemService(android.os.PowerManager::class.java).also { power = it }
-                    if (pm?.isInteractive == true) {
-                        if (now - st.lastAmountMs > STALE_DOZE_MS) st.doze = 0f else v.postInvalidateDelayed(STALE_DOZE_MS)
-                    }
-                }
+                // The view's own flags can be as stale as the doze, so the screen being on and awake decides. Counted from
+                // the screen coming on: from deep AOD Nothing starts its wake only once the panel is up, a quarter second in.
+                val pm = if ((st.doze ?: 0f) >= 1f && !isEditor(v)) power ?: v.context.getSystemService(android.os.PowerManager::class.java).also { power = it } else null
+                if (pm?.isInteractive != true) st.awakeSince = 0L
+                else if (st.awakeSince == 0L) { st.awakeSince = now; v.postInvalidateDelayed(STALE_DOZE_MS + 50) }
+                else if (now - st.awakeSince > STALE_DOZE_MS && now - st.lastAmountMs > STALE_DOZE_MS) st.doze = 0f
                 val targetDoze = st.doze ?: if (asleepNow) 1f else 0f
                 if (st.lastDozeMs == 0L) {
                     st.displayDoze = targetDoze
