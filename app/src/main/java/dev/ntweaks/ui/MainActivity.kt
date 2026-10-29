@@ -1,6 +1,7 @@
 package dev.ntweaks.ui
 
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -53,6 +54,7 @@ import dev.ntweaks.ui.screen.LocalFloatingBar
 import dev.ntweaks.ui.screen.LockScreenScreen
 import dev.ntweaks.ui.screen.ModuleState
 import dev.ntweaks.ui.screen.Page
+import dev.ntweaks.ui.screen.PagerHold
 import dev.ntweaks.ui.theme.AppTheme
 import dev.ntweaks.ui.theme.AppearanceStore
 import io.github.libxposed.service.XposedService
@@ -85,6 +87,25 @@ class MainActivity : ComponentActivity() {
         App.addServiceListener(onService)
         val actions = Actions(applicationContext)
         setContent { Root(module.value, actions) { module.value = it(module.value) } }
+    }
+
+    // A touch on a slider waits a frame, for the tab swipe to be out of the touch path (see PagerHold).
+    private val held = ArrayList<MotionEvent>()
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (held.isEmpty() && (ev.actionMasked != MotionEvent.ACTION_DOWN || !PagerHold.covers(ev.x, ev.y))) return pass(ev)
+        if (held.isEmpty()) {
+            PagerHold.active = true
+            window.decorView.postOnAnimation {
+                window.decorView.post { held.toList().also { held.clear() }.forEach { pass(it); it.recycle() } }
+            }
+        }
+        held += MotionEvent.obtain(ev)
+        return true
+    }
+
+    private fun pass(ev: MotionEvent) = super.dispatchTouchEvent(ev).also {
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) PagerHold.active = false
     }
 
     override fun onDestroy() {
@@ -139,17 +160,17 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                             state = pager,
                             beyondViewportPageCount = Tab.entries.size - 1,
                             modifier = Modifier.fillMaxSize()
-                                .pagerGestureOverride(pager, appearance.pager, enabled = true)
+                                .pagerGestureOverride(pager, appearance.pager, enabled = !PagerHold.active)
                                 .then(if (appearance.floatingBar && appearance.glass) Modifier.layerBackdrop(backdrop) else Modifier),
                             overscrollEffect = null,
-                            userScrollEnabled = !intercept,
+                            userScrollEnabled = !intercept && !PagerHold.active,
                             pageNestedScrollConnection = if (intercept) PagerGestureNestedScrollConnection
                                 else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal),
                             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec),
                         ) { i ->
                             when (Tab.entries[i]) {
                                 Tab.HOME -> HomeScreen(module, actions) { page = it }
-                                Tab.LOCK -> LockScreenScreen(module, actions)
+                                Tab.LOCK -> LockScreenScreen(module)
                                 Tab.SYSTEM -> SystemScreen(module, actions)
                                 Tab.SETTINGS -> SettingsScreen { page = it }
                             }

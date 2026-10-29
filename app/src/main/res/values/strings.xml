@@ -21,20 +21,6 @@
     <string name="lock_editor_title">Lock screen editor</string>
     <string name="lock_editor_body">Clock face, widgets and bottom shortcuts are set in Nothing\'s own editor.</string>
     <string name="lock_editor_open">Open Nothing\'s lock screen editor</string>
-    <string name="aod_title">Always-On Display</string>
-    <string name="aod_scale_title">Clock size</string>
-    <string name="aod_scale_summary">Scale of the clock on the Always-On Display</string>
-    <string name="aod_weight_title">Font weight</string>
-    <string name="aod_weight_summary">Weight of the clock digits on the Always-On Display</string>
-    <string name="aod_anim_title">Transition animation</string>
-    <string name="aod_anim_smooth">Smooth</string>
-    <string name="aod_anim_weight_bounce">Weight bounce (thinner first)</string>
-    <string name="aod_anim_size_bounce">Size bounce</string>
-    <string name="aod_anim_both_bounce">Weight &amp; size bounce</string>
-    <string name="aod_anim_elastic">Elastic spring</string>
-    <string name="aod_color_title">AOD colour</string>
-    <string name="aod_color_white">White</string>
-    <string name="aod_color_follow">Same as lock screen</string>
 
     <string name="status_bar">Status bar</string>
     <string name="sb_clock_pattern">Clock format</string>
