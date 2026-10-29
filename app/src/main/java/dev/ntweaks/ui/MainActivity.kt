@@ -149,7 +149,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                         ) { i ->
                             when (Tab.entries[i]) {
                                 Tab.HOME -> HomeScreen(module, actions) { page = it }
-                                Tab.LOCK -> LockScreenScreen(module)
+                                Tab.LOCK -> LockScreenScreen(module, actions)
                                 Tab.SYSTEM -> SystemScreen(module, actions)
                                 Tab.SETTINGS -> SettingsScreen { page = it }
                             }

@@ -39,6 +39,8 @@ object CustomSections {
     private val DATE_PATTERNS = listOf("", "EEEE d MMMM", "d MMM", "EEE d", "dd/MM", "EEEE")
     private val ANIMS = listOf("none", "slide", "fade", "roll", "blur")
     private val ANIM_LABELS = listOf("None", "Slide", "Fade", "Roll", "Blur")
+    private val AOD_ANIMS = listOf("smooth", "weight_bounce", "size_bounce", "both_bounce", "elastic")
+    private val AOD_ANIM_LABELS = listOf("Smooth", "Weight bounce", "Size bounce", "Weight & size", "Elastic")
 
     private val draft get() = StockEditor.draft
     private val refreshers = mutableListOf<() -> Unit>()
@@ -67,11 +69,13 @@ object CustomSections {
         val colourRow = pageRow(ctx, "Colour") { ClockSheet.focus(ClockSheet.Part.COLOUR) }
         val glassRow = pageRow(ctx, "Liquid glass") { ClockSheet.focus(ClockSheet.Part.GLASS) }
         val animRow = pageRow(ctx, "Animation") { ClockSheet.focus(ClockSheet.Part.ANIMATION) }
+        val aodRow = pageRow(ctx, "Always-on display") { ClockSheet.focus(ClockSheet.Part.AOD) }
         val styleList = column().apply {
             addView(fontRow.first)
             addView(colourRow.first)
             addView(glassRow.first)
             addView(animRow.first)
+            addView(aodRow.first)
         }
 
         val depthRow = pageRow(ctx, "Depth") { ClockSheet.focus(ClockSheet.Part.DEPTH) }
@@ -99,6 +103,8 @@ object CustomSections {
             glassRow.first.visibility = shown(c.mode == "glass")
             glassRow.second.text = "${c.liquid}%"
             animRow.second.text = ANIM_LABELS.getOrElse(ANIMS.indexOf(s.anim)) { "None" }
+            val aodAnimLabel = AOD_ANIM_LABELS.getOrElse(AOD_ANIMS.indexOf(s.aodAnim)) { "Smooth" }
+            aodRow.second.text = "${s.aodScale}% · ${s.aodWeight} · $aodAnimLabel"
             depthRow.second.text = if (s.warp) "On · ${s.gapDp} dp" else "Off"
             dateRow.second.text = if (!d.show) "Off" else if (d.pattern.isEmpty()) "Stock"
                 else runCatching { SimpleDateFormat(d.pattern, Locale.getDefault()).format(Date()) }.getOrDefault(d.pattern)
@@ -109,6 +115,7 @@ object CustomSections {
             ClockSheet.Part.COLOUR to column().apply { colour(ctx, this) },
             ClockSheet.Part.GLASS to column().apply { liquid(ctx, this) },
             ClockSheet.Part.ANIMATION to column().apply { animation(ctx, this) },
+            ClockSheet.Part.AOD to column().apply { aod(ctx, this) },
             ClockSheet.Part.DEPTH to column().apply { depth(ctx, this) },
             ClockSheet.Part.DATE to column().apply { date(ctx, this) },
         )
@@ -293,6 +300,24 @@ object CustomSections {
         }
         col.addView(anim)
         refreshers += { NtViews.select(anim, ANIMS.indexOf(ClockStyle.read(draft.all).anim)) }
+    }
+
+    /** Always-on display: target size, font weight, transition animation (weight/size bounce), and colour. */
+    private fun aod(ctx: Context, col: LinearLayout) {
+        col.addView(slider(ctx, "Clock size", 50, 130, 5, "%", Keys.CLOCK_AOD_SCALE) { ClockStyle.read(it).aodScale })
+        col.addView(slider(ctx, "Font weight", 100, 900, 100, "", Keys.CLOCK_AOD_WEIGHT) { ClockStyle.read(it).aodWeight })
+        col.addView(NtViews.caption(ctx, "Transition"))
+        val anim = NtViews.options(ctx, AOD_ANIM_LABELS, perRow = 2) { i -> put(Keys.CLOCK_AOD_ANIM to AOD_ANIMS[i]) }
+        col.addView(anim)
+        col.addView(NtViews.caption(ctx, "Colour"))
+        val aods = listOf("follow", "white")
+        val aodCol = NtViews.options(ctx, listOf("Same colour", "White"), perRow = 2) { i -> put(Keys.CLOCK_COLOR_AOD to aods[i]) }
+        col.addView(aodCol)
+        refreshers += {
+            val all = draft.all
+            NtViews.select(anim, AOD_ANIMS.indexOf(ClockStyle.read(all).aodAnim).coerceAtLeast(0))
+            NtViews.select(aodCol, aods.indexOf(ColorPrefs.read(all).aod))
+        }
     }
 
     /** The expanded clock's size: set by dragging it in the preview (the short clock keeps Nothing's slot). */

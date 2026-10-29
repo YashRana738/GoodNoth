@@ -102,6 +102,8 @@ object FaceDrawHook {
                 val is24 = DateFormat.is24HourFormat(v.context)
                 val dozeAmount = st.doze ?: if (asleepNow) 1f else 0f
                 val onAod = dozeAmount >= 0.99f
+                val loader = fonts ?: FontLoader(m, v.context).also { fonts = it }
+                r.drawTypeface = loader.typeface(style.font, style.aodWeightAt(dozeAmount))
                 val text = r.text(FaceState(cal, is24, onAod, dark(v)))
                 val now = SystemClock.uptimeMillis()
                 if (text != st.shown) { st.prev = st.shown; st.shown = text; st.animStart = now }

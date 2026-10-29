@@ -36,10 +36,12 @@ class GlyphDepth(typeface: Typeface, density: Float) {
     }
 
     /** [ch]'s depth stretched over the [w]×[h] box at ([x], [y]), at [alpha]; returns its stroke half-width in px. */
-    fun digit(canvas: Canvas, ch: Char, x: Float, y: Float, w: Float, h: Float, alpha: Float): Float {
+    fun digit(canvas: Canvas, ch: Char, x: Float, y: Float, w: Float, h: Float, alpha: Float, reuse: Boolean = false): Float {
         // Sizes change every frame while warping or resizing: maps are kept per 6% step and stretched in between.
         val key = Triple(ch, DistanceField.bucket(w), DistanceField.bucket(h))
-        val map = cache.getOrPut(key) { build(ch, key.second, key.third) }
+        val map = cache[key]
+            ?: (if (reuse) cache.entries.lastOrNull { it.key.first == ch }?.value else null)
+            ?: cache.getOrPut(key) { build(ch, key.second, key.third) }
         val kx = w / (map.bmp.width - 2 * map.pad) // screen px per map px
         val ky = h / (map.bmp.height - 2 * map.pad)
         dst.set(x - map.pad * kx, y - map.pad * ky, x + w + map.pad * kx, y + h + map.pad * ky)

@@ -42,4 +42,24 @@ class ClockStyleTest {
         assertEquals(true, dev.ntweaks.Keys.isClock("clock_dx@small"))
         assertEquals(false, dev.ntweaks.Keys.isClock("date_show"))
     }
+
+    @Test fun aodWeightBounceDipsThinnerBeforeReturning() {
+        val style = ClockStyle.read(mapOf("clock_weight" to 800, "clock_aod_weight" to 500, "clock_aod_anim" to "weight_bounce"))
+        assertEquals(800, style.aodWeightAt(0f))
+        assertEquals(500, style.aodWeightAt(1f))
+        val mid = style.aodWeightAt(0.5f)
+        org.junit.Assert.assertTrue("expected mid weight $mid < 500", mid < 500)
+    }
+
+    @Test fun aodSizeBounceCompressesAndAodScaleApplies() {
+        val style = ClockStyle.read(mapOf("clock_aod_scale" to 80, "clock_aod_anim" to "size_bounce"))
+        val awake = Frame(0f, 200f, 1000f, 1000f)
+        val baseAod = Frame(0f, 200f, 1000f, 600f)
+        val end = style.aodFrame(awake, baseAod, 1f)
+        assertEquals(800f, end.w, 0.5f)
+        assertEquals(320f, end.h, 0.5f)
+        val mid = style.aodFrame(awake, baseAod, 0.5f)
+        val linearMidH = (awake.h + end.h) * 0.5f
+        org.junit.Assert.assertTrue("expected mid height ${mid.h} < $linearMidH", mid.h < linearMidH)
+    }
 }

@@ -41,6 +41,7 @@ object ClockSheet {
         COLOUR("Colour"),
         GLASS("Liquid glass"),
         ANIMATION("Animation"),
+        AOD("Always-on display"),
         AREA("Clock area", layoutTab = true),
         DEPTH("Depth", layoutTab = true),
         DATE("Date", layoutTab = true),

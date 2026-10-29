@@ -9,6 +9,7 @@ import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockBox
 import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.ClockSettings.Mode
+import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.Frame
 import dev.ntweaks.hook.clockMode
 import dev.ntweaks.hook.stock.EditorBox
@@ -143,9 +144,11 @@ object ClockLayoutHook {
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
         awakeBottom = awake.b
         val doze = FaceDrawHook.doze(v)
-        if (!mode.expanded || doze <= 0f) return mode to awake
-        val aod = box(v, Mode.SMALL)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, Mode.SMALL)) } ?: return mode to awake
-        return mode to ClockBox.lerp(awake, aod, doze.coerceAtMost(1f))
+        if (doze <= 0f) return mode to awake
+        val style = ClockStyle.read(prefs.all)
+        if (!mode.expanded && style.aodScale == 100 && style.aodAnim == "smooth") return mode to awake
+        val baseAod = if (mode.expanded) (box(v, Mode.SMALL)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, Mode.SMALL)) } ?: awake) else awake
+        return mode to style.aodFrame(awake, baseAod, doze.coerceAtMost(1f))
     }
 
     /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */

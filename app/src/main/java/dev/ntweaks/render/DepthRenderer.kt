@@ -18,6 +18,7 @@ import java.util.Calendar
 class DepthRenderer(private val typeface: Typeface, private val style: ClockStyle, private val density: Float) : FaceRenderer {
     // Qualified: inside apply, a bare `typeface` is the Paint's own (null), and the clock fell back to the system font.
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = this@DepthRenderer.typeface; textSize = 100f }
+    var drawTypeface: Typeface = typeface
     private val bounds = Rect()
     private var warped: IntArray? = null   // per digit slot (4), from the last warp()
     private var before: IntArray? = null   // the heights before that, for digits animating across a minute change
@@ -128,6 +129,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
      * (the glass's clip), only the characters it keeps by whether they're changing; glass never smears.
      */
     private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlyphDepth? = null, keep: ((moving: Boolean) -> Boolean)? = null) {
+        paint.typeface = drawTypeface
         val time = text(s)
         InkPaint.fill(paint, ink, w, h)
         val (xs, fit) = layout(w, time)
@@ -169,7 +171,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
                 if (glass != null) {
                     paint.getTextBounds(c.toString(), 0, 1, bounds)
                     val gw = bounds.width() * fit
-                    val ridge = glass.digit(canvas, c, xs[i] + (adv - gw) / 2, dy, gw, heights[i], a)
+                    val ridge = glass.digit(canvas, c, xs[i] + (adv - gw) / 2, dy, gw, heights[i], a, reuse = s.doze > 0f)
                     if (i < GlassShader.SLOTS) ridges[i] = maxOf(ridges[i], ridge)
                 } else digit(canvas, c, xs[i], adv, heights[i], dy, a, fit)
             }

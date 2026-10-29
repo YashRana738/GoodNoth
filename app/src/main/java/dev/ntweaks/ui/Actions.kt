@@ -8,6 +8,7 @@ import dev.ntweaks.Keys
 import dev.ntweaks.Root
 import dev.ntweaks.clock.ClockPattern
 import dev.ntweaks.clock.ClockSettings
+import dev.ntweaks.clock.FlatJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -48,6 +49,18 @@ class Actions(private val app: Context) {
         if (Settings.Secure.getString(app.contentResolver, ClockSettings.CLOCK) != null) return
         if (root("settings put secure ${ClockSettings.CLOCK} '{}'").code != 0) return
         prefs.edit().apply { ClockSettings.staleKeys(prefs.all.keys).forEach(::remove) }.apply()
+    }
+
+    /** Updates keys inside [ClockSettings.CLOCK] in Settings.Secure, granting WRITE_SECURE_SETTINGS via su once if needed. */
+    suspend fun putClockSettings(vararg kv: Pair<String, Any>) = withContext(Dispatchers.IO) {
+        val cur = FlatJson.decode(Settings.Secure.getString(app.contentResolver, ClockSettings.CLOCK)).toMutableMap()
+        kv.forEach { (k, v) -> cur[k] = v }
+        val json = FlatJson.encode(cur)
+        val wrote = runCatching { Settings.Secure.putString(app.contentResolver, ClockSettings.CLOCK, json) }.getOrDefault(false)
+        if (!wrote) {
+            val escaped = json.replace("'", "'\\''")
+            Root.run("pm grant ${Keys.APP_PKG} android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1; settings put secure ${ClockSettings.CLOCK} '$escaped'")
+        }
     }
 
     private companion object {
