@@ -191,8 +191,7 @@ object ClockLayoutHook {
         val line = "place ${if (isLockClock(v)) "lock" else "editor"} $mode frame=$f parentAt=${at.toList()} size=${v.width}x${v.height} root=${v.rootView.width}"
         if (line != lastPlaced) { lastPlaced = line; android.util.Log.d(Keys.TAG, line) }
         // Let the clock draw outside its slot.
-        (parent as? ViewGroup)?.clipChildren = false
-        (parent.parent as? ViewGroup)?.clipChildren = false
+        generateSequence(parent as? ViewGroup) { it.parent as? ViewGroup }.take(4).forEach { it.clipChildren = false; it.clipToPadding = false }
         clockBottom = f.b
         val box = box(v, mode) ?: return
         boxBottom = box.b
