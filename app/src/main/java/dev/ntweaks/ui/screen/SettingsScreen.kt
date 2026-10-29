@@ -155,6 +155,7 @@ private fun PageScale(scale: Float, onChange: (Float) -> Unit) {
                 value = value,
                 onValueChange = { value = it },
                 onValueChangeFinished = { onChange(value) },
+                modifier = Modifier.holdsPager(),
                 valueRange = Appearance.SCALES,
                 showKeyPoints = true,
                 keyPoints = listOf(0.8f, 0.9f, 1f, 1.1f),

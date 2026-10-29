@@ -1,9 +1,15 @@
 package dev.ntweaks.ui.screen
 
 import android.widget.Toast
+import java.util.Collections
+import java.util.WeakHashMap
 import androidx.compose.foundation.border
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -54,7 +60,23 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** Pages that open over the tabs. */
-enum class Page { FEATURE_STATUS, ABOUT }
+enum class Page { FEATURE_STATUS, ABOUT, HELP_TEXT }
+
+/**
+ * Keeps horizontal drags on sliders off Miuix's cross-axis tab swipe, which reads every touch before the page does.
+ * Switching the swipe off mid-drag drops it from the touch path and cancels the slider with it, so MainActivity
+ * switches it off ([active]) a frame before a touch on one of these controls reaches Compose.
+ */
+object PagerHold {
+    var active by mutableStateOf(false)
+    private val zones: MutableSet<LayoutCoordinates> = Collections.newSetFromMap(WeakHashMap())
+
+    fun covers(x: Float, y: Float) = zones.any { it.isAttached && it.boundsInWindow().contains(Offset(x, y)) }
+    fun add(c: LayoutCoordinates) { zones += c }
+}
+
+/** Marks a horizontally dragged control (see [PagerHold]). */
+fun Modifier.holdsPager() = onGloballyPositioned(PagerHold::add)
 
 /**
  * The module as the app sees it: still waiting for Vector, bound ([service]) or not, what Vector reported about
@@ -89,7 +111,13 @@ private val BAR_HEIGHT = 64.dp
 
 /** A tab or page: Miuix large title that collapses on scroll, then [content] as a list. [onBack] adds a back arrow. */
 @Composable
-fun ListPage(title: String, onBack: (() -> Unit)? = null, bottom: Boolean = true, content: LazyListScope.() -> Unit) {
+fun ListPage(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    bottom: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
     val scroll = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(LocalBlur.current)
     Scaffold(
@@ -104,6 +132,7 @@ fun ListPage(title: String, onBack: (() -> Unit)? = null, bottom: Boolean = true
                             Icon(MiuixIcons.Back, contentDescription = stringResource(R.string.back))
                         }
                     },
+                    actions = actions,
                 )
             }
         },

@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- Nothing's wallpaper app holds the stock fonts (Space Age, Segments) the help text can use. -->
+    <queries>
+        <package android:name="com.nothing.wallpaper" />
+    </queries>
 
     <application
         android:name=".App"
