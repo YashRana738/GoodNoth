@@ -31,12 +31,21 @@ object EditorBox {
     /** The face the preview shows. */
     var face: String? = null
         private set
+    /** Whether the Always-on display sub-page is open and the preview is showing the black-screen AOD state. */
+    var aodPreview = false
+        private set
+    /** Live 0..1 doze progress in the editor preview (0 lock screen, 1 black-screen AOD). */
+    var previewDoze = 0f
+        private set
+    private var aodAnim: ValueAnimator? = null
+    private val stockBg = java.util.WeakHashMap<View, android.graphics.drawable.Drawable?>() // wallpaper parents blacked out for AOD
     private var host: WeakReference<View>? = null // ClockHostEditPreview
     private var bottom = 0f // the box's bottom on screen, animated
     private var lastTop = 0f
     private var shown: Mode? = null // the mode the preview shows
     private var anim: ValueAnimator? = null
     private val hostTops = java.util.WeakHashMap<View, Float>()
+    private val guarded: MutableSet<View> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val hostClass = cl.loadClass("$VIEWS.ClockHostEditPreview")
@@ -46,6 +55,7 @@ object EditorBox {
             StockEditor.seedFrom(h.context)
             if (host?.get() !== h) { bottom = 0f; lastTop = 0f }
             host = WeakReference(h)
+            guardWidgets(h)
             val was = face
             chain.getArg(1)?.let { model -> face = runCatching { model.javaClass.getMethod("e").invoke(model) as String? }.getOrNull() }
             // Nothing re-applies the face when Expand changes, maybe before our listener: that change animates too.
@@ -85,8 +95,8 @@ object EditorBox {
                             h.post { redraw(h) }
                         }
                     } else if (h !== host?.get()) {
-                        val mode = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH)
-                        widgets(h, show = mode?.expanded != true, animate = false)
+                        cardWidgets(h)
+                        guardWidgets(h)
                         val prev = hostTops[h]
                         if (prev == null || kotlin.math.abs(t - prev) > 1f) {
                             hostTops[h] = t
@@ -116,10 +126,112 @@ object EditorBox {
             null
         }
 
-        StockEditor.expandListeners += { update(animate = true) }
+        // The carousel cards too: Expand is read from the settings after they first laid out.
+        StockEditor.expandListeners += { update(animate = true); hostTops.keys.toList().forEach(::cardWidgets) }
     }
 
-    private fun mode(): Mode? = ClockSettings.modeFor(StockEditor.expand, face)
+    private fun awakeMode(): Mode? = ClockSettings.modeFor(StockEditor.expand, face)
+
+    private fun mode(): Mode? = if (aodPreview && face == FaceList.DEPTH) Mode.AOD else awakeMode()
+
+    /** Switches the editor preview between the awake lock screen and the live black-screen AOD preview. */
+    fun setAodPreview(on: Boolean) {
+        if (aodPreview == on) return
+        aodPreview = on
+        update(animate = true)
+        animateDoze(if (on) 1f else 0f)
+    }
+
+    /** Replays the full lock-screen -> black-screen AOD transition in the editor preview. */
+    fun replayAodTransition() {
+        val h = host?.get() ?: return
+        aodPreview = true
+        shown = Mode.AOD
+        top(h)?.let { t -> lastTop = t; bottom = target(h, Mode.AOD, t) }
+        aodAnim?.cancel()
+        previewDoze = 0f
+        applyAodVisuals(h, 0f)
+        redraw(h)
+        aodAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 680L
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                previewDoze = it.animatedValue as Float
+                applyAodVisuals(h, previewDoze)
+                redraw(h)
+            }
+            start()
+        }
+    }
+
+    private fun animateDoze(to: Float) {
+        val h = host?.get() ?: run { previewDoze = to; return }
+        aodAnim?.cancel()
+        if (kotlin.math.abs(previewDoze - to) < 0.01f) {
+            previewDoze = to
+            applyAodVisuals(h, to)
+            redraw(h)
+            return
+        }
+        aodAnim = ValueAnimator.ofFloat(previewDoze, to).apply {
+            duration = 620L
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                previewDoze = it.animatedValue as Float
+                applyAodVisuals(h, previewDoze)
+                redraw(h)
+            }
+            start()
+        }
+    }
+
+    private fun applyAodVisuals(h: View, doze: Float) {
+        val s = ClockStyle.sCurve(doze)
+        val root = h.rootView
+        listOf("wallpaper_image", "wallpaper_depth_image").forEach { name ->
+            root.findViewById<View>(NtViews.id(h.context, name))?.let { w ->
+                // Black behind the fading wallpaper, Nothing's own background back once it's fully shown again. Only
+                // the bottom layer's card: the depth layer's is full screen above the clock and would black it out.
+                (w.parent as? View)?.takeIf { name == "wallpaper_image" }?.let { p ->
+                    if (s > 0f) { if (p !in stockBg) stockBg[p] = p.background; p.setBackgroundColor(android.graphics.Color.BLACK) }
+                    else if (p in stockBg) p.background = stockBg.remove(p)
+                }
+                w.alpha = 1f - s
+            }
+        }
+        val showWidgets = awakeMode()?.expanded != true
+        listOf("workspace", "accessibility_layout").mapNotNull { root.findViewById<View>(NtViews.id(h.context, it)) }.forEach { w ->
+            w.animate().cancel()
+            val a = if (showWidgets) 1f - s else 0f
+            w.alpha = a
+            w.visibility = if (a > 0.01f) View.VISIBLE else View.INVISIBLE
+        }
+        PreviewDate.redraw()
+        clock()?.invalidate()
+    }
+
+    /**
+     * The mode and frame for a custom clock view [v] in one of Nothing's previews, including the live S-curve
+     * transition between the awake lock-screen frame and the AOD frame when [previewDoze] is between 0 and 1.
+     */
+    fun editorTarget(v: View, all: Map<String, *>): Pair<Mode, Frame>? {
+        val (m, b) = box(v) ?: return null
+        val h = host?.get()
+        if (h == null || ! (v === clock() || generateSequence(v.parent) { it.parent }.any { it === h })) {
+            return m to ClockBox.frame(b, ClockBox.read(all, m))
+        }
+        if (previewDoze <= 0f) return m to ClockBox.frame(b, ClockBox.read(all, m))
+        if (previewDoze >= 1f) return Mode.AOD to ClockBox.clampedFrame(b, ClockBox.read(all, Mode.AOD)) // as on the lock screen
+        val t = top(h) ?: return m to ClockBox.frame(b, ClockBox.read(all, m))
+        val left = ClockLayoutHook.resting(v.parent as View)[0].toFloat()
+        val awMode = awakeMode() ?: Mode.SMALL
+        val awBox = Frame(left, t, left + h.width, target(h, awMode, t))
+        val awWhole = ClockBox.frame(awBox, ClockBox.read(all, awMode))
+        val awFrame = FaceDrawHook.reach(v, awWhole)?.takeIf { it < awWhole.h }?.let { awWhole.copy(b = awWhole.t + it) } ?: awWhole
+        val aodBox = Frame(left, t, left + h.width, target(h, Mode.AOD, t))
+        val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(all, Mode.AOD))
+        return Mode.AOD to ClockStyle.read(all).aodFrame(awFrame, aodTarget, previewDoze, aodBox)
+    }
 
     /**
      * The mode and its box on screen for a custom clock view [v] in one of Nothing's previews; null elsewhere or for a
@@ -161,6 +273,7 @@ object EditorBox {
      * would stop above the subject.
      */
     fun reach(box: Frame, l: ClockBox.Layout): Float {
+        if (aodPreview) return box.b
         val f = ClockBox.frame(box, l)
         val c = clock() ?: return box.b
         return FaceDrawHook.reach(c, f.copy(b = box.b))?.let { minOf(box.b, f.t + it) } ?: box.b
@@ -206,7 +319,7 @@ object EditorBox {
         val mode = mode()
         if (mode == shown && anim?.isRunning == true) return // already on its way there
         shown = mode
-        widgets(h, show = mode?.expanded != true, animate)
+        if (!aodPreview) widgets(h, show = mode?.expanded != true, animate)
         anim?.cancel()
         if (mode == null) { bottom = 0f; lastTop = 0f; return } // Nothing's own border and layout
         val t = top(h) ?: return
@@ -228,6 +341,28 @@ object EditorBox {
     }
 
     /** The widget area, faded out and untappable (invisible) while the clock area is expanded. */
+    /** A carousel card (Customisation) showing the custom face hides its widgets when the clock is expanded; a Nothing face keeps them. */
+    private fun cardWidgets(h: View, onlyHide: Boolean = false) {
+        if (FaceCreateHook.liveViews.none { c -> FaceCreateHook.faceOf[c] != null && generateSequence(c.parent) { it.parent }.any { it === h } }) return
+        val show = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH)?.expanded != true
+        if (!show || !onlyHide) widgets(h, show, animate = false)
+    }
+
+    /**
+     * Nothing shows a preview's widgets once they load, which can be after the clock laid out: on any layout of [h]'s
+     * window, widgets that should be hidden under an expanded custom clock are hidden again.
+     */
+    private fun guardWidgets(h: View) {
+        if (h in guarded) return
+        guarded += h
+        val ref = WeakReference(h)
+        h.viewTreeObserver.addOnGlobalLayoutListener {
+            val v = ref.get()?.takeIf { it.isAttachedToWindow } ?: return@addOnGlobalLayoutListener
+            if (v !== host?.get()) cardWidgets(v, onlyHide = true)
+            else if (!aodPreview && anim?.isRunning != true && mode()?.expanded == true) widgets(v, show = false, animate = false)
+        }
+    }
+
     private fun widgets(h: View, show: Boolean, animate: Boolean) {
         listOf("workspace", "accessibility_layout").mapNotNull { h.rootView.findViewById<View>(NtViews.id(h.context, it)) }.forEach { w ->
             val to = if (show) 1f else 0f

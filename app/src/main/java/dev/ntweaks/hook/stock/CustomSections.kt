@@ -15,7 +15,9 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import dev.ntweaks.Keys
+import dev.ntweaks.clock.ClockBox
 import dev.ntweaks.clock.ClockPattern
+import dev.ntweaks.clock.ClockSettings.Mode
 import dev.ntweaks.clock.ClockStyle
 import dev.ntweaks.clock.ColorPrefs
 import dev.ntweaks.clock.ColorPresets
@@ -103,8 +105,10 @@ object CustomSections {
             glassRow.first.visibility = shown(c.mode == "glass")
             glassRow.second.text = "${c.liquid}%"
             animRow.second.text = ANIM_LABELS.getOrElse(ANIMS.indexOf(s.anim)) { "None" }
-            val aodAnimLabel = AOD_ANIM_LABELS.getOrElse(AOD_ANIMS.indexOf(s.aodAnim)) { "Smooth" }
-            aodRow.second.text = "${s.aodScale}% · ${s.aodWeight} · $aodAnimLabel"
+            val aodLayout = ClockBox.read(all, Mode.AOD)
+            val aodH = ((aodLayout.scale.coerceIn(0.3f, 1f) * 100f) + 0.5f).toInt()
+            val aodW = ((aodLayout.width.coerceIn(0.3f, 1f) * 100f) + 0.5f).toInt()
+            aodRow.second.text = "${aodH}×${aodW}% · ${s.aodWeight}" // short: longer wraps the row's title
             depthRow.second.text = if (s.warp) "On · ${s.gapDp} dp" else "Off"
             dateRow.second.text = if (!d.show) "Off" else if (d.pattern.isEmpty()) "Stock"
                 else runCatching { SimpleDateFormat(d.pattern, Locale.getDefault()).format(Date()) }.getOrDefault(d.pattern)
@@ -302,12 +306,36 @@ object CustomSections {
         refreshers += { NtViews.select(anim, ANIMS.indexOf(ClockStyle.read(draft.all).anim)) }
     }
 
-    /** Always-on display: target size, font weight, transition animation (weight/size bounce), and colour. */
+    /** Always-on display: live black-screen preview, height & width, font weight, S-curve transition animation, and colour. */
     private fun aod(ctx: Context, col: LinearLayout) {
-        col.addView(slider(ctx, "Clock size", 50, 130, 5, "%", Keys.CLOCK_AOD_SCALE) { ClockStyle.read(it).aodScale })
-        col.addView(slider(ctx, "Font weight", 100, 900, 100, "", Keys.CLOCK_AOD_WEIGHT) { ClockStyle.read(it).aodWeight })
+        col.addView(NtViews.caption(ctx, "Drag the clock in the preview or use the sliders below. The border shows the screen boundary."))
+        col.addView(floatSlider(ctx, "Height", 30, 100, 5, "%",
+            read = { ((ClockBox.read(it, Mode.AOD).scale.coerceIn(0.3f, 1f) * 100f) + 0.5f).toInt() },
+            write = { pct ->
+                val s = (pct / 100f).coerceIn(0.3f, 1f)
+                val cur = ClockBox.read(draft.all, Mode.AOD)
+                val dy = cur.dy.coerceIn(0f, maxOf(0f, 1f - s))
+                put(Keys.layout(Keys.CLOCK_SCALE, Mode.AOD) to s, Keys.layout(Keys.CLOCK_DY, Mode.AOD) to dy)
+            }))
+        col.addView(floatSlider(ctx, "Width", 30, 100, 5, "%",
+            read = { ((ClockBox.read(it, Mode.AOD).width.coerceIn(0.3f, 1f) * 100f) + 0.5f).toInt() },
+            write = { pct ->
+                val w = (pct / 100f).coerceIn(0.3f, 1f)
+                val cur = ClockBox.read(draft.all, Mode.AOD)
+                val maxDx = maxOf(0f, (1f - w) * 0.5f)
+                val dx = cur.dx.coerceIn(-maxDx, maxDx)
+                put(Keys.layout(Keys.CLOCK_WIDTH, Mode.AOD) to w, Keys.layout(Keys.CLOCK_DX, Mode.AOD) to dx)
+            }))
+        col.addView(NtViews.options(ctx, listOf("Reset size"), perRow = 1) { _ ->
+            put(Keys.layout(Keys.CLOCK_DX, Mode.AOD) to 0f, Keys.layout(Keys.CLOCK_DY, Mode.AOD) to 0f,
+                Keys.layout(Keys.CLOCK_SCALE, Mode.AOD) to ClockBox.AOD_DEFAULT_SCALE, Keys.layout(Keys.CLOCK_WIDTH, Mode.AOD) to 1f)
+        }, gapAbove(ctx))
+        col.addView(slider(ctx, "Font weight", 100, 900, 50, "", Keys.CLOCK_AOD_WEIGHT) { ClockStyle.read(it).aodWeight })
         col.addView(NtViews.caption(ctx, "Transition"))
-        val anim = NtViews.options(ctx, AOD_ANIM_LABELS, perRow = 2) { i -> put(Keys.CLOCK_AOD_ANIM to AOD_ANIMS[i]) }
+        val anim = NtViews.options(ctx, AOD_ANIM_LABELS, perRow = 2) { i ->
+            put(Keys.CLOCK_AOD_ANIM to AOD_ANIMS[i])
+            EditorBox.replayAodTransition()
+        }
         col.addView(anim)
         col.addView(NtViews.caption(ctx, "Colour"))
         val aods = listOf("follow", "white")
@@ -400,16 +428,19 @@ object CustomSections {
     }
 
     /** "[label]  [value][unit]" over a slider from [min] to [max] in [step]s, writing [key]. */
-    private fun slider(ctx: Context, label: String, min: Int, max: Int, step: Int, unit: String, key: String, read: (Map<String, *>) -> Int): View {
+    private fun slider(ctx: Context, label: String, min: Int, max: Int, step: Int, unit: String, key: String, read: (Map<String, *>) -> Int): View =
+        floatSlider(ctx, label, min, max, step, unit, read) { put(key to it) }
+
+    private fun floatSlider(ctx: Context, label: String, min: Int, max: Int, step: Int, unit: String, read: (Map<String, *>) -> Int, write: (Int) -> Unit): View {
         val title = NtViews.caption(ctx, label)
         val bar = SeekBar(ctx).apply {
             this.max = (max - min) / step
-            onUserChange { p -> put(key to min + p * step) }
+            onUserChange { p -> write(min + p * step) }
         }
         refreshers += {
             val v = read(draft.all)
             title.text = "$label  $v$unit"
-            bar.progress = (v - min) / step
+            bar.progress = ((v - min) / step).coerceIn(0, (max - min) / step)
         }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL

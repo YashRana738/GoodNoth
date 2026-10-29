@@ -34,6 +34,13 @@ class TiltLightTest {
         assertTrue(kotlin.math.abs(t.angle - TiltMath.EDITOR) > 45f)
     }
 
+    @Test fun handTremorDoesNotRedraw() {
+        val t = TiltLight()
+        t.onGravity(0.2f, 8.8f, 4.1f)
+        repeat(20) { i -> assertFalse(t.onGravity(0.2f + if (i % 2 == 0) 0.1f else -0.1f, 8.8f, 4.1f)) }
+        assertEquals(TiltMath.EDITOR, t.angle, 0.5f)
+    }
+
     @Test fun hiddenSlotDoesNotCloseShownSlot() {
         val t = TiltLight()
         assertEquals(true, t.gate("large", open))

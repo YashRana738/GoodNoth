@@ -42,58 +42,87 @@ data class ClockStyle(
     val aodAnim: String = "smooth",
 ) {
     /**
-     * Font weight at [doze] 0..1 (0 awake, 1 on AOD). With `weight_bounce` or `both_bounce`, the weight dips thinner
-     * in the middle of the transition before coming back to the target weight; `elastic` overshoots after the dip.
+     * Continuous font weight at [doze] 0..1 (0 awake, 1 on AOD) along a smooth S-curve.
+     * With `weight_bounce` or `both_bounce`, the weight dips thinner in the middle of the transition
+     * along a raised-cosine S-bell (zero velocity at both endpoints) before coming back to [aodWeight];
+     * `elastic` dips thinner then slightly overshoots along a zero-endpoint wave.
      */
-    fun aodWeightAt(doze: Float): Int {
-        if (doze <= 0f) return weight
-        if (doze >= 1f) return aodWeight
-        val t = doze.coerceIn(0f, 1f)
-        val linear = weight + (aodWeight - weight) * t
+    fun aodWeightAt(doze: Float): Float {
+        if (doze <= 0f) return weight.toFloat()
+        if (doze >= 1f) return aodWeight.toFloat()
+        val s = sCurve(doze)
+        val base = weight + (aodWeight - weight) * s
         val raw = when (aodAnim) {
             "weight_bounce", "both_bounce" -> {
-                val dip = maxOf(300f, (linear - 100f) * 0.75f) * kotlin.math.sin(t * Math.PI).toFloat()
-                linear - dip
+                val thinTarget = maxOf(100f, minOf(weight, aodWeight) * 0.35f)
+                val dip = (base - thinTarget).coerceAtLeast(180f) * sBell(doze)
+                base - dip
             }
             "elastic" -> {
-                val wave = -220f * kotlin.math.sin(t * 2.0 * Math.PI).toFloat() * (1f - t * 0.3f)
-                linear + wave
+                base - 220f * sWave(doze)
             }
-            else -> linear
+            else -> base
         }
-        // Quantize intermediate weights to steps of 10 so FontLoader caches a bounded set of Typefaces.
-        return (((raw.coerceIn(100f, 900f) + 5f).toInt()) / 10 * 10).coerceIn(100, 900)
+        return raw.coerceIn(100f, 900f)
     }
 
     /**
-     * Clock frame at [doze] 0..1 between [awake] and [baseAod] (scaled by [aodScale]%). With `size_bounce`,
-     * `both_bounce`, or `elastic`, the frame compresses/bounces during the transition before settling.
+     * Clock frame at [doze] 0..1 between [awake] and [targetAod] along a quintic S-curve (`6t^5 - 15t^4 + 10t^3`),
+     * optionally clamped inside [bounds] so the clock never goes out of screen boundaries.
+     * With `size_bounce`, `both_bounce`, or `elastic`, the frame compresses from its anchored top with zero velocity
+     * at both endpoints before settling cleanly into [targetAod].
      */
-    fun aodFrame(awake: Frame, baseAod: Frame, doze: Float): Frame {
+    fun aodFrame(awake: Frame, targetAod: Frame, doze: Float, bounds: Frame? = null): Frame {
+        val clampedEnd = bounds?.let { clampInside(targetAod, it) } ?: targetAod
         if (doze <= 0f) return awake
-        val s = aodScale / 100f
-        val cx = (baseAod.l + baseAod.r) / 2f
-        val aodW = baseAod.w * s
-        val aodH = baseAod.h * s
-        val targetAod = Frame(cx - aodW / 2f, baseAod.t, cx + aodW / 2f, baseAod.t + aodH)
-        if (doze >= 1f) return targetAod
-        val t = doze.coerceIn(0f, 1f)
-        val f = ClockBox.lerp(awake, targetAod, t)
+        if (doze >= 1f) return clampedEnd
+        val s = sCurve(doze)
+        val f = ClockBox.lerp(awake, clampedEnd, s)
         val bounce = when (aodAnim) {
-            "size_bounce", "both_bounce" -> 1f - 0.16f * kotlin.math.sin(t * Math.PI).toFloat()
-            "elastic" -> 1f - 0.14f * kotlin.math.sin(t * 2.0 * Math.PI).toFloat() * (1f - t * 0.3f)
+            "size_bounce", "both_bounce" -> 1f - 0.14f * sBell(doze)
+            "elastic" -> 1f - 0.11f * sWave(doze)
             else -> 1f
         }
-        if (bounce == 1f) return f
-        val fcx = (f.l + f.r) / 2f
-        val bw = f.w * bounce
-        val bh = f.h * bounce
-        return Frame(fcx - bw / 2f, f.t + (f.h - bh) * 0.5f, fcx + bw / 2f, f.t + (f.h + bh) * 0.5f)
+        val bounced = if (bounce == 1f) f else {
+            val fcx = (f.l + f.r) / 2f
+            val bw = f.w * bounce
+            val bh = f.h * bounce
+            Frame(fcx - bw / 2f, f.t, fcx + bw / 2f, f.t + bh)
+        }
+        // Inside the AOD box or the awake frame: a clock taller than the box (Dynamic, warped) isn't cut short on its way.
+        return bounds?.let { clampInside(bounced, Frame(minOf(it.l, awake.l), minOf(it.t, awake.t), maxOf(it.r, awake.r), maxOf(it.b, awake.b))) } ?: bounced
     }
 
     companion object {
         private val ANIMS = setOf("none", "slide", "fade", "roll", "blur")
         val AOD_ANIMS = setOf("smooth", "weight_bounce", "size_bounce", "both_bounce", "elastic")
+
+        /** Quintic smootherstep S-curve (`6x^5 - 15x^4 + 10x^3`): 0->1 with zero 1st and 2nd derivatives at 0 and 1. */
+        fun sCurve(t: Float): Float {
+            val x = t.coerceIn(0f, 1f)
+            return x * x * x * (x * (x * 6f - 15f) + 10f)
+        }
+
+        /** Raised-cosine bell over [sCurve]: 0 -> 1 -> 0 with zero velocity at both endpoints and peak 1 at t=0.5. */
+        fun sBell(t: Float): Float {
+            val s = sCurve(t)
+            val v = kotlin.math.sin(s * Math.PI).toFloat()
+            return v * v
+        }
+
+        /** Smooth single wave over [sCurve] with a `sin(pi*s)` envelope so velocity is zero at both endpoints. */
+        fun sWave(t: Float): Float {
+            val s = sCurve(t)
+            return (kotlin.math.sin(s * 2.0 * Math.PI) * kotlin.math.sin(s * Math.PI)).toFloat()
+        }
+
+        private fun clampInside(f: Frame, bounds: Frame): Frame {
+            val w = f.w.coerceIn(0f, bounds.w)
+            val h = f.h.coerceIn(0f, bounds.h)
+            val l = f.l.coerceIn(bounds.l, maxOf(bounds.l, bounds.r - w))
+            val t = f.t.coerceIn(bounds.t, maxOf(bounds.t, bounds.b - h))
+            return Frame(l, t, l + w, t + h)
+        }
 
         fun read(all: Map<String, *>): ClockStyle {
             fun int(k: String, def: Int, lo: Int, hi: Int) = (all[k] as? Number)?.toInt()?.takeIf { it in lo..hi } ?: def

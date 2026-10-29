@@ -28,6 +28,7 @@ class TiltLight {
     private var baseX = 0f
     private var baseY = 0f
     private var baseZ = 0f
+    private val DEAD = 0.15f // m/s², gravity change ignored as tremor
     private val openViews: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
     private val edge = Edge().apply { changed(false) }
     private var sensors: SensorManager? = null
@@ -53,8 +54,10 @@ class TiltLight {
             anchored = true
             return false
         }
-        val dx = (gx - baseX) * 4f
-        val dy = ((gy - gz) - (baseY - baseZ)) * 3f + 2f
+        // A dead zone swallows hand tremor (~0.1 m/s²), which otherwise swings the light and redraws the glass nonstop.
+        fun still(d: Float) = kotlin.math.sign(d) * (kotlin.math.abs(d) - DEAD).coerceAtLeast(0f)
+        val dx = still(gx - baseX) * 4f
+        val dy = still((gy - gz) - (baseY - baseZ)) * 3f + 2f
         angle = TiltMath.lowPass(angle, TiltMath.angle(dx, dy), 0.35f)
         if (!TiltMath.stepped(drawnAngle, angle)) return false
         drawnAngle = angle

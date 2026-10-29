@@ -89,4 +89,10 @@ class ClockBoxTest {
         val r = ClockBox.rubber(box, ClockBox.Layout(), ClockBox.Layout(dy = 1f), offsetPx = 120f, size = 0.3f)
         assertTrue(r.dy > 0f && r.dy * box.h < 120f)
     }
+
+    @Test fun aodDefaultScaleAndClampedFrameStayInBounds() {
+        assertEquals(ClockBox.AOD_DEFAULT_SCALE, ClockBox.read(emptyMap<String, Any>(), Mode.AOD).scale, 0.001f)
+        val clamped = ClockBox.clampedFrame(box, ClockBox.Layout(dx = 0.9f, dy = 0.9f, scale = 1.2f, width = 1.2f))
+        assertTrue(clamped.l >= box.l && clamped.r <= box.r && clamped.t >= box.t && clamped.b <= box.b)
+    }
 }

@@ -17,10 +17,11 @@ object ClockBox {
     fun read(all: Map<String, *>, mode: Mode): Layout {
         fun f(key: String, range: ClosedFloatingPointRange<Float>, def: Float) =
             (all[Keys.layout(key, mode)] as? Float)?.takeIf { it in range } ?: def
+        val defScale = if (mode == Mode.AOD) AOD_DEFAULT_SCALE else 1f
         return Layout(
             dx = f(Keys.CLOCK_DX, -1f..1f, 0f),
             dy = f(Keys.CLOCK_DY, -1f..1f, 0f),
-            scale = f(Keys.CLOCK_SCALE, 0.15f..1.25f, 1f),
+            scale = f(Keys.CLOCK_SCALE, 0.15f..1.25f, defScale),
             width = f(Keys.CLOCK_WIDTH, 0.15f..1.25f, 1f),
         )
     }
@@ -30,6 +31,15 @@ object ClockBox {
         val h = box.h * l.scale
         val left = box.l + (box.w - w) / 2 + l.dx * box.w
         val top = box.t + l.dy * box.h
+        return Frame(left, top, left + w, top + h)
+    }
+
+    /** [frame] strictly clamped inside [box] so the clock never goes out of screen boundaries. */
+    fun clampedFrame(box: Frame, l: Layout): Frame {
+        val w = (box.w * l.width.coerceIn(0.3f, 1f)).coerceIn(0f, box.w)
+        val h = (box.h * l.scale.coerceIn(0.3f, 1f)).coerceIn(0f, box.h)
+        val left = (box.l + (box.w - w) / 2f + l.dx * box.w).coerceIn(box.l, maxOf(box.l, box.r - w))
+        val top = (box.t + l.dy * box.h).coerceIn(box.t, maxOf(box.t, box.b - h))
         return Frame(left, top, left + w, top + h)
     }
 
@@ -76,7 +86,7 @@ object ClockBox {
      */
     fun bottom(mode: Mode, top: Float, density: Float, screenH: Int, fodTop: Float? = null) = when (mode) {
         Mode.SMALL -> top + SLOT_DP * density
-        Mode.STATIC -> top + STOCK_AREA_DP * density
+        Mode.STATIC, Mode.AOD -> top + STOCK_AREA_DP * density
         Mode.DYNAMIC -> fodTop?.let { it - FOD_GAP_DP * density } ?: (screenH * 0.5f)
     }
 
@@ -96,5 +106,8 @@ object ClockBox {
     // ponytail: measured on the Phone 2 (default face slot 145dp, widgets 187dp), read Nothing's sizes if other devices differ
     const val SLOT_DP = 145
     private const val STOCK_AREA_DP = 333
+
+    /** AOD by default: as tall as Nothing's own clock slot, so the clock shrinks to it rather than growing. */
+    const val AOD_DEFAULT_SCALE = SLOT_DP.toFloat() / STOCK_AREA_DP
     private const val FOD_GAP_DP = 16
 }

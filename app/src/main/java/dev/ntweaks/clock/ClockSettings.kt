@@ -7,11 +7,11 @@ object ClockSettings {
     const val FACE = "lock_screen_custom_clock_face"
     const val WIDGET_EXPAND = "lock_screen_expand_widget_enable"
 
-    /** Where the custom clock sits: Nothing's clock slot, or an expanded box with the widgets hidden. */
+    /** Where the custom clock sits: Nothing's clock slot, an expanded box with the widgets hidden, or Always-On Display. */
     enum class Mode(val key: String) {
-        SMALL("small"), STATIC("static"), DYNAMIC("dynamic");
+        SMALL("small"), STATIC("static"), DYNAMIC("dynamic"), AOD("aod");
 
-        val expanded get() = this != SMALL
+        val expanded get() = this == STATIC || this == DYNAMIC
     }
 
     /** The remote prefs keys the lock screen clock used before it moved to [CLOCK]; cleared once on the reset. */

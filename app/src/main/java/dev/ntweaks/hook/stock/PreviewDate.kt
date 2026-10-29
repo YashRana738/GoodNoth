@@ -65,7 +65,8 @@ object PreviewDate {
                 val c = ClockStyle.read(all)
                 p.typeface = (fonts ?: FontLoader(m, v.context).also { fonts = it }).typeface(c.font, c.weight)
             }
-            p.color = DateHook.color(v.context, color, all)
+            val baseColor = DateHook.color(v.context, if (EditorBox.previewDoze > 0.5f) -1 else color, all)
+            p.color = if (EditorBox.previewDoze > 0.5f && dev.ntweaks.clock.ColorPrefs.read(all).aod == "white") -1 else baseColor
             widths[v] = width(v, p)
             try { chain.proceed() } finally {
                 date.set(v, original)
@@ -80,5 +81,5 @@ object PreviewDate {
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 
-    private fun redraw() = views.toList().forEach(View::invalidate)
+    fun redraw() = views.toList().forEach(View::invalidate)
 }

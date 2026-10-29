@@ -45,21 +45,34 @@ class ClockStyleTest {
 
     @Test fun aodWeightBounceDipsThinnerBeforeReturning() {
         val style = ClockStyle.read(mapOf("clock_weight" to 800, "clock_aod_weight" to 500, "clock_aod_anim" to "weight_bounce"))
-        assertEquals(800, style.aodWeightAt(0f))
-        assertEquals(500, style.aodWeightAt(1f))
+        assertEquals(800f, style.aodWeightAt(0f), 0.1f)
+        assertEquals(500f, style.aodWeightAt(1f), 0.1f)
         val mid = style.aodWeightAt(0.5f)
-        org.junit.Assert.assertTrue("expected mid weight $mid < 500", mid < 500)
+        org.junit.Assert.assertTrue("expected mid weight $mid < 500", mid < 500f)
     }
 
-    @Test fun aodSizeBounceCompressesAndAodScaleApplies() {
-        val style = ClockStyle.read(mapOf("clock_aod_scale" to 80, "clock_aod_anim" to "size_bounce"))
+    @Test fun aodFrameLeavesTheAwakeClockWhole() {
+        // A Dynamic/warped clock taller than the AOD box mustn't be cut short as it leaves or comes back from AOD.
+        val style = ClockStyle.read(emptyMap<String, Any>())
+        val awake = Frame(0f, 291f, 1080f, 1394f)
+        val box = Frame(0f, 292f, 1080f, 1291f)
+        val near = style.aodFrame(awake, Frame(0f, 292f, 1080f, 791f), 0.01f, box)
+        assertEquals(awake.t, near.t, 1f)
+        assertEquals(awake.b, near.b, 2f)
+    }
+
+    @Test fun aodSizeBounceCompressesAndClampsInsideBounds() {
+        val style = ClockStyle.read(mapOf("clock_aod_anim" to "size_bounce"))
         val awake = Frame(0f, 200f, 1000f, 1000f)
-        val baseAod = Frame(0f, 200f, 1000f, 600f)
-        val end = style.aodFrame(awake, baseAod, 1f)
-        assertEquals(800f, end.w, 0.5f)
-        assertEquals(320f, end.h, 0.5f)
-        val mid = style.aodFrame(awake, baseAod, 0.5f)
+        val targetAod = Frame(-100f, 200f, 1100f, 600f)
+        val bounds = Frame(0f, 200f, 1000f, 800f)
+        val end = style.aodFrame(awake, targetAod, 1f, bounds)
+        assertEquals(0f, end.l, 0.1f)
+        assertEquals(1000f, end.r, 0.1f)
+        assertEquals(400f, end.h, 0.5f)
+        val mid = style.aodFrame(awake, targetAod, 0.5f, bounds)
         val linearMidH = (awake.h + end.h) * 0.5f
         org.junit.Assert.assertTrue("expected mid height ${mid.h} < $linearMidH", mid.h < linearMidH)
+        assertEquals(200f, mid.t, 0.1f)
     }
 }

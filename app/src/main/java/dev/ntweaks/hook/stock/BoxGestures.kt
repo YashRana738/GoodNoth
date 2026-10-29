@@ -124,9 +124,9 @@ object BoxGestures {
         return Drag(mode, box, l, corner?.first ?: 0, corner?.second ?: 0, e.rawX, e.rawY, { ClockBox.valid(box, it) }) { fits(ClockBox.frame(box, it)) }
     }
 
-    /** With Warp, the Depth rule for a clock frame, from the subject measured once per drag; without, anything fits. */
+    /** With Warp, the Depth rule for a clock frame, from the subject measured once per drag; without (or on AOD), anything fits. */
     private fun subjectRule(v: View, box: Frame, style: ClockStyle): (Frame) -> Boolean {
-        if (!style.warp) return { true }
+        if (!style.warp || EditorBox.aodPreview) return { true }
         val x0 = box.l.toInt()
         val tops = IntArray(((box.w + COLUMN - 1) / COLUMN).toInt()) { i ->
             DepthMask.subjectTop(v, x0 + i * COLUMN, x0 + (i + 1) * COLUMN, box.t.toInt(), box.b.toInt()) ?: Int.MAX_VALUE
@@ -190,6 +190,7 @@ object BoxGestures {
     private fun clockFrame(): Pair<Mode, Frame>? {
         val (mode, box) = EditorBox.frame() ?: return null
         val whole = ClockBox.frame(box, ClockBox.read(StockEditor.draft.all, mode))
+        if (mode == Mode.AOD) return mode to whole
         // Worked out for this layout, not the last warp: that lags a change (Reset size) by a frame or more.
         return mode to (EditorBox.clock()?.let { FaceDrawHook.reach(it, whole) }?.takeIf { it < whole.h }?.let { whole.copy(b = whole.t + it) } ?: whole)
     }
@@ -199,7 +200,7 @@ object BoxGestures {
         fun Frame.has() = x in l..r && y in t..b
         return when {
             EditorBox.date()?.has() == true -> ClockSheet.Part.DATE
-            clockFrame()?.second?.has() == true -> ClockSheet.Part.CLOCK
+            clockFrame()?.second?.has() == true -> if (ClockSheet.focus == ClockSheet.Part.AOD) ClockSheet.Part.AOD else ClockSheet.Part.CLOCK
             else -> null
         }
     }

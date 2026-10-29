@@ -127,7 +127,7 @@ object ClockSheet {
         }
         // Dismissed (a tap or drag outside): the preview's part boxes go with it.
         m.hook(cl.loadClass("$VIEWS.ClockPickerBottomSheet").getDeclaredMethod("onDetachedFromWindow")).intercept { chain ->
-            chain.proceed().also { focus = null; EditorBox.redrawBorder() }
+            chain.proceed().also { focus = null; EditorBox.setAodPreview(false); EditorBox.redrawBorder() }
         }
 
         StockEditor.expandListeners += { refresh() }
@@ -248,6 +248,7 @@ object ClockSheet {
         panes.forEach { (part, v) -> v.visibility = if (f == part) View.VISIBLE else View.GONE }
         page?.get()?.findViewById<TextView>(NtViews.id(page!!.get()!!.context, "clock_title"))?.takeIf { body?.visibility == View.VISIBLE }
             ?.text = f?.title ?: "Custom clock"
+        EditorBox.setAodPreview(f == Part.AOD && body?.visibility == View.VISIBLE)
         (body as? ScrollView)?.scrollTo(0, 0)
     }
 
@@ -281,6 +282,7 @@ object ClockSheet {
         back?.visibility = View.GONE
         body?.visibility = View.GONE
         focus = null
+        EditorBox.setAodPreview(false)
         EditorBox.redrawBorder()
         onBack?.let { activity(p.context)?.onBackInvokedDispatcher?.unregisterOnBackInvokedCallback(it) }
         onBack = null

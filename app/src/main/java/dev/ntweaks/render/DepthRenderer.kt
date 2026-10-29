@@ -18,8 +18,12 @@ import java.util.Calendar
 class DepthRenderer(private val typeface: Typeface, private val style: ClockStyle, private val density: Float) : FaceRenderer {
     // Qualified: inside apply, a bare `typeface` is the Paint's own (null), and the clock fell back to the system font.
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = this@DepthRenderer.typeface; textSize = 100f }
-    var drawTypeface: Typeface = typeface
+    private val varPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = this@DepthRenderer.typeface; textSize = 100f }
+    private var appliedWeight = -1f
+    var currentWeight: Float = style.weight.toFloat()
     private val bounds = Rect()
+    private val path = android.graphics.Path()
+    private val rectF = android.graphics.RectF()
     private var warped: IntArray? = null   // per digit slot (4), from the last warp()
     private var before: IntArray? = null   // the heights before that, for digits animating across a minute change
 
@@ -129,18 +133,23 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
      * (the glass's clip), only the characters it keeps by whether they're changing; glass never smears.
      */
     private fun drawDigits(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, glass: GlyphDepth? = null, keep: ((moving: Boolean) -> Boolean)? = null) {
-        paint.typeface = drawTypeface
+        if (kotlin.math.abs(currentWeight - appliedWeight) > 0.05f) {
+            appliedWeight = currentWeight
+            varPaint.setFontVariationSettings("'wght' $currentWeight")
+        }
         val time = text(s)
         InkPaint.fill(paint, ink, w, h)
+        InkPaint.fill(varPaint, ink, w, h)
         val (xs, fit) = layout(w, time)
         val now = warped
         val old = before ?: now
         val prev = s.prev?.takeIf { it.length == time.length }
+        val dozeS = ClockStyle.sCurve(s.doze)
         fun heightOf(slot: Int, from: IntArray?): Float {
             val raw = (from?.get(slot) ?: h).toFloat()
             val maxFrom = (from?.max() ?: h).coerceAtLeast(1)
             val wH = if (h < maxFrom) raw * h / maxFrom else raw.coerceAtMost(h.toFloat())
-            return DepthWarp.morphHeight(wH, h.toFloat(), s.doze)
+            return DepthWarp.morphHeight(wH, h.toFloat(), dozeS)
         }
 
         val heights = FloatArray(time.length)
@@ -160,9 +169,10 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
             if (keep != null && !keep(prev != null && prev[i] != ch && s.progress < 1f)) return@forEachIndexed
             if (ch == ':') {
                 val ref = minOf(heights[i - 1], heights[i + 1]) // scaled to the shorter neighbour
-                val r = adv * 0.22f
+                val wRatio = (0.55f + 0.45f * (currentWeight / style.weight.coerceAtLeast(100))).coerceIn(0.45f, 1.25f)
+                val r = adv * 0.22f * (if (glass != null) 1f else wRatio)
                 for (y in floatArrayOf(ref * 0.32f, ref * 0.68f)) {
-                    if (glass != null) glass.dot(canvas, xs[i] + adv / 2, y, r) else canvas.drawCircle(xs[i] + adv / 2, y, r, paint)
+                    if (glass != null) glass.dot(canvas, xs[i] + adv / 2, y, r) else canvas.drawCircle(xs[i] + adv / 2, y, r, varPaint)
                 }
                 if (glass != null && i < GlassShader.SLOTS) ridges[i] = r
                 return@forEachIndexed
@@ -192,14 +202,21 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
 
     private fun digit(canvas: Canvas, ch: Char, x: Float, adv: Float, height: Float, dy: Float, alpha: Float, fit: Float) {
         val str = ch.toString()
-        paint.getTextBounds(str, 0, 1, bounds)
-        val base = paint.alpha
-        paint.alpha = (base * alpha).toInt()
+        paint.getTextPath(str, 0, 1, 0f, 0f, path)
+        path.computeBounds(rectF, true)
+        val baseTop = rectF.top
+        val baseH = rectF.height().coerceAtLeast(1f)
+        varPaint.getTextPath(str, 0, 1, 0f, 0f, path)
+        path.computeBounds(rectF, true)
+        val varLeft = rectF.left
+        val varW = rectF.width()
+        val base = varPaint.alpha
+        varPaint.alpha = (base * alpha).toInt()
         canvas.save()
-        canvas.translate(x + (adv - bounds.width() * fit) / 2, dy)
-        canvas.scale(fit, height / bounds.height())
-        canvas.drawText(str, -bounds.left.toFloat(), -bounds.top.toFloat(), paint)
+        canvas.translate(x + (adv - varW * fit) * 0.5f, dy)
+        canvas.scale(fit, height / baseH)
+        canvas.drawText(str, -varLeft, -baseTop, varPaint)
         canvas.restore()
-        paint.alpha = base
+        varPaint.alpha = base
     }
 }

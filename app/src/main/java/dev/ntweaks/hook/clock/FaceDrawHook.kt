@@ -33,6 +33,8 @@ object FaceDrawHook {
         var prev: String? = null
         var animStart = 0L
         var doze: Float? = null
+        var displayDoze = 0f
+        var lastDozeMs = 0L
         var warpKey: WarpKey? = null
         var pendingKey: WarpKey? = null
         var drawnX = Int.MIN_VALUE
@@ -66,8 +68,11 @@ object FaceDrawHook {
     private var glassFailed = false // a shader or node failure turns liquid glass off for this process, logged once
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
-    /** Nothing's doze amount for clock [v]: 0 awake, 1 on AOD. */
-    fun doze(v: View): Float = states[v]?.doze ?: 0f
+    /** Nothing's doze amount for clock [v]: 0 awake, 1 on AOD (or live preview doze in the editor). */
+    fun doze(v: View): Float {
+        if (v === dev.ntweaks.hook.stock.EditorBox.clock()) return dev.ntweaks.hook.stock.EditorBox.previewDoze
+        return states[v]?.displayDoze ?: 0f
+    }
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         val base = env.baseView
@@ -100,31 +105,45 @@ object FaceDrawHook {
                 val r = renderer(m, v, st, style)
                 val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, prefs.getInt(Keys.PREVIEW_SHIFT, 0).coerceIn(-1, 1)) }
                 val is24 = DateFormat.is24HourFormat(v.context)
-                val dozeAmount = st.doze ?: if (asleepNow) 1f else 0f
-                val onAod = dozeAmount >= 0.99f
-                val loader = fonts ?: FontLoader(m, v.context).also { fonts = it }
-                r.drawTypeface = loader.typeface(style.font, style.aodWeightAt(dozeAmount))
-                val text = r.text(FaceState(cal, is24, onAod, dark(v)))
                 val now = SystemClock.uptimeMillis()
+                val targetDoze = st.doze ?: if (asleepNow) 1f else 0f
+                if (st.lastDozeMs == 0L) {
+                    st.displayDoze = targetDoze
+                    st.lastDozeMs = now
+                } else if (kotlin.math.abs(targetDoze - st.displayDoze) > 0.002f) {
+                    val dt = (now - st.lastDozeMs).coerceIn(1L, 64L)
+                    val step = dt / 520f
+                    st.displayDoze = if (targetDoze > st.displayDoze) minOf(targetDoze, st.displayDoze + step) else maxOf(targetDoze, st.displayDoze - step)
+                    st.lastDozeMs = now
+                } else {
+                    st.displayDoze = targetDoze
+                    st.lastDozeMs = now
+                }
+                val isEditorClock = v === dev.ntweaks.hook.stock.EditorBox.clock()
+                val dozeAmount = if (isEditorClock) dev.ntweaks.hook.stock.EditorBox.previewDoze else st.displayDoze
+                val onAod = dozeAmount >= 0.99f
+                r.currentWeight = style.aodWeightAt(dozeAmount)
+                val text = r.text(FaceState(cal, is24, onAod, dark(v)))
                 if (text != st.shown) { st.prev = st.shown; st.shown = text; st.animStart = now }
                 val progress = if (st.prev == null) 1f else DigitAnim.progress(now - st.animStart, onAod, style.anim)
                 val s = FaceState(cal, is24, onAod, dark(v), dozeAmount, st.prev, progress, style.anim)
 
                 val nothing = if (s.regionDark || s.dozing) -1 else -0x1000000
                 val colors = colors()
-                val ink = ColorResolver.ink(colors, nothing, s.regionDark, s.dozing) { monet(v, it) }
+                val ink = ColorResolver.ink(colors, nothing, s.regionDark, s.dozing || (isEditorClock && dozeAmount > 0.5f)) { monet(v, it) }
                 val screen = DepthMask.locate(v)
                 st.drawnX = screen[0]
                 st.drawnY = screen[1]
                 watchMoves(v, st)
                 warpIfSettled(v, st, r, text, cal, onAod, style)
                 // Liquid glass shows the wallpaper sharp, or blurred by its frost; with no wallpaper to show it falls back to frosted or plain.
-                if (s.dozing) Backdrop.asleep()
+                if (s.dozing && !isEditorClock) Backdrop.asleep()
                 updateTilt(v, st, colors, asleepNow)
                 val lightDeg = if (colors.tilt) (tilt?.angle ?: TiltMath.EDITOR) else TiltMath.EDITOR
+                val glassFade = 1f - ClockStyle.sCurve(dozeAmount)
                 r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density, colors.bend, colors.curve, colors.split)?.let { p ->
                     Backdrop.shader(v, colors.frost)?.let {
-                        GlassInput(p, it, lightDeg, 1f - dozeAmount, colors.tint, colors.tintAmount / 100f, colors.white / 100f)
+                        GlassInput(p, it, lightDeg, glassFade, colors.tint, colors.tintAmount / 100f, colors.white / 100f)
                     }
                 }
                 val frosted = { if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null }
@@ -146,7 +165,11 @@ object FaceDrawHook {
                     r.backdrop = frosted()
                     r.draw(canvas, v.width, v.height, s, ink)
                 }
-                if (progress < 1f) v.postInvalidateOnAnimation()
+                val dozeAnimating = !isEditorClock && kotlin.math.abs(targetDoze - st.displayDoze) > 0.002f
+                if (progress < 1f || dozeAnimating) {
+                    v.postInvalidateOnAnimation()
+                    if (dozeAnimating) v.requestLayout()
+                }
             }
             drawn.exceptionOrNull()?.let {
                 if (!loggedFailure) { loggedFailure = true; m.log(Log.ERROR, Keys.TAG, "renderer $face failed", it) }
@@ -161,10 +184,29 @@ object FaceDrawHook {
                 val v = chain.thisObject as View
                 if (FaceCreateHook.faceOf[v] != null) {
                     val st = states.getOrPut(v) { ViewState() }
-                    st.doze = chain.getArg(1) as Float
+                    val linear = (chain.getArg(0) as Float).coerceIn(0f, 1f)
+                    st.doze = linear
+                    if (kotlin.math.abs(linear - st.displayDoze) <= 0.22f) {
+                        st.displayDoze = linear
+                        st.lastDozeMs = SystemClock.uptimeMillis()
+                    }
                     updateTilt(v, st)
                     v.invalidate()
                     v.requestLayout() // expanded clocks shrink to Nothing's slot on AOD (ClockLayoutHook)
+                }
+                chain.proceed()
+            }
+        }
+        runCatching { base.getDeclaredMethod("onDozeChanged", Boolean::class.java) }.getOrNull()?.let { dozeChanged ->
+            m.hook(dozeChanged).intercept { chain ->
+                val v = chain.thisObject as View
+                if (FaceCreateHook.faceOf[v] != null) {
+                    val st = states.getOrPut(v) { ViewState() }
+                    val d = chain.getArg(0) as Boolean
+                    if (d && (st.doze ?: 0f) < 0.5f) st.doze = 1f
+                    else if (!d && (st.doze ?: 1f) > 0.5f) st.doze = 0f
+                    v.invalidate()
+                    v.requestLayout()
                 }
                 chain.proceed()
             }
@@ -191,7 +233,8 @@ object FaceDrawHook {
             cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], v.width, h,
             mask?.first ?: 0, mask?.second ?: 0, mask?.third ?: 0, style.hashCode(),
         )
-        if (!key.needsRecompute(st.warpKey, dozing, st.doze ?: 0f)) { st.pendingKey = null; return }
+        // The shown doze too: Nothing reports awake as a wake starts, but a warp mid-transition measures a squeezed clock.
+        if (!key.needsRecompute(st.warpKey, dozing, maxOf(st.doze ?: 0f, doze(v)))) { st.pendingKey = null; return }
         if (key != st.pendingKey && st.warpKey?.movedTo(loc[0], loc[1]) != false) { st.pendingKey = key; v.postInvalidateOnAnimation(); return }
         val t0 = SystemClock.uptimeMillis()
         r.warp(v.width, h, text) { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1], loc[1] + h)?.minus(loc[1]) }

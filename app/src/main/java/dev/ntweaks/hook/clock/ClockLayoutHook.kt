@@ -26,6 +26,9 @@ object ClockLayoutHook {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
     private var clockBottom = 0f // the custom clock's awake bottom on screen, from the last time it was placed
     private var awakeBottom = 0f
+    private var awakeH = 0f
+    private var stackBottom = 0f // where the notifications go under the clock: its awake bottom eased to its AOD one
+    private var stackH = 0f // likewise its height, for Small's shift
     private var boxBottom = 0f // its box's bottom, likewise
     private var limit = 0f // dynamic: the lowest the notifications may reach, from SystemUI's last stack fit
     private var want = 0f // dynamic: the height the notifications want there, with nothing held back (animated)
@@ -68,7 +71,7 @@ object ClockLayoutHook {
         m.hook(bounds).intercept { chain ->
             val mode = prefs.clockMode()
             if (clockBottom == 0f || mode == null) return@intercept chain.proceed()
-            val top = if (mode.expanded) clockBottom + GAP_DP * density else chain.getArg(0) as Float + smallShift
+            val top = if (mode.expanded) (if (stackBottom > 0f) stackBottom else clockBottom) + GAP_DP * density else chain.getArg(0) as Float + smallShift
             chain.proceed(arrayOf(top, chain.getArg(1), chain.getArg(2)))
         }
         // Dynamic: SystemUI fits the stack into the space under the clock; the clock gives up only what it lacks.
@@ -134,7 +137,7 @@ object ClockLayoutHook {
     /** The mode and where the custom clock goes on screen, or null when it isn't the face or [v] isn't the lock screen clock. */
     private fun target(v: View, prefs: SharedPreferences): Pair<Mode, Frame>? {
         if (FaceCreateHook.faceOf[v] == null) return null
-        EditorBox.box(v)?.let { (mode, box) -> return mode to ClockBox.frame(box, ClockBox.read(prefs.all, mode)) }
+        EditorBox.editorTarget(v, prefs.all)?.let { return it }
         if (!isLockClock(v)) return null
         val mode = prefs.clockMode() ?: return null
         val whole = box(v, mode)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, mode)) } ?: return null
@@ -142,13 +145,17 @@ object ClockLayoutHook {
             else ClockBox.collapse(whole, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
         full[v] = room.h.toInt()
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
-        awakeBottom = awake.b
+        // Only the slot that shows feeds the notifications: Nothing keeps both clock slots laid out.
+        val feeds = v.isShown
+        if (feeds) { awakeBottom = awake.b; awakeH = awake.h; stackBottom = awake.b; stackH = awake.h }
         val doze = FaceDrawHook.doze(v)
         if (doze <= 0f) return mode to awake
+        val aodBox = box(v, Mode.AOD) ?: return mode to awake
+        val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(prefs.all, Mode.AOD))
+        // On AOD the notifications sit under the AOD clock, following it in without its bounce.
+        if (feeds) ClockStyle.sCurve(doze).let { e -> stackBottom = awake.b + (aodTarget.b - awake.b) * e; stackH = awake.h + (aodTarget.h - awake.h) * e }
         val style = ClockStyle.read(prefs.all)
-        if (!mode.expanded && style.aodScale == 100 && style.aodAnim == "smooth") return mode to awake
-        val baseAod = if (mode.expanded) (box(v, Mode.SMALL)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, Mode.SMALL)) } ?: awake) else awake
-        return mode to style.aodFrame(awake, baseAod, doze.coerceAtMost(1f))
+        return mode to style.aodFrame(awake, aodTarget, doze.coerceAtMost(1f), aodBox)
     }
 
     /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */
@@ -197,10 +204,11 @@ object ClockLayoutHook {
         if (line != lastPlaced) { lastPlaced = line; android.util.Log.d(Keys.TAG, line) }
         // Let the clock draw outside its slot.
         generateSequence(parent as? ViewGroup) { it.parent as? ViewGroup }.take(4).forEach { it.clipChildren = false; it.clipToPadding = false }
+        if (!v.isShown) return // the hidden slot mustn't move the notifications
         clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
         val box = box(v, mode) ?: return
         boxBottom = box.b
-        smallShift = box.h - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
+        smallShift = box.h - (if (stackH > 0f) stackH else f.h) // Nothing lays the widgets out under the clock's measured height, at the box's top
     }
 
     /** [v]'s top-left in its root view, without the translations Nothing animates on it and its parents. */

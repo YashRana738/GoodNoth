@@ -24,6 +24,8 @@ object Backdrop {
     @Volatile private var stale = true
     @Volatile private var taking = false
     @Volatile private var lastTry = 0L
+    private var wpCheckedAt = 0L
+    private var wpState: Pair<Pair<Int, Int>?, Boolean> = null to false
     private var lockFailed = false
     private val shots by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
@@ -65,10 +67,15 @@ object Backdrop {
     private fun lockWallpaper(v: View): Bitmap? {
         val settling = FaceDrawHook.doze(v) > 0.01f || kotlin.math.abs(v.translationY) >= 1f
         val now = android.os.SystemClock.uptimeMillis()
-        val (wpId, isLive) = runCatching {
-            val wm = android.app.WallpaperManager.getInstance(v.context)
-            (wm.getWallpaperId(android.app.WallpaperManager.FLAG_LOCK) to wm.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM)) to (wm.wallpaperInfo != null)
-        }.getOrDefault(null to false)
+        // Binder calls: asked at most once a second, not on every frame of a wake or tilt.
+        if (stale || now - wpCheckedAt > 1000) {
+            wpCheckedAt = now
+            wpState = runCatching {
+                val wm = android.app.WallpaperManager.getInstance(v.context)
+                (wm.getWallpaperId(android.app.WallpaperManager.FLAG_LOCK) to wm.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM)) to (wm.wallpaperInfo != null)
+            }.getOrDefault(null to false)
+        }
+        val (wpId, isLive) = wpState
         val changed = wpId != null && wpId != lastWpId
         val needShot = lock == null || changed || (stale && isLive)
         if (settling && needShot) v.postInvalidateDelayed(80)
