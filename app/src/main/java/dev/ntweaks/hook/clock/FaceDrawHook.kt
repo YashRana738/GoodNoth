@@ -35,6 +35,8 @@ object FaceDrawHook {
         var doze: Float? = null
         var warpKey: WarpKey? = null
         var pendingKey: WarpKey? = null
+        var drawnX = Int.MIN_VALUE
+        var drawnY = Int.MIN_VALUE
         var observer: android.view.ViewTreeObserver? = null // where watchMoves listens
         var detachWatched = false
         // reach()'s last few answers: the editor asks for the clock's frame and the box's every frame of a drag.
@@ -98,24 +100,29 @@ object FaceDrawHook {
                 val r = renderer(m, v, st, style)
                 val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, prefs.getInt(Keys.PREVIEW_SHIFT, 0).coerceIn(-1, 1)) }
                 val is24 = DateFormat.is24HourFormat(v.context)
-                val text = r.text(FaceState(cal, is24, asleepNow, dark(v)))
+                val dozeAmount = st.doze ?: if (asleepNow) 1f else 0f
+                val onAod = dozeAmount >= 0.99f
+                val text = r.text(FaceState(cal, is24, onAod, dark(v)))
                 val now = SystemClock.uptimeMillis()
                 if (text != st.shown) { st.prev = st.shown; st.shown = text; st.animStart = now }
-                val progress = if (st.prev == null) 1f else DigitAnim.progress(now - st.animStart, asleepNow, style.anim)
-                val s = FaceState(cal, is24, asleepNow, dark(v), st.doze ?: if (asleepNow) 1f else 0f, st.prev, progress, style.anim)
+                val progress = if (st.prev == null) 1f else DigitAnim.progress(now - st.animStart, onAod, style.anim)
+                val s = FaceState(cal, is24, onAod, dark(v), dozeAmount, st.prev, progress, style.anim)
 
                 val nothing = if (s.regionDark || s.dozing) -1 else -0x1000000
                 val colors = colors()
                 val ink = ColorResolver.ink(colors, nothing, s.regionDark, s.dozing) { monet(v, it) }
+                val screen = DepthMask.locate(v)
+                st.drawnX = screen[0]
+                st.drawnY = screen[1]
                 watchMoves(v, st)
-                warpIfSettled(v, st, r, text, cal, asleepNow, style)
+                warpIfSettled(v, st, r, text, cal, onAod, style)
                 // Liquid glass shows the wallpaper sharp, or blurred by its frost; with no wallpaper to show it falls back to frosted or plain.
                 if (s.dozing) Backdrop.asleep()
                 updateTilt(v, st, colors, asleepNow)
                 val lightDeg = if (colors.tilt) (tilt?.angle ?: TiltMath.EDITOR) else TiltMath.EDITOR
                 r.glass = if (s.dozing || glassFailed) null else GlassParams.of(colors.liquid, v.resources.displayMetrics.density, colors.bend, colors.curve, colors.split)?.let { p ->
                     Backdrop.shader(v, colors.frost)?.let {
-                        GlassInput(p, it, lightDeg, 1f - (st.doze ?: 0f), colors.tint, colors.tintAmount / 100f, colors.white / 100f)
+                        GlassInput(p, it, lightDeg, 1f - dozeAmount, colors.tint, colors.tintAmount / 100f, colors.white / 100f)
                     }
                 }
                 val frosted = { if (!s.dozing && android.graphics.Color.alpha(ink.color) < 255) Backdrop.shader(v, colors.blur) else null }
@@ -212,12 +219,17 @@ object FaceDrawHook {
         vto.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val view = ref.get()
-                if (view == null || states[view]?.observer !== vto) { if (vto.isAlive) vto.removeOnPreDrawListener(this); return true }
+                val state = view?.let { states[it] }
+                if (view == null || state?.observer !== vto) { if (vto.isAlive) vto.removeOnPreDrawListener(this); return true }
                 onCheckTilt?.invoke(view)
-                val key = states[view]?.warpKey ?: return true
+                val screen = DepthMask.locate(view)
+                val movedOnScreen = screen[0] != state.drawnX || screen[1] != state.drawnY
+                val key = state.warpKey
                 val loc = rest(view)
                 val mask = DepthMask.maskKey(view) ?: Triple(0, 0, 0) // the editor pans the subject under a still clock
-                if (key.movedTo(loc[0], loc[1]) || mask != Triple(key.maskId, key.maskX, key.maskY)) view.invalidate()
+                if (movedOnScreen || (key != null && (key.movedTo(loc[0], loc[1]) || mask != Triple(key.maskId, key.maskX, key.maskY)))) {
+                    view.invalidate()
+                }
                 return true
             }
         })

@@ -83,7 +83,11 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
      */
     private fun drawLiquid(canvas: Canvas, w: Int, h: Int, s: FaceState, ink: Ink, g: GlassInput) {
         val fade = g.fade.coerceIn(0f, 1f)
-        if (fade < 1f) drawDigits(canvas, w, h, s, ink)
+        if (fade < 1f) {
+            val aodLayer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), fadePaint.apply { alpha = ((1f - fade) * 255).toInt() })
+            drawDigits(canvas, w, h, s, ink)
+            canvas.restoreToCount(aodLayer)
+        }
         val node = glassNode ?: android.graphics.RenderNode("ntweaks-glass").also { glassNode = it }
         node.setPosition(0, 0, w, h)
         val rc = node.beginRecording(w, h)
@@ -130,8 +134,12 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
         val now = warped
         val old = before ?: now
         val prev = s.prev?.takeIf { it.length == time.length }
-        fun heightOf(slot: Int, from: IntArray?) =
-            DepthWarp.morphHeight((from?.get(slot) ?: h).toFloat(), h.toFloat(), s.doze)
+        fun heightOf(slot: Int, from: IntArray?): Float {
+            val raw = (from?.get(slot) ?: h).toFloat()
+            val maxFrom = (from?.max() ?: h).coerceAtLeast(1)
+            val wH = if (h < maxFrom) raw * h / maxFrom else raw.coerceAtMost(h.toFloat())
+            return DepthWarp.morphHeight(wH, h.toFloat(), s.doze)
+        }
 
         val heights = FloatArray(time.length)
         var slot = 0

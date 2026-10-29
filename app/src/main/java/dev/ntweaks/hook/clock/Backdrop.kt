@@ -20,13 +20,14 @@ object Backdrop {
     private var key: Any? = null
     private var small: Bitmap? = null
     @Volatile private var lock: Bitmap? = null
+    @Volatile private var lastWpId: Pair<Int, Int>? = null
     @Volatile private var stale = true
     @Volatile private var taking = false
     @Volatile private var lastTry = 0L
     private var lockFailed = false
     private val shots by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
-    /** The screen went off or to AOD: the next wake takes a fresh snapshot (the wallpaper may have changed). */
+    /** The screen went off or to AOD: mark live wallpapers stale so the next settled wake refreshes them. */
     fun asleep() { stale = true }
 
     /** Screen px per backdrop px for [blur] 0..100: the downscale is the blur. */
@@ -56,12 +57,22 @@ object Backdrop {
     }
 
     /**
-     * The last wallpaper snapshot; when stale, a new one is taken off the main thread and the clock redrawn with it.
-     * Only SystemUI may take it (READ_FRAME_BUFFER); elsewhere it stays null.
+     * The last wallpaper snapshot; when stale and the lock screen is fully awake ([FaceDrawHook.doze] == 0), a new
+     * one is taken off the main thread and the clock redrawn with it. While transitioning to or from AOD the live
+     * wallpaper surface is dimmed or zoomed, so the last settled snapshot is kept until the transition finishes.
+     * For static wallpapers, snapshots are reused across wakes unless the wallpaper ID changed.
      */
     private fun lockWallpaper(v: View): Bitmap? {
+        val settling = FaceDrawHook.doze(v) > 0.01f || kotlin.math.abs(v.translationY) >= 1f
         val now = android.os.SystemClock.uptimeMillis()
-        if (stale && !taking && !lockFailed && now - lastTry > 1000) {
+        val (wpId, isLive) = runCatching {
+            val wm = android.app.WallpaperManager.getInstance(v.context)
+            (wm.getWallpaperId(android.app.WallpaperManager.FLAG_LOCK) to wm.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM)) to (wm.wallpaperInfo != null)
+        }.getOrDefault(null to false)
+        val changed = wpId != null && wpId != lastWpId
+        val needShot = lock == null || changed || (stale && isLive)
+        if (settling && needShot) v.postInvalidateDelayed(80)
+        if (!settling && needShot && !taking && !lockFailed && now - lastTry > 500) {
             taking = true
             stale = false
             lastTry = now
@@ -71,7 +82,7 @@ object Backdrop {
                     wms.javaClass.getMethod("screenshotWallpaper").invoke(wms) as Bitmap?
                 }.onSuccess { b ->
                     // Null while the wallpaper isn't showing yet (just woken): try again on a later frame.
-                    if (b != null) { lock = b; v.postInvalidate() } else { stale = true; v.postInvalidateDelayed(1100) }
+                    if (b != null) { lock = b; lastWpId = wpId; v.postInvalidate() } else { stale = true; v.postInvalidateDelayed(600) }
                     Log.i(Keys.TAG, "wallpaper snapshot ${b?.let { "${it.width}x${it.height} ${it.config}" }}")
                 }.onFailure { if (!lockFailed) { lockFailed = true; Log.e(Keys.TAG, "wallpaper snapshot failed", it) } }
                 taking = false

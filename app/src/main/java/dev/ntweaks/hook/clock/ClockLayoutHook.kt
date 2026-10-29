@@ -23,7 +23,8 @@ import io.github.libxposed.api.XposedModule
  */
 object ClockLayoutHook {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
-    private var clockBottom = 0f // the custom clock's bottom on screen, from the last time it was placed
+    private var clockBottom = 0f // the custom clock's awake bottom on screen, from the last time it was placed
+    private var awakeBottom = 0f
     private var boxBottom = 0f // its box's bottom, likewise
     private var limit = 0f // dynamic: the lowest the notifications may reach, from SystemUI's last stack fit
     private var want = 0f // dynamic: the height the notifications want there, with nothing held back (animated)
@@ -140,6 +141,7 @@ object ClockLayoutHook {
             else ClockBox.collapse(whole, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
         full[v] = room.h.toInt()
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
+        awakeBottom = awake.b
         val doze = FaceDrawHook.doze(v)
         if (!mode.expanded || doze <= 0f) return mode to awake
         val aod = box(v, Mode.SMALL)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, Mode.SMALL)) } ?: return mode to awake
@@ -192,7 +194,7 @@ object ClockLayoutHook {
         if (line != lastPlaced) { lastPlaced = line; android.util.Log.d(Keys.TAG, line) }
         // Let the clock draw outside its slot.
         generateSequence(parent as? ViewGroup) { it.parent as? ViewGroup }.take(4).forEach { it.clipChildren = false; it.clipToPadding = false }
-        clockBottom = f.b
+        clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
         val box = box(v, mode) ?: return
         boxBottom = box.b
         smallShift = box.h - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
