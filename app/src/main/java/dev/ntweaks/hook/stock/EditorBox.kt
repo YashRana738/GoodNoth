@@ -315,7 +315,7 @@ object EditorBox {
 
     private fun top(h: View): Float? {
         val date = h.findViewById<View>(NtViews.id(h.context, "top_area"))?.takeIf { it.isLaidOut } ?: return null
-        return ClockLayoutHook.resting(date)[1] + date.height - DATE_PAD_DP * h.resources.displayMetrics.density
+        return ClockLayoutHook.resting(date)[1] + date.height - DATE_PAD_DP * h.resources.displayMetrics.density + PreviewDate.drop(date)
     }
 
     // ponytail: measured on the Phone 2 (preview date 5px taller below its text than the lock screen's); measure the text if it drifts

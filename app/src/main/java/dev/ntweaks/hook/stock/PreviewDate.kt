@@ -28,6 +28,13 @@ object PreviewDate {
 
     /** How wide [v]'s line (prefix, date, alarm) was last drawn; Nothing centres it in the view. */
     fun width(v: View): Float? = widths[v]
+
+    /**
+     * How much lower [v]'s styled date ends than Nothing's own. Nothing centres the date in a row of fixed height, so a
+     * larger or taller one reaches down into the clock; the lock screen's row grows instead, pushing the clock down.
+     */
+    fun drop(v: View): Float = drops[v] ?: 0f
+    private val drops = WeakHashMap<View, Float>()
     private var fonts: FontLoader? = null
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null // prefs hold listeners weakly
 
@@ -59,6 +66,7 @@ object PreviewDate {
             val size = p.textSize
             val color = p.color
             val typeface = p.typeface
+            val stockHalf = kotlin.math.abs(p.ascent() + p.descent()) / 2
             date.set(v, if (s.show) DateText.text(s, original, Date(), Locale.getDefault()).toString() else "")
             p.textSize = size * s.sizePct / 100f
             if (s.font == "clock") {
@@ -68,6 +76,8 @@ object PreviewDate {
             val baseColor = DateHook.color(v.context, if (EditorBox.previewDoze > 0.5f) -1 else color, all)
             p.color = if (EditorBox.previewDoze > 0.5f && dev.ntweaks.clock.ColorPrefs.read(all).aod == "white") -1 else baseColor
             widths[v] = width(v, p)
+            val drop = if (s.show) kotlin.math.abs(p.ascent() + p.descent()) / 2 - stockHalf else 0f
+            if (kotlin.math.abs(drop - (drops[v] ?: 0f)) > 0.5f) { drops[v] = drop; v.post { v.requestLayout() } } // the clock box starts under it
             try { chain.proceed() } finally {
                 date.set(v, original)
                 p.textSize = size

@@ -15,8 +15,8 @@ import java.lang.reflect.Method
  * clock's drawn pixels once per editing session). Warp is what keeps the digits off the subject, so with it on our
  * face never overlaps too much; measured before the first warp, a tall clock did, and depth (and so Warp) was off.
  *
- * The two stay matched: turning depth off in Nothing's effects turns Warp off (it has nothing to bend around), and
- * turning depth back on brings it back.
+ * Warp is chosen with depth in Nothing's effects button (`E7.e`, a popup of `F7.f` rows): with the custom clock it
+ * lists Depth, Depth + Warp and No Effect. Turning depth off turns Warp off too, so it can't come back on its own.
  */
 object DepthToggle {
     private const val STATE = "com.nothing.wallpaper.picker.lockscreen.depth.DepthEffectState"
@@ -25,7 +25,7 @@ object DepthToggle {
     private lateinit var toggle: Method
     private lateinit var recheck: Method // Y: checkDepthApplicable, from the depth bitmap
     private lateinit var bitmap: Field // O: the depth bitmap
-    private var warpOffByDepth = false
+    private const val WARP_TITLE = "Depth + Warp"
 
     fun install(m: XposedModule, cl: ClassLoader) {
         val c = cl.loadClass("j7.j")
@@ -38,13 +38,13 @@ object DepthToggle {
             chain.proceed().also {
                 val now = state(chain.thisObject)?.javaClass?.simpleName
                 val warp = ClockStyle.read(StockEditor.draft.all).warp
-                if (was == "DepthOn" && now == "DepthOff" && warp) { warpOffByDepth = true; setWarp(false) }
-                else if (now == "DepthOn" && warpOffByDepth) { warpOffByDepth = false; if (!warp) setWarp(true) }
+                if (was == "DepthOn" && now == "DepthOff" && warp) setWarp(false)
             }
         }
         c.declaredConstructors.forEach { ctor ->
             m.hook(ctor).intercept { chain -> chain.proceed().also { vm = WeakReference(chain.thisObject) } }
         }
+        runCatching { effectsMenu(m, cl) }.onFailure { m.log(android.util.Log.WARN, dev.ntweaks.Keys.TAG, "Warp in the effects menu unavailable", it) }
         val opaque = cl.loadClass("com.nothing.wallpaper.common.bitmap.BitmapOpaqueUtil")
         val overlap = opaque.declaredMethods.first { it.name == "e" && it.parameterCount == 4 && it.parameterTypes[0] == android.graphics.Bitmap::class.java }
         m.hook(overlap).intercept { chain ->
@@ -54,12 +54,49 @@ object DepthToggle {
         }
     }
 
+    private fun effectsMenu(m: XposedModule, cl: ClassLoader) {
+        val popup = cl.loadClass("E7.e")
+        val row = cl.loadClass("F7.f")
+        val type = cl.loadClass("E7.f")
+        val make = row.getDeclaredConstructor(type, Int::class.java, String::class.java, Boolean::class.java, Boolean::class.java)
+        val (rowType, rowIcon, rowTitle, rowSelected, rowEnabled) = listOf("a", "b", "c", "d", "e").map { n -> row.getDeclaredField(n).apply { isAccessible = true } }
+        val depthOnF = popup.getDeclaredField("b").apply { isAccessible = true } // Nothing's depth switch
+        fun ours() = EditorBox.face == FaceList.DEPTH
+        fun copy(r: Any, title: String, selected: Boolean, t: Any = rowType.get(r)) =
+            make.newInstance(t, rowIcon.getInt(r), title, selected, rowEnabled.getBoolean(r))
+
+        // The rows: with depth available, Depth (plain) and Depth + Warp, then No Effect.
+        m.hook(popup.getDeclaredMethod("c")).intercept { chain ->
+            val rows = chain.proceed() as List<*>
+            val depth = rows.firstOrNull { (rowType.get(it) as Enum<*>).name == "EFFECT_DEPTH_ON" }
+            if (!ours() || depth == null) return@intercept rows
+            val on = rowSelected.getBoolean(depth)
+            val warp = ClockStyle.read(StockEditor.draft.all).warp
+            val title = rowTitle.get(depth) as String
+            rows.flatMap { if (it === depth) listOf(copy(it, title, on && !warp), copy(it, WARP_TITLE, on && warp)) else listOf(it) }
+        }
+        // A pick: Warp follows the row, and depth goes on as Nothing would (Depth + Warp also past its overlap check).
+        val none = type.enumConstants.first { (it as Enum<*>).name == "EFFECT_NONE" }
+        m.hook(popup.getDeclaredMethod("e", popup, Boolean::class.java, row)).intercept { chain ->
+            val r = chain.getArg(2)
+            if (!ours() || (rowType.get(r) as Enum<*>).name != "EFFECT_DEPTH_ON") return@intercept chain.proceed()
+            val depthOn = depthOnF.getBoolean(chain.getArg(0))
+            if (rowTitle.get(r) == WARP_TITLE) {
+                setWarp(true)
+                // Picked as if already chosen: Nothing only closes the popup; on() turns depth on, re-checking the overlap.
+                chain.proceed(arrayOf(chain.getArg(0), true, copy(r, rowTitle.get(r) as String, true, none))).also { on() }
+            } else {
+                setWarp(false)
+                chain.proceed(arrayOf(chain.getArg(0), depthOn, r))
+            }
+        }
+    }
+
     private fun setWarp(on: Boolean) = StockEditor.draft.edit().putBoolean(dev.ntweaks.Keys.CLOCK_WARP, on).apply()
 
     /** Turns depth on when it's off; not applicable or unavailable stays as it is, unless only the overlap stood in the way. */
     fun on() {
         val v = vm?.get() ?: return
-        warpOffByDepth = false
         val s = state(v)
         when (s?.javaClass?.simpleName) {
             "DepthOff" -> toggle.invoke(v)
