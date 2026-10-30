@@ -19,8 +19,14 @@ object ClockSettings {
         listOf("clock_", "date_", "depth_", "hide_widgets", "glass_version", "preview_shift").any(it::startsWith)
     }
 
-    fun faceId(faceJson: String?): String? =
-        faceJson?.let { Regex("\"clockId\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) }
+    private val CLOCK_ID = Regex("\"clockId\"\\s*:\\s*\"([^\"]*)\"")
+    @Volatile private var lastFace: Pair<String, String?>? = null // asked on every layout of the lock screen
+
+    fun faceId(faceJson: String?): String? {
+        faceJson ?: return null
+        lastFace?.takeIf { it.first == faceJson }?.let { return it.second }
+        return CLOCK_ID.find(faceJson)?.groupValues?.get(1).also { lastFace = faceJson to it }
+    }
 
     /** The custom clock's mode, or null when another face is in use. */
     fun mode(expand: Int, faceJson: String?): Mode? = modeFor(expand, faceId(faceJson))

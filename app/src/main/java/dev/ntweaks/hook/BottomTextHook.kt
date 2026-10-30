@@ -110,10 +110,11 @@ object BottomTextHook {
         }
 
         // Nothing re-applies its text appearance on every message; record it, then lay ours over it.
-        val fonts by lazy { FontLoader(m, views.first().context) }
+        var loader: FontLoader? = null
         m.hook(v.getDeclaredMethod("setNextIndication")).intercept { chain ->
             val r = chain.proceed()
             val view = chain.thisObject as TextView
+            val fonts = loader ?: FontLoader(m, view.context).also { loader = it }
             val now = Base(view.textSize, view.typeface, view.isAllCaps)
             if (now != ours[view]) base[view] = now // still ours means Nothing didn't reset it this time
             style(view, prefs, fonts)
@@ -142,12 +143,15 @@ object BottomTextHook {
 
         val ownerUpdate = c.getDeclaredMethod("updateLockScreenOwnerInfo").apply { isAccessible = true }
         val batteryUpdate = c.getDeclaredMethod("updateLockScreenBatteryMsg", Boolean::class.javaPrimitiveType).apply { isAccessible = true }
-        val entryUpdate = c.getDeclaredMethod("updateDeviceEntryIndication", Boolean::class.javaPrimitiveType)
+        val entryUpdate = c.getDeclaredMethod("updateDeviceEntryIndication", Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        // Remote prefs call back on a binder thread; the views and their maps belong to the main one.
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key !in Keys.BOTTOM_KEYS) return@OnSharedPreferenceChangeListener
-            views.toList().forEach { tv -> tv.post { stock[tv]?.let(tv::setTextColor); style(tv, prefs, fonts) } }
-            val o = ctrl.get() ?: return@OnSharedPreferenceChangeListener
-            views.firstOrNull()?.post {
+            main.post {
+                val fonts = views.firstOrNull()?.let { loader ?: FontLoader(m, it.context).also { f -> loader = f } }
+                views.toList().forEach { tv -> runCatching { stock[tv]?.let(tv::setTextColor); fonts?.let { style(tv, prefs, it) } } }
+                val o = ctrl.get() ?: return@post
                 runCatching { ownerUpdate.invoke(o); batteryUpdate.invoke(o, false); entryUpdate.invoke(o, false) }
             }
         }.also(prefs::registerOnSharedPreferenceChangeListener)

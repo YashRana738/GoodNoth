@@ -61,7 +61,7 @@ class ModuleMain : XposedModule() {
             else -> return
         } + debugFeatures(cl)
 
-        hookAppCreate()
+        runCatching { hookAppCreate() }.onFailure { log(android.util.Log.ERROR, Keys.TAG, "app create hook failed", it) }
         install(features)
     }
 

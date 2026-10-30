@@ -34,13 +34,15 @@ object StatusBarClock {
         m.hook(getSmallTime).intercept { chain ->
             val stock = chain.proceed()
             val view = chain.thisObject as TextView
-            if (live.add(view)) syncSeconds(view)
+            live.add(view)
+            runCatching { syncSeconds(view) } // the tuner resets it when the view reattaches
             ClockPattern.format(pattern(), Date(), view.textLocale) ?: stock
         }
 
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
         listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key != Keys.SB_CLOCK_PATTERN) return@OnSharedPreferenceChangeListener
-            live.toList().forEach { v -> v.post { syncSeconds(v); updateClock.invoke(v) } }
+            main.post { live.toList().forEach { v -> runCatching { syncSeconds(v); updateClock.invoke(v) } } }
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
 }

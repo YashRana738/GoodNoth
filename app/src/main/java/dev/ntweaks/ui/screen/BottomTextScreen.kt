@@ -335,11 +335,14 @@ private fun FontDialog(show: Boolean, current: FontSpec?, onDismiss: () -> Unit,
     val scope = rememberCoroutineScope()
     var specs by remember { mutableStateOf<List<FontSpec>>(emptyList()) }
     LaunchedEffect(show) {
-        if (show) specs = withContext(Dispatchers.IO) { FontImport.BUNDLED + FontImport.nothing() + FontImport.imported() + FontImport.phone() }
+        if (show) specs = withContext(Dispatchers.IO) {
+            FontImport.BUNDLED + FontImport.nothing() + runCatching { FontImport.imported() }.getOrDefault(emptyList()) + FontImport.phone()
+        }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.launch { withContext(Dispatchers.IO) { FontImport.import(ctx, uri) }?.let(pick) }
+        // A provider that won't open the file, or the module service gone, mustn't crash the app.
+        scope.launch { withContext(Dispatchers.IO) { runCatching { FontImport.import(ctx, uri) }.getOrNull() }?.let(pick) }
     }
     WindowDialog(show = show, title = stringResource(R.string.bottom_font), onDismissRequest = onDismiss) {
         LazyColumn(Modifier.heightIn(max = 420.dp)) {

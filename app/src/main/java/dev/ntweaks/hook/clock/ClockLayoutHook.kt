@@ -162,7 +162,7 @@ object ClockLayoutHook {
     private fun box(v: View, mode: Mode): Frame? {
         val root = v.rootView
         density = v.resources.displayMetrics.density
-        val sliceId = v.resources.getIdentifier("keyguard_slice_view", "id", v.context.packageName)
+        val sliceId = sliceIds.getOrPut(v.context.packageName) { v.resources.getIdentifier("keyguard_slice_view", "id", v.context.packageName) }
         val slice = root.findViewById<View>(sliceId)?.takeIf { it.isLaidOut } ?: return null
         val top = (resting(slice)[1] + slice.height).toFloat()
         return Frame(0f, top, root.width.toFloat(), ClockBox.bottom(mode, top, density, root.height, fodTop()))
@@ -170,10 +170,14 @@ object ClockLayoutHook {
 
     /** The fingerprint icon's top on screen (`config_udfps_sensor_props` is x, y, radius), or null without one. */
     // ponytail: in the panel's native pixels; scale by the display mode if a lower resolution is ever used
-    fun fodTop(): Float? = runCatching {
-        val res = android.content.res.Resources.getSystem()
-        res.getIntArray(res.getIdentifier("config_udfps_sensor_props", "array", "android")).takeIf { it.size >= 3 }?.let { (it[1] - it[2]).toFloat() }
-    }.getOrNull()
+    fun fodTop(): Float? = fod
+
+    private val fod by lazy {
+        runCatching {
+            val res = android.content.res.Resources.getSystem()
+            res.getIntArray(res.getIdentifier("config_udfps_sensor_props", "array", "android")).takeIf { it.size >= 3 }?.let { (it[1] - it[2]).toFloat() }
+        }.getOrNull()
+    }
 
     /** The lock screen clock eases to a new mode's frame (Done in the editor) instead of jumping. */
     private fun follow(mode: Mode, f: Frame): Frame {
@@ -232,7 +236,11 @@ object ClockLayoutHook {
 
     /** Both lock screen slots: with notifications showing, the face sits in lockscreen_clock_view, not _large. */
     private fun isLockClock(v: View) = v.id != View.NO_ID &&
-        runCatching { v.resources.getResourceEntryName(v.id) in SLOTS }.getOrDefault(false)
+        lockIds.getOrPut(v.id) { runCatching { v.resources.getResourceEntryName(v.id) in SLOTS }.getOrDefault(false) }
+
+    // Both asked on every measure and layout of both clock slots; the lookups by name are slow.
+    private val lockIds = HashMap<Int, Boolean>()
+    private val sliceIds = HashMap<String, Int>()
 
     private val SLOTS = setOf("lockscreen_clock_view_large", "lockscreen_clock_view")
     private const val GAP_DP = 12

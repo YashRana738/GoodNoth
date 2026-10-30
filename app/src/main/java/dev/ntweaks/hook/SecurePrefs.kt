@@ -6,6 +6,8 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
+import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.FlatJson
 
@@ -15,8 +17,8 @@ import dev.ntweaks.clock.FlatJson
  * Empty until the process has an Application; listeners hear every changed key.
  */
 class SecurePrefs : SharedPreferences {
-    private var map: Map<String, Any> = emptyMap()
-    private var started = false
+    @Volatile private var map: Map<String, Any> = emptyMap()
+    @Volatile private var started = false
     private val listeners = mutableSetOf<SharedPreferences.OnSharedPreferenceChangeListener>()
 
     private fun all(): Map<String, Any> {
@@ -24,19 +26,27 @@ class SecurePrefs : SharedPreferences {
         return map
     }
 
+    // The slice's binder thread and the main thread both read first at SystemUI start: one observer, no empty read.
+    @Synchronized
     private fun start() {
+        if (started) return
         val ctx = runCatching {
             Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as Context?
         }.getOrNull() ?: return
-        started = true
         val resolver = ctx.contentResolver
         map = read(ctx)
+        started = true
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 val old = map
                 map = read(ctx)
                 val changed = (old.keys + map.keys).filter { old[it] != map[it] }
-                changed.forEach { k -> listeners.toList().forEach { it.onSharedPreferenceChanged(this@SecurePrefs, k) } }
+                // On SystemUI's main looper, outside any hook: a throw here would take SystemUI down.
+                changed.forEach { k ->
+                    listeners.toList().forEach {
+                        runCatching { it.onSharedPreferenceChanged(this@SecurePrefs, k) }.onFailure { e -> Log.e(Keys.TAG, "clock settings listener", e) }
+                    }
+                }
             }
         }
         listOf(ClockSettings.CLOCK, ClockSettings.EXPAND, ClockSettings.FACE).forEach {

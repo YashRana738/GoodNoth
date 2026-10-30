@@ -46,14 +46,17 @@ object DateHook {
         val setText = TextView::class.java.getDeclaredMethod(
             "setText", CharSequence::class.java, TextView.BufferType::class.java, Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType,
         ).apply { isAccessible = true }
+        // Every TextView in SystemUI, some built off the main thread (notification rows): the date is only on it, and
+        // the WeakHashMap isn't safe to touch from elsewhere.
         m.hook(setText).intercept { chain ->
             val result = chain.proceed()
             val tv = chain.thisObject as TextView
-            if (isDate(tv)) style(m, tv, prefs)
+            if (Looper.myLooper() === Looper.getMainLooper() && isDate(tv)) style(m, tv, prefs)
             result
         }
         m.hook(TextView::class.java.getMethod("setTextColor", Int::class.javaPrimitiveType)).intercept { chain ->
             val tv = chain.thisObject as TextView
+            if (Looper.myLooper() !== Looper.getMainLooper()) return@intercept chain.proceed()
             val o = views[tv] ?: return@intercept chain.proceed()
             o.color = chain.getArg(0) as Int
             chain.proceed(arrayOf(color(tv.context, o.color ?: Color.WHITE, settings(prefs))))
@@ -64,7 +67,7 @@ object DateHook {
             if (key !in Keys.DATE_KEYS && !Keys.isClock(key) && key != ClockSettings.EXPAND && key != ClockSettings.FACE) return@OnSharedPreferenceChangeListener
             main.post {
                 runCatching { attached.invoke(null)?.let { p -> synchronized(p) { update.invoke(p) } } } // new text → rebind
-                views.keys.toList().forEach { style(m, it, prefs) } // same text: restyle in place
+                views.keys.toList().forEach { runCatching { style(m, it, prefs) } } // same text: restyle in place
             }
         }.also(prefs::registerOnSharedPreferenceChangeListener)
     }
@@ -75,13 +78,20 @@ object DateHook {
     /** The date TextView: inside keyguard_slice_view > row, showing the text we last formatted. */
     private fun isDate(tv: TextView): Boolean {
         if (views.containsKey(tv)) return true
+        val date = lastDate ?: return false
+        if (tv.text?.length != date.length || tv.text.toString() != date) return false // cheap before the id lookups
         val row = tv.parent as? View ?: return false
         val slice = row.parent as? View ?: return false
         val res = tv.resources
-        return row.id != View.NO_ID && row.id == res.getIdentifier("row", "id", "com.android.systemui") &&
-            slice.id == res.getIdentifier("keyguard_slice_view", "id", "com.android.systemui") &&
-            tv.text?.toString() == lastDate
+        if (rowId == 0) {
+            rowId = res.getIdentifier("row", "id", "com.android.systemui")
+            sliceId = res.getIdentifier("keyguard_slice_view", "id", "com.android.systemui")
+        }
+        return row.id != View.NO_ID && row.id == rowId && slice.id == sliceId
     }
+
+    private var rowId = 0
+    private var sliceId = 0
 
     private fun style(m: XposedModule, tv: TextView, prefs: SharedPreferences) {
         val o = views.getOrPut(tv) {
