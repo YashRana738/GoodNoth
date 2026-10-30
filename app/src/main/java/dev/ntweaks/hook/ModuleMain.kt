@@ -37,7 +37,7 @@ class ModuleMain : XposedModule() {
         val prefs = getRemotePreferences(Keys.PREFS_GROUP)
         val features = when (pkg) {
             "com.android.systemui" -> {
-                // The lock screen clock is set in Nothing's editor (Secure); the status bar and shortcuts stay in the app.
+                // The lock screen clock is set in Nothing's editor (Secure); the status bar and bottom text stay in the app.
                 val clock = SecurePrefs()
                 listOf(
                     Feature(Keys.F_SB_CLOCK) { StatusBarClock.install(this, cl, prefs) },
@@ -45,7 +45,6 @@ class ModuleMain : XposedModule() {
                     Feature(Keys.F_WIDGET_AREA) { WidgetAreaHook.install(this, cl, clock) },
                     Feature(Keys.F_NOTIF_TOP) { ClockLayoutHook.installSystemUi(this, cl, clock) },
                     Feature(Keys.F_DATE) { DateHook.install(this, cl, clock) },
-                    Feature(Keys.F_SHORTCUTS) { ShortcutsHook.install(this, cl, prefs) },
                     Feature(Keys.F_BOTTOM_TEXT) { BottomTextHook.install(this, cl, prefs) },
                 ) + clockFeatures(clock) { ClockEnvLocator.systemUi(cl) }
             }

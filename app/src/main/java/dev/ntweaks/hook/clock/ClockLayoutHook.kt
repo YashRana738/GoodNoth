@@ -150,7 +150,7 @@ object ClockLayoutHook {
         rooms[v] = room
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
         // Only the slot that shows feeds the notifications: Nothing keeps both clock slots laid out.
-        val feeds = v.isShown
+        val feeds = feeds(v)
         if (feeds) { awakeBottom = awake.b; stackBottom = awake.b; aodEase = 0f }
         val style = ClockStyle.read(prefs.all)
         val doze = FaceDrawHook.doze(v)
@@ -213,7 +213,7 @@ object ClockLayoutHook {
         if (line != lastPlaced) { lastPlaced = line; android.util.Log.d(Keys.TAG, line) }
         // Let the clock draw outside its slot.
         generateSequence(parent as? ViewGroup) { it.parent as? ViewGroup }.take(4).forEach { it.clipChildren = false; it.clipToPadding = false }
-        if (!v.isShown) return // the hidden slot mustn't move the notifications
+        if (!feeds(v)) return // the hidden slot mustn't move the notifications
         clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
         val box = box(v, mode) ?: return
         // Small: the widgets sit under the box, or under an AOD clock taller than it: they ride its frame, bounce and all.
@@ -238,6 +238,18 @@ object ClockLayoutHook {
         }
         return intArrayOf(x, y)
     }
+
+    /**
+     * Whether lock screen clock [v] places the notifications and widgets. While Nothing crossfades its two slots both
+     * show; only the more visible one does, or they flickered between the two slots' bottoms.
+     */
+    private fun feeds(v: View): Boolean {
+        if (!v.isShown) return false
+        val mine = alpha(v)
+        return FaceCreateHook.liveViews.none { o -> o !== v && o.isShown && isLockClock(o) && alpha(o) > mine }
+    }
+
+    private fun alpha(v: View): Float = generateSequence(v) { it.parent as? View }.fold(1f) { a, p -> a * p.alpha }
 
     /** Both lock screen slots: with notifications showing, the face sits in lockscreen_clock_view, not _large. */
     private fun isLockClock(v: View) = v.id != View.NO_ID &&

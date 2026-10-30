@@ -61,9 +61,6 @@ object Keys {
     fun isClock(key: String?) = key in CLOCK_KEYS ||
         key?.split('@')?.let { it.size == 2 && it[0] in LAYOUT_KEYS && ClockSettings.Mode.entries.any { m -> m.key == it[1] } } == true
 
-    const val SHORTCUT_START = "shortcut_start" // affordance id | none; absent = unchanged
-    const val SHORTCUT_END = "shortcut_end"
-
     const val DATE_SHOW = "date_show"             // Boolean
     const val DATE_PATTERN = "date_pattern"       // SimpleDateFormat pattern, "" = stock
     const val DATE_CAPS = "date_caps"             // Boolean
@@ -96,6 +93,5 @@ object Keys {
     const val F_CLOCK_LAYOUT = "clock_layout"
     const val F_NOTIF_TOP = "notif_top"
     const val F_STOCK_EDITOR = "stock_editor"
-    const val F_SHORTCUTS = "shortcuts"
     const val F_DATE = "date"
 }

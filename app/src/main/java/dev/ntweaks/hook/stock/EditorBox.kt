@@ -275,7 +275,8 @@ object EditorBox {
             lastTop = top
             bottom = target(h, mode, top)
         }
-        val left = ClockLayoutHook.resting(h)[0].toFloat()
+        // Where the clock is laid out from (box() and editorTarget), so outline and touches line up with it.
+        val left = ClockLayoutHook.resting(clock()?.parent as? View ?: h)[0].toFloat()
         return mode to Frame(left, top, left + h.width, bottom)
     }
 
@@ -300,6 +301,9 @@ object EditorBox {
         val mid = at[0] + d.width / 2f
         return row.copy(l = maxOf(row.l, mid - half), r = minOf(row.r, mid + half))
     }
+
+    /** Whether [v] is inside the editor's preview (not one of Customisation's cards). */
+    fun inEditor(v: View): Boolean = host?.get()?.let { h -> generateSequence<Any>(v) { (it as? View)?.parent }.any { it === h } } == true
 
     /** The custom clock's view in the editor preview. */
     fun clock(): View? = host?.get()?.let { h ->
