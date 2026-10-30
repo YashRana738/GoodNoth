@@ -230,7 +230,13 @@ object FaceDrawHook {
                     st.reported = linear
                     st.doze = linear
                     st.lastAmountMs = SystemClock.uptimeMillis()
-                    if (kotlin.math.abs(linear - st.displayDoze) <= 0.22f) {
+                    // A hidden slot (Nothing keeps two) has nothing to smooth: it must already be on AOD when a
+                    // notification on AOD moves the face into it.
+                    if (!v.isShown) {
+                        st.displayDoze = linear
+                        st.lastDozeMs = SystemClock.uptimeMillis()
+                        st.motion.jump(if (linear >= 0.5f) 1f else 0f)
+                    } else if (kotlin.math.abs(linear - st.displayDoze) <= 0.22f) {
                         st.displayDoze = linear
                         st.lastDozeMs = SystemClock.uptimeMillis()
                     }
