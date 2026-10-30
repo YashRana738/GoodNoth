@@ -388,13 +388,14 @@ object EditorBox {
         vto.addOnGlobalLayoutListener(onLayout)
     }
 
-    /** The preview's widgets [gapDp] under its clock [v] at [f] while Small, as on the lock screen, but never below where Nothing put them. */
+    /** The preview's widgets [gapDp] under its clock [v] at [f] while Small, as on the lock screen: never below where the biggest clock ends. */
     fun widgetsUnder(v: View, mode: Mode, f: Frame, gapDp: Int) {
         val h = host?.get() ?: return
         if (v !== clock()) return
         val area = area(h)?.takeIf { it.isLaidOut } ?: return
         val stock = ClockLayoutHook.resting(area)[1] + nothingTop(area)
-        val dy = if (mode == Mode.SMALL && !aodPreview) minOf(0f, f.b + gapDp * h.resources.displayMetrics.density - stock) else 0f
+        val lowest = box(v)?.second?.b ?: return
+        val dy = if (mode == Mode.SMALL && !aodPreview) minOf(f.b + gapDp * h.resources.displayMetrics.density, lowest) - stock else 0f
         shiftWidgets(h, dy)
     }
 

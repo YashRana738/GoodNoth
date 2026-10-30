@@ -224,8 +224,8 @@ object ClockLayoutHook {
         if (!feeds(v)) return // the hidden slot mustn't move the notifications
         clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
         val box = box(v, mode) ?: return
-        // Small: the widgets ride the clock's bottom, bounce and all, however small it's set, but never below Nothing's spot.
-        widgetTop = minOf(f.b + ClockBox.widgetGap(prefs.all) * density, box.b)
+        // Small: the widgets ride the clock's bottom, bounce and all, never below where the biggest clock ends.
+        widgetTop = minOf(f.b + ClockBox.widgetGap(prefs.all) * density, box.b + ClockBox.offset(prefs.all).y * density)
         smallShift = widgetTop - box.t - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
     }
 
