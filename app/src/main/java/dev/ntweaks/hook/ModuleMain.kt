@@ -46,6 +46,7 @@ class ModuleMain : XposedModule() {
                     Feature(Keys.F_NOTIF_TOP) { ClockLayoutHook.installSystemUi(this, cl, clock) },
                     Feature(Keys.F_DATE) { DateHook.install(this, cl, clock) },
                     Feature(Keys.F_SHORTCUTS) { ShortcutsHook.install(this, cl, prefs) },
+                    Feature(Keys.F_BOTTOM_TEXT) { BottomTextHook.install(this, cl, prefs) },
                 ) + clockFeatures(clock) { ClockEnvLocator.systemUi(cl) }
             }
             "com.nothing.wallpaper" -> listOf(

@@ -14,12 +14,14 @@ import androidx.compose.ui.unit.sp
 import dev.ntweaks.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
-fun LockScreenScreen(module: ModuleState) {
+fun LockScreenScreen(module: ModuleState, open: (Page) -> Unit) {
     val ctx = LocalContext.current
     val active = module.service != null
     ListPage(stringResource(R.string.tab_lock)) {
@@ -49,6 +51,18 @@ fun LockScreenScreen(module: ModuleState) {
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+            }
+        }
+        item { SmallTitle(stringResource(R.string.lock_more), modifier = Modifier.padding(top = 12.dp)) }
+        item {
+            Card {
+                ArrowPreference(
+                    modifier = Modifier.focusRing(),
+                    title = stringResource(R.string.bottom_text),
+                    summary = stringResource(R.string.bottom_text_summary),
+                    enabled = active,
+                    onClick = { open(Page.BOTTOM_TEXT) },
+                )
             }
         }
     }
