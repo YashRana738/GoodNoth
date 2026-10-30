@@ -12,21 +12,28 @@ fun runAll(features: List<Feature>, log: (String, Throwable) -> Unit): List<Stri
         runCatching { f.install() }.exceptionOrNull()?.let { log(f.id, it); f.id }
     }
 
-/** The switches on the app's Features page; off skips their hooks from the next start of SystemUI and Nothing Wallpaper. */
-enum class Toggle(val key: String, val ids: Set<String>) {
+/**
+ * The app's feature switches, each shown on the page of what it changes. Off, or under a parent that's off, skips
+ * its hooks from the next start of SystemUI and Nothing Wallpaper.
+ */
+enum class Toggle(val key: String, val parent: Toggle?, val ids: Set<String>) {
+    LOCK("on_lock", null, emptySet()),
     // The widget area and notification placement follow the custom clock's mode, so they go with it.
-    CLOCK("on_clock", setOf(
+    CLOCK("on_clock", LOCK, setOf(
         Keys.F_CLOCK_LIST, Keys.F_CLOCK_CREATE, Keys.F_CLOCK_DRAW, Keys.F_CLOCK_LAYOUT, Keys.F_CLOCK_DEPTH,
         Keys.F_CLOCK_WALLPAPER, Keys.F_STOCK_EDITOR, Keys.F_WIDGET_AREA, Keys.F_NOTIF_TOP,
     )),
-    AOD_GLIDE("on_aod_glide", setOf(Keys.F_AOD_GLIDE)),
-    DATE("on_date", setOf(Keys.F_DATE)),
-    BOTTOM_TEXT("on_bottom_text", setOf(Keys.F_BOTTOM_TEXT)),
-    SB_CLOCK("on_sb_clock", setOf(Keys.F_SB_CLOCK));
+    AOD_GLIDE("on_aod_glide", CLOCK, setOf(Keys.F_AOD_GLIDE)),
+    DATE("on_date", CLOCK, setOf(Keys.F_DATE)),
+    BOTTOM_TEXT("on_bottom_text", LOCK, setOf(Keys.F_BOTTOM_TEXT)),
+    SB_CLOCK("on_sb_clock", null, setOf(Keys.F_SB_CLOCK));
 
-    fun on(prefs: SharedPreferences) = prefs.getBoolean(key, true)
+    /** On by its own switch and every parent's, as [stored] says. */
+    fun on(stored: (Toggle) -> Boolean): Boolean = stored(this) && parent?.on(stored) != false
 
     companion object {
-        fun offIds(prefs: SharedPreferences) = entries.filterNot { it.on(prefs) }.flatMapTo(mutableSetOf()) { it.ids }
+        fun stored(prefs: SharedPreferences): (Toggle) -> Boolean = { prefs.getBoolean(it.key, true) }
+
+        fun offIds(stored: (Toggle) -> Boolean) = entries.filterNot { it.on(stored) }.flatMapTo(mutableSetOf()) { it.ids }
     }
 }

@@ -18,7 +18,7 @@ class Actions(private val app: Context) {
     suspend fun restartSystemUi() = root("killall com.android.systemui")
 
     // A kill, not a force-stop: force-stopping Nothing Wallpaper drops the live wallpaper.
-    suspend fun restartHooked() = root("killall com.android.systemui com.nothing.wallpaper")
+    suspend fun restartHooked() = root("killall com.android.systemui && (killall com.nothing.wallpaper || true)")
 
     suspend fun applyQsColumns(): Root.Result {
         // The shell only fabricates int-like types (0x10..0x1f) and strings; dimens need an overlay APK.
@@ -52,6 +52,14 @@ class Actions(private val app: Context) {
         if (root("settings put secure ${ClockSettings.CLOCK} '{}'").code != 0) return
         prefs.edit().apply { ClockSettings.staleKeys(prefs.all.keys).forEach(::remove) }.apply()
     }
+
+    /**
+     * The lock screen clock back to its defaults, date and expanded area included. Nothing Wallpaper restarts so an
+     * editor left open can't save its old draft over them.
+     */
+    suspend fun resetClock() = root(
+        "settings put secure ${ClockSettings.CLOCK} '{}' && settings put secure ${ClockSettings.EXPAND} 0 && (killall com.nothing.wallpaper || true)",
+    )
 
     private companion object {
         const val TEST_OVERLAY = "dev.ntweaks.overlay.test"

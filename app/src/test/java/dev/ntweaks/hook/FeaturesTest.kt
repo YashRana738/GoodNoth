@@ -23,4 +23,13 @@ class FeaturesTest {
         val all = dev.ntweaks.Keys::class.java.declaredFields.filter { it.name.startsWith("F_") }.map { it.get(null) as String }
         assertEquals(all.toSet() - internal, ids.toSet())
     }
+
+    @Test
+    fun aParentTurnsItsChildrenOff() {
+        val lockOff = Toggle.offIds { it != Toggle.LOCK }
+        assertEquals(Toggle.entries.filter { it != Toggle.SB_CLOCK }.flatMap { it.ids }.toSet(), lockOff)
+        val clockOff = Toggle.offIds { it != Toggle.CLOCK }
+        assertEquals((Toggle.CLOCK.ids + Toggle.AOD_GLIDE.ids + Toggle.DATE.ids), clockOff)
+        assertEquals(emptySet<String>(), Toggle.offIds { true })
+    }
 }

@@ -60,7 +60,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** Pages that open over the tabs. */
-enum class Page { FEATURES, FEATURE_STATUS, ABOUT, BOTTOM_TEXT }
+enum class Page { CLOCK, FEATURE_STATUS, ABOUT, BOTTOM_TEXT }
 
 /**
  * Keeps horizontal drags on sliders off Miuix's cross-axis tab swipe, which reads every touch before the page does.

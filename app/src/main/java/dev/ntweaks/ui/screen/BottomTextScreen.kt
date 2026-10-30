@@ -1,6 +1,8 @@
 package dev.ntweaks.ui.screen
 
 import top.yukonga.miuix.kmp.icon.extended.Refresh
+import dev.ntweaks.hook.Toggle
+import dev.ntweaks.ui.Actions
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Icon
@@ -83,7 +85,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** The lock screen and AOD bottom text: what it says and how it looks. BottomTextHook reads every change live. */
 @Composable
-fun BottomTextScreen(module: ModuleState, onBack: () -> Unit) {
+fun BottomTextScreen(module: ModuleState, actions: Actions, onBack: () -> Unit) {
     val prefs = remember(module.service) { module.service?.getRemotePreferences(Keys.PREFS_GROUP) }
     var resetting by remember { mutableStateOf(false) }
     var epoch by remember { mutableIntStateOf(0) } // re-reads every setting from prefs after a reset
@@ -101,7 +103,9 @@ fun BottomTextScreen(module: ModuleState, onBack: () -> Unit) {
             item { Text(stringResource(R.string.status_inactive_detail), color = colorScheme.error, modifier = Modifier.padding(12.dp)) }
             return@ListPage
         }
-        item { key(epoch) { Column { BottomTextContent(prefs) } } }
+        item { MasterSwitch(Toggle.BOTTOM_TEXT, stringResource(R.string.toggle_bottom_text), stringResource(R.string.toggle_bottom_text_summary)) }
+        item { RestartToApply(actions) }
+        if (ToggleStore.on(Toggle.BOTTOM_TEXT)) item { key(epoch) { Column { BottomTextContent(prefs) } } }
     }
     WindowDialog(
         show = resetting,

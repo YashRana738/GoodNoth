@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ntweaks.Keys
 import dev.ntweaks.R
+import dev.ntweaks.hook.Toggle
 import dev.ntweaks.ui.Actions
 import dev.ntweaks.ui.suError
 import kotlinx.coroutines.launch
@@ -50,6 +51,7 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
         item { SmallTitle(stringResource(R.string.status_bar)) }
         item {
             Card {
+                ToggleSwitch(Toggle.SB_CLOCK, stringResource(R.string.toggle_sb_clock), stringResource(R.string.toggle_sb_clock_summary))
                 ArrowPreference(
                     modifier = Modifier.focusRing(),
                     title = stringResource(R.string.sb_clock_pattern),
@@ -58,11 +60,12 @@ fun SystemScreen(module: ModuleState, actions: Actions) {
                         pattern.isEmpty() -> stringResource(R.string.stock)
                         else -> pattern
                     },
-                    enabled = prefs != null,
+                    enabled = prefs != null && ToggleStore.on(Toggle.SB_CLOCK),
                     onClick = { editing = true },
                 )
             }
         }
+        item { RestartToApply(actions) }
         item { SmallTitle(stringResource(R.string.quick_settings)) }
         item {
             Card {

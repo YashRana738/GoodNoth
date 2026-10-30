@@ -30,14 +30,14 @@ class ModuleMain : XposedModule() {
     private lateinit var pkg: String
     private var app: Application? = null
     private val failed = mutableListOf<String>()
-    private var off = emptySet<String>() // switched off on the app's Features page
+    private var off = emptySet<String>() // switched off in the app
 
     override fun onPackageLoaded(param: PackageLoadedParam) {
         if (!param.isFirstPackage) return
         pkg = param.packageName
         val cl = param.defaultClassLoader
         val prefs = getRemotePreferences(Keys.PREFS_GROUP)
-        off = Toggle.offIds(prefs)
+        off = Toggle.offIds(Toggle.stored(prefs))
         val features = when (pkg) {
             "com.android.systemui" -> {
                 // The lock screen clock is set in Nothing's editor (Secure); the status bar and bottom text stay in the app.
@@ -79,7 +79,7 @@ class ModuleMain : XposedModule() {
     private fun install(all: List<Feature>) {
         val features = all.filter { it.id !in off }
         val ids = runAll(features) { id, t -> log(Log.ERROR, Keys.TAG, "feature $id failed", t) }
-        log(Log.INFO, Keys.TAG, "$pkg: ${features.size - ids.size}/${features.size} features, failed=$ids, off=${all.size - features.size}")
+        log(Log.INFO, Keys.TAG, "$pkg: ${features.size - ids.size}/${features.size} features, failed=$ids, off=${all.filter { it.id in off }.map { it.id }}")
         if (ids.isNotEmpty()) fail(ids)
     }
 

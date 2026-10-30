@@ -45,7 +45,8 @@ import dev.ntweaks.ui.component.Tab
 import dev.ntweaks.ui.component.rememberBlurBackdrop
 import dev.ntweaks.ui.screen.AboutScreen
 import dev.ntweaks.ui.screen.FeatureStatusScreen
-import dev.ntweaks.ui.screen.FeaturesScreen
+import dev.ntweaks.ui.screen.ClockScreen
+import dev.ntweaks.ui.screen.ToggleStore
 import dev.ntweaks.ui.screen.FrameworkInfo
 import dev.ntweaks.ui.screen.HomeScreen
 import dev.ntweaks.ui.screen.LocalBlur
@@ -125,7 +126,9 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
         update { it.copy(root = root) }
     }
     LaunchedEffect(module.service) {
-        module.service?.getRemotePreferences(Keys.PREFS_GROUP)?.let { actions.resetClockOnce(it) }
+        val prefs = module.service?.getRemotePreferences(Keys.PREFS_GROUP)
+        ToggleStore.bind(prefs)
+        prefs?.let { actions.resetClockOnce(it) }
     }
     AppTheme(appearance) {
         val pager = rememberPagerState { Tab.entries.size }
@@ -172,7 +175,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                         ) { i ->
                             when (Tab.entries[i]) {
                                 Tab.HOME -> HomeScreen(module, actions) { page = it }
-                                Tab.LOCK -> LockScreenScreen(module) { page = it }
+                                Tab.LOCK -> LockScreenScreen(module, actions) { page = it }
                                 Tab.SYSTEM -> SystemScreen(module, actions)
                                 Tab.SETTINGS -> SettingsScreen { page = it }
                             }
@@ -212,10 +215,10 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                             .background(surface),
                     ) {
                         when (shown) {
-                            Page.FEATURES -> FeaturesScreen(module, actions) { page = null }
+                            Page.CLOCK -> ClockScreen(module, actions) { page = null }
                             Page.FEATURE_STATUS -> FeatureStatusScreen { page = null }
                             Page.ABOUT -> AboutScreen { page = null }
-                            Page.BOTTOM_TEXT -> BottomTextScreen(module) { page = null }
+                            Page.BOTTOM_TEXT -> BottomTextScreen(module, actions) { page = null }
                             null -> Unit
                         }
                     }
