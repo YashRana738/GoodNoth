@@ -45,7 +45,7 @@ object ClockBox {
         return Frame(box.l + dx, box.t + dy, box.r + dx, box.b + dy)
     }
 
-    /** Small: how far under the clock's bottom Nothing's widgets sit, in dp, never below where Nothing puts them. */
+    /** Small: how far under the clock's bottom Nothing's widgets sit, in dp. */
     fun widgetGap(all: Map<String, *>) = int(all, Keys.CLOCK_WIDGET_GAP, 0, OFFSET_MAX, WIDGET_GAP_DP)
 
     private fun int(all: Map<String, *>, k: String, lo: Int, hi: Int, def: Int) = (all[k] as? Number)?.toInt()?.coerceIn(lo, hi) ?: def

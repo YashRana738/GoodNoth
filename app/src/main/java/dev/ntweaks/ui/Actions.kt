@@ -69,7 +69,8 @@ class Actions(private val app: Context) {
      * clock's and the app's theme. SystemUI and Nothing Wallpaper restart without the hooks.
      */
     suspend fun resetAll(prefs: SharedPreferences): Root.Result {
-        prefs.edit().clear().putBoolean(TOGGLES_OFF_BY_DEFAULT, true).apply()
+        // Committed before SystemUI restarts, or it could start on the old switches.
+        withContext(Dispatchers.IO) { prefs.edit().clear().putBoolean(TOGGLES_OFF_BY_DEFAULT, true).commit() }
         AppearanceStore.set(app, Appearance())
         return root(
             "settings put secure ${ClockSettings.CLOCK} '{}' && settings put secure ${ClockSettings.EXPAND} 0; r=\$?; " +

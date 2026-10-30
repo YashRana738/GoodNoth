@@ -28,6 +28,7 @@ object ClockLayoutHook {
     private var awakeBottom = 0f
     private var stackBottom = 0f // where the notifications go under the clock: its awake bottom eased to its AOD one
     private var widgetTop = 0f // small: where Nothing's widgets go, under the clock
+    private var aodEase = 0f // how far the shown clock is eased toward AOD, without its bounce
     private var limit = 0f // dynamic: the lowest the notifications may reach, from SystemUI's last stack fit
     private var want = 0f // dynamic: the height the notifications want there, with nothing held back (animated)
     private var wantTarget = 0f
@@ -151,7 +152,7 @@ object ClockLayoutHook {
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
         // Only the slot that shows feeds the notifications: Nothing keeps both clock slots laid out.
         val feeds = feeds(v)
-        if (feeds) { awakeBottom = awake.b; stackBottom = awake.b }
+        if (feeds) { awakeBottom = awake.b; stackBottom = awake.b; aodEase = 0f }
         val style = ClockStyle.read(prefs.all)
         val doze = FaceDrawHook.doze(v)
         val q = FaceDrawHook.aodSize(v, style) // the clock's own transition, which may swing on after Nothing's doze
@@ -159,7 +160,7 @@ object ClockLayoutHook {
         val aodBox = box(v, Mode.AOD)?.let { moved(it, offset, ClockBox.read(prefs.all, Mode.AOD)) } ?: return mode to awake
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(prefs.all, Mode.AOD))
         // On AOD the notifications sit under the AOD clock, following it in without its bounce.
-        if (feeds) stackBottom = awake.b + (aodTarget.b - awake.b) * ClockStyle.sCurve(doze)
+        if (feeds) ClockStyle.sCurve(doze).let { e -> stackBottom = awake.b + (aodTarget.b - awake.b) * e; aodEase = e }
         return mode to style.aodFrame(awake, aodTarget, q, aodBox)
     }
 
@@ -224,8 +225,10 @@ object ClockLayoutHook {
         if (!feeds(v)) return // the hidden slot mustn't move the notifications
         clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
         val box = box(v, mode) ?: return
-        // Small: the widgets ride the clock's bottom, bounce and all, never below where the biggest clock ends.
-        widgetTop = minOf(f.b + ClockBox.widgetGap(prefs.all) * density, box.b + ClockBox.offset(prefs.all).y * density)
+        // Small: the widgets ride the clock's bottom, bounce and all, never below where the biggest clock ends; on AOD
+        // they clear an AOD clock taller than that.
+        val under = f.b + ClockBox.widgetGap(prefs.all) * density
+        widgetTop = minOf(under, maxOf(box.b + ClockBox.offset(prefs.all).y * density, f.b + (under - f.b) * aodEase))
         smallShift = widgetTop - box.t - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
     }
 
