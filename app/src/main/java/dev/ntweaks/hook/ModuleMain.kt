@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import dev.ntweaks.BuildConfig
 import dev.ntweaks.Keys
+import dev.ntweaks.hook.clock.AodShift
 import dev.ntweaks.hook.clock.ClockEnv
 import dev.ntweaks.hook.clock.ClockLayoutHook
 import dev.ntweaks.hook.clock.ClockEnvLocator
@@ -43,7 +44,7 @@ class ModuleMain : XposedModule() {
                     Feature(Keys.F_SB_CLOCK) { StatusBarClock.install(this, cl, prefs) },
                     Feature(Keys.F_CLOCK_DEPTH) { DepthMask.install(this, cl) },
                     Feature(Keys.F_WIDGET_AREA) { WidgetAreaHook.install(this, cl, clock) },
-                    Feature(Keys.F_NOTIF_TOP) { ClockLayoutHook.installSystemUi(this, cl, clock) },
+                    Feature(Keys.F_NOTIF_TOP) { ClockLayoutHook.installSystemUi(this, cl, clock); AodShift.install(this, cl) },
                     Feature(Keys.F_DATE) { DateHook.install(this, cl, clock) },
                     Feature(Keys.F_BOTTOM_TEXT) { BottomTextHook.install(this, cl, prefs) },
                 ) + clockFeatures(clock) { ClockEnvLocator.systemUi(cl) }
