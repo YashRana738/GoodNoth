@@ -60,6 +60,8 @@ class ClockStyleTest {
         assertEquals(1f, curve("size_bounce", weight = true).maxOrNull()!!, 0f) // a size bounce leaves the weight smooth
         org.junit.Assert.assertTrue(curve("weight_bounce", weight = true).maxOrNull()!! > 1.1f)
         org.junit.Assert.assertTrue(curve("both_bounce").minOrNull()!! < -0.05f) // winds back first
+        val wake = (0..100).map { style("both_bounce").aodMotion(it / 100f, weight = false, waking = true) }
+        org.junit.Assert.assertTrue(wake.minOrNull()!! >= 0f && wake.maxOrNull()!! > 1.1f) // waking grows at once, then overshoots
         // Elastic swings past and back more than once.
         val e = curve("elastic")
         val turns = (1 until e.size - 1).count { (e[it] - e[it - 1]) * (e[it + 1] - e[it]) < 0f }

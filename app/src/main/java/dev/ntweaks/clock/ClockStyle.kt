@@ -80,13 +80,14 @@ data class ClockStyle(
      * How far along a transition the size, or the [weight], is at [t] 0..1 of [aodMs]: 0 where it started, 1 where it
      * ends, and outside that for an overshoot (past the end) or a wind-up (back before the start). Each starts from
      * rest and lands on 1 exactly. Smooth is an S-curve; a bounce a spring with one clear overshoot; wind-up dips back
-     * first, then overshoots; elastic a looser spring that swings past and back a few times.
+     * first, then overshoots; elastic a looser spring that swings past and back a few times. Waking skips the wind-up:
+     * held at AOD size while the colour wakes, the clock then popped into place.
      */
-    fun aodMotion(t: Float, weight: Boolean): Float = when {
+    fun aodMotion(t: Float, weight: Boolean, waking: Boolean = false): Float = when {
         t <= 0f -> 0f
         t >= 1f -> 1f
         aodAnim == "elastic" -> spring(t, 0.3f)
-        aodAnim == "both_bounce" -> windUp(t)
+        aodAnim == "both_bounce" -> if (waking) spring(t, 0.45f) else windUp(t)
         aodAnim == (if (weight) "weight_bounce" else "size_bounce") -> spring(t, 0.45f)
         else -> sCurve(t)
     }

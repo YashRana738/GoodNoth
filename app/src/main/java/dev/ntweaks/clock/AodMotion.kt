@@ -29,7 +29,7 @@ class AodMotion {
 
     fun moving(now: Long, style: ClockStyle) = t(now, style) < 1f
 
-    fun size(now: Long, style: ClockStyle) = from + (to - from) * style.aodMotion(t(now, style), weight = false)
+    fun size(now: Long, style: ClockStyle) = from + (to - from) * style.aodMotion(t(now, style), weight = false, waking = to == 0f)
 
-    fun weight(now: Long, style: ClockStyle) = fromW + (to - fromW) * style.aodMotion(t(now, style), weight = true)
+    fun weight(now: Long, style: ClockStyle) = fromW + (to - fromW) * style.aodMotion(t(now, style), weight = true, waking = to == 0f)
 }
