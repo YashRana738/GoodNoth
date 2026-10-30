@@ -128,7 +128,7 @@ object ClockLayoutHook {
     fun content(v: View, h: Int) {
         if (full[v] == null || tallest[v] == h) return
         tallest[v] = h
-        v.post { v.requestLayout() }
+        v.requestLayout() // asked from onDraw: posted, the new heights drew squashed into the old frame for a frame
     }
 
     private fun pinWidgets(root: View) {

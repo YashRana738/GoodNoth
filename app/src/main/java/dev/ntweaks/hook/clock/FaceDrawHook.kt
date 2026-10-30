@@ -331,32 +331,40 @@ object FaceDrawHook {
         if (!st.detachWatched) {
             st.detachWatched = true
             v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(view: View) { onCheckTilt?.invoke(view) }
-                override fun onViewDetachedFromWindow(view: View) { onCheckTilt?.invoke(view) }
+                override fun onViewAttachedToWindow(view: View) { check(view) }
+                override fun onViewDetachedFromWindow(view: View) { check(view) }
             })
         }
         val vto = v.viewTreeObserver
         if (st.observer === vto) return
         st.observer = vto
         val ref = java.lang.ref.WeakReference(v)
-        vto.addOnWindowFocusChangeListener { ref.get()?.let { onCheckTilt?.invoke(it) } }
+        vto.addOnWindowFocusChangeListener { ref.get()?.let(::check) }
         vto.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val view = ref.get()
                 val state = view?.let { states[it] }
                 if (view == null || state?.observer !== vto) { if (vto.isAlive) vto.removeOnPreDrawListener(this); return true }
-                onCheckTilt?.invoke(view)
-                val screen = DepthMask.locate(view)
-                val movedOnScreen = screen[0] != state.drawnX || screen[1] != state.drawnY
-                val key = state.warpKey
-                val loc = origin(view)
-                val mask = DepthMask.maskKey(view) ?: Triple(0, 0, 0) // the editor pans the subject under a still clock
-                if (movedOnScreen || (key != null && (key.movedTo(loc[0], loc[1]) || mask != Triple(key.maskId, key.maskX, key.maskY)))) {
-                    view.invalidate()
-                }
+                check(view)
+                if (!view.isShown) return true // the hidden slot: nothing to redraw, and the mask lookups cost every frame
+                runCatching { moved(view, state) }
                 return true
             }
         })
+    }
+
+    /** Listeners run outside any hook: a throw there would take SystemUI down. */
+    private fun check(v: View) { runCatching { onCheckTilt?.invoke(v) } }
+
+    private fun moved(view: View, state: ViewState) {
+        val screen = DepthMask.locate(view)
+        val movedOnScreen = screen[0] != state.drawnX || screen[1] != state.drawnY
+        val key = state.warpKey
+        val loc = origin(view)
+        val mask = DepthMask.maskKey(view) ?: Triple(0, 0, 0) // the editor pans the subject under a still clock
+        if (movedOnScreen || (key != null && (key.movedTo(loc[0], loc[1]) || mask != Triple(key.maskId, key.maskX, key.maskY)))) {
+            view.invalidate()
+        }
     }
 
     /**
