@@ -369,13 +369,13 @@ object CustomSections {
             put(Keys.layout(Keys.CLOCK_DX, mode) to 0f, Keys.layout(Keys.CLOCK_DY, mode) to 0f,
                 Keys.layout(Keys.CLOCK_SCALE, mode) to 1f, Keys.layout(Keys.CLOCK_WIDTH, mode) to 1f)
         }, gapAbove(ctx))
-        section.addView(NtViews.header(ctx, "Padding"))
-        section.addView(NtViews.caption(ctx, "The room the clock keeps from the date above and the screen's sides, in every clock size. Top starts where Nothing's clocks do."))
-        section.addView(slider(ctx, "Top", ClockBox.PAD_TOP_MIN, ClockBox.PAD_MAX, 1, " dp", Keys.CLOCK_PAD_TOP) { ClockBox.padding(it).top })
-        section.addView(slider(ctx, "Left", 0, ClockBox.PAD_MAX, 1, " dp", Keys.CLOCK_PAD_LEFT) { ClockBox.padding(it).left })
-        section.addView(slider(ctx, "Right", 0, ClockBox.PAD_MAX, 1, " dp", Keys.CLOCK_PAD_RIGHT) { ClockBox.padding(it).right })
-        section.addView(NtViews.options(ctx, listOf("Reset padding"), perRow = 1) { _ ->
-            put(Keys.CLOCK_PAD_TOP to ClockBox.STOCK_TOP_DP, Keys.CLOCK_PAD_LEFT to 0, Keys.CLOCK_PAD_RIGHT to 0)
+        section.addView(NtViews.header(ctx, "Position"))
+        section.addView(NtViews.caption(ctx, "Moves the clock in every clock size without resizing it. From the date starts where Nothing's clocks do."))
+        section.addView(slider(ctx, "From the date", ClockBox.OFFSET_Y_MIN, ClockBox.OFFSET_MAX, 1, " dp", Keys.CLOCK_OFFSET_Y) { ClockBox.offset(it).y })
+        section.addView(slider(ctx, "Left or right", -ClockBox.OFFSET_X_MAX, ClockBox.OFFSET_X_MAX, 1, " dp", Keys.CLOCK_OFFSET_X) { ClockBox.offset(it).x })
+        section.addView(slider(ctx, "Widgets below the clock", 0, ClockBox.OFFSET_MAX, 1, " dp", Keys.CLOCK_WIDGET_GAP) { ClockBox.widgetGap(it) })
+        section.addView(NtViews.options(ctx, listOf("Reset position"), perRow = 1) { _ ->
+            put(Keys.CLOCK_OFFSET_Y to ClockBox.STOCK_TOP_DP, Keys.CLOCK_OFFSET_X to 0, Keys.CLOCK_WIDGET_GAP to ClockBox.WIDGET_GAP_DP)
         }, gapAbove(ctx))
         col.addView(section)
     }
@@ -456,9 +456,10 @@ object CustomSections {
             this.max = (max - min) / step
             onUserChange { p -> write(min + p * step) }
         }
+        val def = read(emptyMap<String, Any>())
         refreshers += {
             val v = read(draft.all)
-            title.text = "$label  $v$unit"
+            title.text = "$label  $v$unit  ($def$unit)"
             bar.progress = ((v - min) / step).coerceIn(0, (max - min) / step)
         }
         return LinearLayout(ctx).apply {

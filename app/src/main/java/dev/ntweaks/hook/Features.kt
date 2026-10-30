@@ -13,8 +13,8 @@ fun runAll(features: List<Feature>, log: (String, Throwable) -> Unit): List<Stri
     }
 
 /**
- * The app's feature switches, each shown on the page of what it changes. Off, or under a parent that's off, skips
- * its hooks from the next start of SystemUI and Nothing Wallpaper.
+ * The app's feature switches, each shown on the page of what it changes; all off until switched on. Off, or under a
+ * parent that's off, skips its hooks from the next start of SystemUI and Nothing Wallpaper.
  */
 enum class Toggle(val key: String, val parent: Toggle?, val ids: Set<String>) {
     LOCK("on_lock", null, emptySet()),
@@ -32,7 +32,7 @@ enum class Toggle(val key: String, val parent: Toggle?, val ids: Set<String>) {
     fun on(stored: (Toggle) -> Boolean): Boolean = stored(this) && parent?.on(stored) != false
 
     companion object {
-        fun stored(prefs: SharedPreferences): (Toggle) -> Boolean = { prefs.getBoolean(it.key, true) }
+        fun stored(prefs: SharedPreferences): (Toggle) -> Boolean = { prefs.getBoolean(it.key, false) }
 
         fun offIds(stored: (Toggle) -> Boolean) = entries.filterNot { it.on(stored) }.flatMapTo(mutableSetOf()) { it.ids }
     }

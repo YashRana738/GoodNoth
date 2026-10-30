@@ -98,10 +98,19 @@ class ClockBoxTest {
     }
 
     @Test
-    fun paddingInsetsTheBoxButNotItsBottom() {
-        val p = ClockBox.padding(mapOf(Keys.CLOCK_PAD_TOP to 10, Keys.CLOCK_PAD_LEFT to 20L, Keys.CLOCK_PAD_RIGHT to 500))
-        assertEquals(ClockBox.Padding(10, 20, ClockBox.PAD_MAX), p)
-        assertEquals(Frame(40f, 120f, 1080f - 128f, 400f), ClockBox.padded(Frame(0f, 100f, 1080f, 400f), p, 2f))
-        assertEquals(ClockBox.Padding(ClockBox.STOCK_TOP_DP, 0, 0), ClockBox.padding(emptyMap<String, Any>()))
+    fun anOffsetMovesTheBoxWithoutResizingIt() {
+        val o = ClockBox.offset(mapOf(Keys.CLOCK_OFFSET_Y to 10L, Keys.CLOCK_OFFSET_X to -500))
+        assertEquals(ClockBox.Offset(x = -ClockBox.OFFSET_X_MAX, y = 10), o)
+        val box = Frame(0f, 100f, 1080f, 400f)
+        val half = ClockBox.Layout(width = 0.5f) // 270 px of room each side
+        val moved = ClockBox.moved(box, o, 2f, half)
+        assertEquals(Frame(-200f, 120f, 880f, 420f), moved)
+        assertEquals(box.w, moved.w)
+        assertEquals(box.h, moved.h)
+        // A full-width clock has no room to move sideways; a far move stops at the screen's edge.
+        assertEquals(0f, ClockBox.moved(box, o, 2f, ClockBox.Layout()).l)
+        assertEquals(-270f, ClockBox.moved(box, ClockBox.Offset(x = -200), 2f, half).l)
+        assertEquals(ClockBox.Offset(0, ClockBox.STOCK_TOP_DP), ClockBox.offset(emptyMap<String, Any>()))
+        assertEquals(ClockBox.WIDGET_GAP_DP, ClockBox.widgetGap(emptyMap<String, Any>()))
     }
 }

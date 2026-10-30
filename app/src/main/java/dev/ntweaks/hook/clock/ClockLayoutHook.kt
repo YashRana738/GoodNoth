@@ -27,8 +27,7 @@ object ClockLayoutHook {
     private var clockBottom = 0f // the custom clock's awake bottom on screen, from the last time it was placed
     private var awakeBottom = 0f
     private var stackBottom = 0f // where the notifications go under the clock: its awake bottom eased to its AOD one
-    private var widgetTop = 0f // small: where Nothing's widgets go, under the box or the AOD clock when that's lower
-    private var aodEase = 0f // how far the shown clock is eased toward AOD, without its bounce
+    private var widgetTop = 0f // small: where Nothing's widgets go, under the clock
     private var limit = 0f // dynamic: the lowest the notifications may reach, from SystemUI's last stack fit
     private var want = 0f // dynamic: the height the notifications want there, with nothing held back (animated)
     private var wantTarget = 0f
@@ -143,8 +142,8 @@ object ClockLayoutHook {
         EditorBox.editorTarget(v, prefs.all)?.let { return it }
         if (!isLockClock(v)) return null
         val mode = prefs.clockMode() ?: return null
-        val pad = ClockBox.padding(prefs.all)
-        val whole = box(v, mode)?.let { ClockBox.frame(padded(it, pad), ClockBox.read(prefs.all, mode)) } ?: return null
+        val offset = ClockBox.offset(prefs.all)
+        val whole = box(v, mode)?.let { ClockBox.read(prefs.all, mode).let { l -> ClockBox.frame(moved(it, offset, l), l) } } ?: return null
         val room = if (mode != Mode.DYNAMIC || limit == 0f) whole
             else ClockBox.collapse(whole, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
         full[v] = room.h.toInt()
@@ -152,21 +151,21 @@ object ClockLayoutHook {
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
         // Only the slot that shows feeds the notifications: Nothing keeps both clock slots laid out.
         val feeds = feeds(v)
-        if (feeds) { awakeBottom = awake.b; stackBottom = awake.b; aodEase = 0f }
+        if (feeds) { awakeBottom = awake.b; stackBottom = awake.b }
         val style = ClockStyle.read(prefs.all)
         val doze = FaceDrawHook.doze(v)
         val q = FaceDrawHook.aodSize(v, style) // the clock's own transition, which may swing on after Nothing's doze
         if (doze <= 0f && q == 0f) return mode to awake
-        val aodBox = box(v, Mode.AOD)?.let { padded(it, pad) } ?: return mode to awake
+        val aodBox = box(v, Mode.AOD)?.let { moved(it, offset, ClockBox.read(prefs.all, Mode.AOD)) } ?: return mode to awake
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(prefs.all, Mode.AOD))
         // On AOD the notifications sit under the AOD clock, following it in without its bounce.
-        if (feeds) ClockStyle.sCurve(doze).let { e -> stackBottom = awake.b + (aodTarget.b - awake.b) * e; aodEase = e }
+        if (feeds) stackBottom = awake.b + (aodTarget.b - awake.b) * ClockStyle.sCurve(doze)
         return mode to style.aodFrame(awake, aodTarget, q, aodBox)
     }
 
-    private fun padded(box: Frame, pad: ClockBox.Padding) = ClockBox.padded(box, pad, density)
+    private fun moved(box: Frame, offset: ClockBox.Offset, l: ClockBox.Layout) = ClockBox.moved(box, offset, density, l)
 
-    /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. Nothing lays the widgets from it unpadded. */
+    /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. Nothing lays the widgets from it unmoved. */
     private fun box(v: View, mode: Mode): Frame? {
         val root = v.rootView
         density = v.resources.displayMetrics.density
@@ -220,11 +219,13 @@ object ClockLayoutHook {
         if (line != lastPlaced) { lastPlaced = line; android.util.Log.d(Keys.TAG, line) }
         // Let the clock draw outside its slot.
         generateSequence(parent as? ViewGroup) { it.parent as? ViewGroup }.take(4).forEach { it.clipChildren = false; it.clipToPadding = false }
+        // Nothing Wallpaper's previews share the lock screen's ids but have no date row: box() would keep asking for a layout.
+        if (v.context.packageName != SYSTEMUI) { EditorBox.widgetsUnder(v, mode, f, ClockBox.widgetGap(prefs.all)); return }
         if (!feeds(v)) return // the hidden slot mustn't move the notifications
         clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
         val box = box(v, mode) ?: return
-        // Small: the widgets sit under the box, or under an AOD clock taller than it: they ride its frame, bounce and all.
-        widgetTop = maxOf(box.b, f.b + GAP_DP * density * aodEase)
+        // Small: the widgets ride the clock's bottom, bounce and all, however small it's set, but never below Nothing's spot.
+        widgetTop = minOf(f.b + ClockBox.widgetGap(prefs.all) * density, box.b)
         smallShift = widgetTop - box.t - f.h // Nothing lays the widgets out under the clock's measured height, at the box's top
     }
 
@@ -269,4 +270,5 @@ object ClockLayoutHook {
 
     private val SLOTS = setOf("lockscreen_clock_view_large", "lockscreen_clock_view")
     private const val GAP_DP = 12
+    private const val SYSTEMUI = "com.android.systemui"
 }

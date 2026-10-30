@@ -3,12 +3,14 @@ package dev.ntweaks.ui
 import android.content.Context
 import android.content.SharedPreferences
 import android.provider.Settings
-import dev.ntweaks.Fabricated
 import dev.ntweaks.Keys
 import dev.ntweaks.Root
 import dev.ntweaks.clock.ClockPattern
 import dev.ntweaks.clock.ClockSettings
 import dev.ntweaks.clock.FlatJson
+import dev.ntweaks.hook.Toggle
+import dev.ntweaks.ui.theme.Appearance
+import dev.ntweaks.ui.theme.AppearanceStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -20,20 +22,6 @@ class Actions(private val app: Context) {
 
     // A kill, not a force-stop: force-stopping Nothing Wallpaper drops the live wallpaper.
     suspend fun restartHooked() = root("killall com.android.systemui && (killall com.nothing.wallpaper || true)")
-
-    suspend fun applyQsColumns(): Root.Result {
-        // The shell only fabricates int-like types (0x10..0x1f) and strings; dimens need an overlay APK.
-        val cmd = "cmd overlay fabricate --target com.android.systemui --name $QS_COLUMNS " +
-            "com.android.systemui:integer/quick_settings_split_shade_num_columns 0x10 6 && " +
-            "cmd overlay enable --user 0 com.android.shell:$QS_COLUMNS"
-        return withContext(Dispatchers.IO) { Fabricated.apply(app, QS_COLUMNS, cmd) }
-    }
-
-    /** Whether the test overlay is on; null when su fails. */
-    suspend fun testOverlayEnabled(): Boolean? =
-        root("cmd overlay list --user 0 $TEST_OVERLAY").takeIf { it.code == 0 }?.out?.startsWith("[x]")
-
-    suspend fun setTestOverlay(on: Boolean) = root("cmd overlay ${if (on) "enable" else "disable"} --user 0 $TEST_OVERLAY")
 
     suspend fun rootGranted() = root("id -u").let { it.code == 0 && it.out == "0" }
 
@@ -63,8 +51,33 @@ class Actions(private val app: Context) {
             "settings put secure ${ClockSettings.EXPAND} 0 && (killall com.nothing.wallpaper || true)",
     )
 
+    /**
+     * Once, on the update that made every switch start off: an install already in use keeps what it had on, so
+     * updating doesn't turn its features off.
+     */
+    fun keepTogglesOnce(prefs: SharedPreferences) {
+        if (prefs.getBoolean(TOGGLES_OFF_BY_DEFAULT, false)) return
+        val used = prefs.all.isNotEmpty() || Settings.Secure.getString(app.contentResolver, ClockSettings.CLOCK) != null
+        prefs.edit().apply {
+            if (used) Toggle.entries.filterNot { prefs.contains(it.key) }.forEach { putBoolean(it.key, true) }
+            putBoolean(TOGGLES_OFF_BY_DEFAULT, true)
+        }.apply()
+    }
+
+    /**
+     * Everything GoodNoth set back to its default and every feature off: the module's settings, the lock screen
+     * clock's and the app's theme. SystemUI and Nothing Wallpaper restart without the hooks.
+     */
+    suspend fun resetAll(prefs: SharedPreferences): Root.Result {
+        prefs.edit().clear().putBoolean(TOGGLES_OFF_BY_DEFAULT, true).apply()
+        AppearanceStore.set(app, Appearance())
+        return root(
+            "settings put secure ${ClockSettings.CLOCK} '{}' && settings put secure ${ClockSettings.EXPAND} 0; r=\$?; " +
+                "killall com.android.systemui; killall com.nothing.wallpaper; exit \$r",
+        )
+    }
+
     private companion object {
-        const val TEST_OVERLAY = "dev.ntweaks.overlay.test"
-        const val QS_COLUMNS = "ntweaks_qs_split_columns"
+        const val TOGGLES_OFF_BY_DEFAULT = "toggles_off_by_default"
     }
 }

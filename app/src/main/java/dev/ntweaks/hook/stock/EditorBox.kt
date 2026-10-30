@@ -236,10 +236,10 @@ object EditorBox {
         val t = top(h) ?: return m to ClockBox.frame(b, ClockBox.read(all, m))
         val left = ClockLayoutHook.resting(v.parent as View)[0].toFloat()
         val awMode = awakeMode() ?: Mode.SMALL
-        val awBox = padded(Frame(left, t, left + h.width, target(h, awMode, t)), h)
+        val awBox = moved(Frame(left, t, left + h.width, target(h, awMode, t)), h, awMode)
         val awWhole = ClockBox.frame(awBox, ClockBox.read(all, awMode))
         val awFrame = FaceDrawHook.reach(v, awWhole)?.takeIf { it < awWhole.h }?.let { awWhole.copy(b = awWhole.t + it) } ?: awWhole
-        val aodBox = padded(Frame(left, t, left + h.width, target(h, Mode.AOD, t)), h)
+        val aodBox = moved(Frame(left, t, left + h.width, target(h, Mode.AOD, t)), h, Mode.AOD)
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(all, Mode.AOD))
         return Mode.AOD to style.aodFrame(awFrame, aodTarget, q, aodBox)
     }
@@ -260,10 +260,10 @@ object EditorBox {
                 lastTop = top
                 bottom = target(h, mode, top)
             }
-            return mode to padded(Frame(left, top, left + h.width, bottom), h)
+            return mode to moved(Frame(left, top, left + h.width, bottom), h, mode)
         }
         val mode = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH) ?: return null
-        return mode to padded(Frame(left, top, left + h.width, target(h, mode, top)), h)
+        return mode to moved(Frame(left, top, left + h.width, target(h, mode, top)), h, mode)
     }
 
     /** The editor preview's staged mode and its box on screen, while it shows the custom clock. */
@@ -277,7 +277,7 @@ object EditorBox {
         }
         // Where the clock is laid out from (box() and editorTarget), so outline and touches line up with it.
         val left = ClockLayoutHook.resting(clock()?.parent as? View ?: h)[0].toFloat()
-        return mode to padded(Frame(left, top, left + h.width, bottom), h)
+        return mode to moved(Frame(left, top, left + h.width, bottom), h, mode)
     }
 
     /**
@@ -326,7 +326,9 @@ object EditorBox {
     // ponytail: measured on the Phone 2 (preview date 5px taller below its text than the lock screen's); measure the text if it drifts
     private const val DATE_PAD_DP = 2f // the preview date's extra room under its text, so the box starts where the lock screen's does
 
-    private fun padded(box: Frame, h: View) = ClockBox.padded(box, ClockBox.padding(StockEditor.draft.all), h.resources.displayMetrics.density)
+    private fun moved(box: Frame, h: View, mode: Mode) = StockEditor.draft.all.let { all ->
+        ClockBox.moved(box, ClockBox.offset(all), h.resources.displayMetrics.density, ClockBox.read(all, mode))
+    }
 
     private fun target(h: View, mode: Mode, top: Float) =
         ClockBox.bottom(mode, top, h.resources.displayMetrics.density, h.rootView.height, ClockLayoutHook.fodTop())
@@ -338,7 +340,7 @@ object EditorBox {
         shown = mode
         if (!aodPreview) widgets(h, show = mode?.expanded != true, animate)
         anim?.cancel()
-        if (mode == null) { bottom = 0f; lastTop = 0f; return } // Nothing's own border and layout
+        if (mode == null) { bottom = 0f; lastTop = 0f; shiftWidgets(h, 0f); return } // Nothing's own border and layout
         val t = top(h) ?: run { bottom = 0f; return } // not laid out yet: onMeasure places the box once it is
         lastTop = t
         val to = target(h, mode, t)
@@ -385,6 +387,40 @@ object EditorBox {
         }
         vto.addOnGlobalLayoutListener(onLayout)
     }
+
+    /** The preview's widgets [gapDp] under its clock [v] at [f] while Small, as on the lock screen, but never below where Nothing put them. */
+    fun widgetsUnder(v: View, mode: Mode, f: Frame, gapDp: Int) {
+        val h = host?.get() ?: return
+        if (v !== clock()) return
+        val area = area(h)?.takeIf { it.isLaidOut } ?: return
+        val stock = ClockLayoutHook.resting(area)[1] + nothingTop(area)
+        val dy = if (mode == Mode.SMALL && !aodPreview) minOf(0f, f.b + gapDp * h.resources.displayMetrics.density - stock) else 0f
+        shiftWidgets(h, dy)
+    }
+
+    /**
+     * Moves the widget pages and their outline (accessibility_layout) [dy] from where Nothing put them. Nothing sets the
+     * workspace's translation as its sheet slides and only adds to a page's, so ours rides on the pages.
+     */
+    private fun shiftWidgets(h: View, dy: Float) {
+        val ws = h.rootView.findViewById<View>(NtViews.id(h.context, "workspace")) as? android.view.ViewGroup ?: return
+        for (i in 0 until ws.childCount) {
+            val page = ws.getChildAt(i)
+            val was = shifted[page] ?: 0f
+            if (was != dy) { page.translationY += dy - was; shifted[page] = dy }
+        }
+        area(h)?.let { it.translationY = nothingTop(it) + dy; areaShift = dy }
+    }
+
+    private fun area(h: View) = h.rootView.findViewById<View>(NtViews.id(h.context, "accessibility_layout"))
+
+    /** Nothing places the widget area by setting accessibility_layout's translation outright: its value, without ours. */
+    private fun nothingTop(area: View): Float =
+        area.translationY.let { now -> if (now == areaBase + areaShift) areaBase else now }.also { areaBase = it }
+
+    private var areaBase = Float.NaN
+    private var areaShift = 0f
+    private val shifted = java.util.WeakHashMap<View, Float>()
 
     private fun widgets(h: View, show: Boolean, animate: Boolean) {
         listOf("workspace", "accessibility_layout").mapNotNull { h.rootView.findViewById<View>(NtViews.id(h.context, it)) }.forEach { w ->

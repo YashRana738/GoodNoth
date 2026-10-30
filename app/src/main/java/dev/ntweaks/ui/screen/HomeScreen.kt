@@ -4,57 +4,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ntweaks.R
-import dev.ntweaks.ui.Actions
-import dev.ntweaks.ui.suError
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
-fun HomeScreen(module: ModuleState, actions: Actions, open: (Page) -> Unit) {
-    val toast = rememberToast()
-    val scope = rememberCoroutineScope()
-    var restarting by remember { mutableStateOf(false) }
+fun HomeScreen(module: ModuleState) {
     ListPage(stringResource(R.string.app_name)) {
         item { StatusCard(module) }
-        item {
-            Card(modifier = Modifier.padding(top = 12.dp)) {
-                ArrowPreference(
-                    modifier = Modifier.focusRing(),
-                    title = stringResource(R.string.restart_systemui),
-                    summary = stringResource(if (restarting) R.string.running else R.string.restart_systemui_summary),
-                    enabled = !restarting,
-                    onClick = {
-                        restarting = true
-                        scope.launch {
-                            val r = actions.restartSystemUi()
-                            restarting = false
-                            if (r.code != 0) toast(suError(r))
-                        }
-                    },
-                )
-                ArrowPreference(
-                    modifier = Modifier.focusRing(),
-                    title = stringResource(R.string.feature_status),
-                    summary = stringResource(R.string.feature_status_summary),
-                    onClick = { open(Page.FEATURE_STATUS) },
-                )
-            }
-        }
     }
 }
 

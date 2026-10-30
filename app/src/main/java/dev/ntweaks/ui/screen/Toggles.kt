@@ -29,17 +29,24 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 object ToggleStore {
     private val stored = mutableStateMapOf<Toggle, Boolean>()
     private var applied by mutableStateOf<Set<String>>(emptySet())
-    var prefs: SharedPreferences? = null
+    var prefs by mutableStateOf<SharedPreferences?>(null) // state: rows enable once the module's prefs connect
         private set
 
     fun bind(p: SharedPreferences?) {
         if (p === prefs) return
         prefs = p
-        Toggle.entries.forEach { stored[it] = p?.getBoolean(it.key, true) ?: true }
+        Toggle.entries.forEach { stored[it] = p?.getBoolean(it.key, false) ?: false }
         applied = offIds()
     }
 
-    fun stored(t: Toggle) = stored[t] ?: true
+    /** Reads every switch again, after something other than [set] changed them. */
+    fun reload() {
+        val p = prefs
+        prefs = null
+        bind(p)
+    }
+
+    fun stored(t: Toggle) = stored[t] ?: false
 
     /** On by its own switch and its parents'. */
     fun on(t: Toggle) = t.on(::stored)

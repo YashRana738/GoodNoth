@@ -250,11 +250,11 @@ private fun Preview(text: String, family: FontFamily?, weight: FontWeight?, size
 }
 
 @Composable
-private fun PercentSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, onDone: () -> Unit) =
+private fun PercentSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, def: Int = 100, onDone: () -> Unit) =
     BasicComponent(
         modifier = Modifier.focusRing(),
         title = title,
-        endActions = { Text("${value.toInt()}%", color = colorScheme.onSurfaceVariantActions) },
+        endActions = { Text("${value.toInt()}%  ($def%)", color = colorScheme.onSurfaceVariantActions) },
         bottomAction = {
             Slider(value = value, onValueChange = onChange, onValueChangeFinished = onDone, modifier = Modifier.holdsPager(), valueRange = range)
         },

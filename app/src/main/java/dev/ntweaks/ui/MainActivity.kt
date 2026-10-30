@@ -51,6 +51,7 @@ import dev.ntweaks.ui.screen.FrameworkInfo
 import dev.ntweaks.ui.screen.HomeScreen
 import dev.ntweaks.ui.screen.LocalBlur
 import dev.ntweaks.ui.screen.SettingsScreen
+import dev.ntweaks.ui.screen.ThemeScreen
 import dev.ntweaks.ui.screen.SystemScreen
 import dev.ntweaks.ui.screen.LocalFloatingBar
 import dev.ntweaks.ui.screen.LockScreenScreen
@@ -127,6 +128,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
     }
     LaunchedEffect(module.service) {
         val prefs = module.service?.getRemotePreferences(Keys.PREFS_GROUP)
+        prefs?.let(actions::keepTogglesOnce)
         ToggleStore.bind(prefs)
         prefs?.let { actions.resetClockOnce(it) }
     }
@@ -174,10 +176,10 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec),
                         ) { i ->
                             when (Tab.entries[i]) {
-                                Tab.HOME -> HomeScreen(module, actions) { page = it }
+                                Tab.HOME -> HomeScreen(module)
                                 Tab.LOCK -> LockScreenScreen(module, actions) { page = it }
                                 Tab.SYSTEM -> SystemScreen(module, actions)
-                                Tab.SETTINGS -> SettingsScreen { page = it }
+                                Tab.SETTINGS -> SettingsScreen(actions) { page = it }
                             }
                         }
                     }
@@ -218,6 +220,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                             Page.CLOCK -> ClockScreen(module, actions) { page = null }
                             Page.FEATURE_STATUS -> FeatureStatusScreen { page = null }
                             Page.ABOUT -> AboutScreen { page = null }
+                            Page.THEME -> ThemeScreen { page = null }
                             Page.BOTTOM_TEXT -> BottomTextScreen(module, actions) { page = null }
                             null -> Unit
                         }

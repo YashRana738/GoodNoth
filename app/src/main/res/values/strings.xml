@@ -17,6 +17,13 @@
     <string name="restart_systemui_summary">Reloads the hooks. The lock screen restarts.</string>
     <string name="toggle_lock">GoodNoth on the lock screen</string>
     <string name="toggle_lock_summary">Clock face, date, AOD and bottom text changes. Off, the lock screen is Nothing\'s own.</string>
+    <string name="theme">Theme</string>
+    <string name="theme_summary">Light or dark, colours, blur, the bottom bar and page scale</string>
+    <string name="module">Module</string>
+    <string name="reset_all">Reset GoodNoth</string>
+    <string name="reset_all_summary">Every setting back to its default and every feature off</string>
+    <string name="reset_all_confirm">Clears every GoodNoth setting, the clock\'s included, turns every feature off, resets the theme, then restarts SystemUI and Nothing Wallpaper.</string>
+    <string name="reset_all_done">GoodNoth reset</string>
     <string name="restart_apply">Restart to apply</string>
     <string name="restart_apply_summary">Switches take effect when SystemUI and Nothing Wallpaper restart</string>
     <string name="clock_face">Clock face</string>
@@ -32,9 +39,9 @@
     <string name="toggle_date">Lock screen date</string>
     <string name="toggle_date_summary">The date\'s format, font and colour set with the clock</string>
     <string name="toggle_bottom_text">Custom bottom text</string>
-    <string name="toggle_bottom_text_summary">Off, the text under the lock screen is Nothing\'s own</string>
+    <string name="toggle_bottom_text_summary">Your own text, font and colour under the lock screen and AOD</string>
     <string name="toggle_sb_clock">Custom clock format</string>
-    <string name="toggle_sb_clock_summary">Off, the status bar clock is Nothing\'s own</string>
+    <string name="toggle_sb_clock_summary">Your own pattern for the status bar clock</string>
     <string name="feature_status">Feature status</string>
     <string name="feature_status_summary">Which hooks loaded on this build</string>
 
@@ -78,14 +85,7 @@
     <string name="invalid_pattern">That isn\'t a valid date pattern.</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
-    <string name="quick_settings">Quick Settings</string>
-    <string name="fabricate_qs_columns">Six columns in the split shade</string>
-    <string name="fabricate_qs_columns_summary">Adds a SystemUI overlay. Applies right away.</string>
     <string name="running">Running…</string>
-    <string name="applied">Applied</string>
-    <string name="developer">Developer</string>
-    <string name="overlay_test">Test overlay</string>
-    <string name="overlay_test_summary">Taller Quick Settings tiles, for testing overlays</string>
 
     <string name="appearance">Appearance</string>
     <string name="theme_system">System</string>

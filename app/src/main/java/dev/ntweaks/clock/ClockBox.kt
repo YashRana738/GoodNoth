@@ -26,21 +26,36 @@ object ClockBox {
         )
     }
 
-    /** The clock's room inset from every mode's box, in dp; a negative top lets it start up into the date's row. */
-    data class Padding(val top: Int = STOCK_TOP_DP, val left: Int = 0, val right: Int = 0)
+    /** How far every mode's box is moved, in dp: [y] down from the date (negative: up into its row), [x] right (negative: left). */
+    data class Offset(val x: Int = 0, val y: Int = STOCK_TOP_DP)
 
-    fun padding(all: Map<String, *>): Padding {
-        fun i(k: String, lo: Int, hi: Int, def: Int) = (all[k] as? Number)?.toInt()?.coerceIn(lo, hi) ?: def
-        return Padding(i(Keys.CLOCK_PAD_TOP, PAD_TOP_MIN, PAD_MAX, STOCK_TOP_DP), i(Keys.CLOCK_PAD_LEFT, 0, PAD_MAX, 0), i(Keys.CLOCK_PAD_RIGHT, 0, PAD_MAX, 0))
+    fun offset(all: Map<String, *>) = Offset(
+        x = int(all, Keys.CLOCK_OFFSET_X, -OFFSET_X_MAX, OFFSET_X_MAX, 0),
+        y = int(all, Keys.CLOCK_OFFSET_Y, OFFSET_Y_MIN, OFFSET_MAX, STOCK_TOP_DP),
+    )
+
+    /**
+     * [box] moved by [o], its size kept so the clock moves rather than shrinks; sideways only as far as the clock at
+     * [l] stays inside the unmoved box, so it never leaves the screen.
+     */
+    fun moved(box: Frame, o: Offset, density: Float, l: Layout): Frame {
+        val f = frame(box, l)
+        val dx = (o.x * density).coerceIn(minOf(0f, box.l - f.l), maxOf(0f, box.r - f.r))
+        val dy = o.y * density
+        return Frame(box.l + dx, box.t + dy, box.r + dx, box.b + dy)
     }
 
-    fun padded(box: Frame, p: Padding, density: Float) =
-        Frame(box.l + p.left * density, box.t + p.top * density, box.r - p.right * density, box.b)
+    /** Small: how far under the clock's bottom Nothing's widgets sit, in dp, never below where Nothing puts them. */
+    fun widgetGap(all: Map<String, *>) = int(all, Keys.CLOCK_WIDGET_GAP, 0, OFFSET_MAX, WIDGET_GAP_DP)
+
+    private fun int(all: Map<String, *>, k: String, lo: Int, hi: Int, def: Int) = (all[k] as? Number)?.toInt()?.coerceIn(lo, hi) ?: def
 
     // ponytail: measured on the Phone 2, where NSEGMENTS' and the serif face's digits start ~55 px below the date
     const val STOCK_TOP_DP = 21
-    const val PAD_TOP_MIN = -24
-    const val PAD_MAX = 64
+    const val OFFSET_Y_MIN = -24
+    const val OFFSET_MAX = 64
+    const val OFFSET_X_MAX = 100
+    const val WIDGET_GAP_DP = 12
 
     fun frame(box: Frame, l: Layout): Frame {
         val w = box.w * l.width
