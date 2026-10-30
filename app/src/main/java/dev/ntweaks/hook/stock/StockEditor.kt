@@ -45,8 +45,8 @@ object StockEditor {
             }
         }
         // Done: Nothing saves its own parts (the face among them) in the same call.
-        m.hook(c.getDeclaredMethod("C0")).intercept { chain -> save(); chain.proceed() }
-        m.hook(c.getDeclaredMethod("z0")).intercept { chain -> chain.proceed().also { seed() } }
+        m.hook(c.getDeclaredMethod("C0")).intercept { chain -> BoxGestures.settle(); save(); chain.proceed() }
+        m.hook(c.getDeclaredMethod("z0")).intercept { chain -> chain.proceed().also { BoxGestures.settle(); seed() } }
         // Unsaved changes: Done becomes available and leaving asks to discard.
         m.hook(c.getDeclaredMethod("o0")).intercept { chain ->
             chain.proceed() as Boolean || expand != expand0 || draft.saved() != source

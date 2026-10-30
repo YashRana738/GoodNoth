@@ -55,7 +55,8 @@ object EditorBox {
         m.hook(setUp).intercept { chain ->
             val h = chain.thisObject as View
             StockEditor.seedFrom(h.context)
-            if (host?.get() !== h) { bottom = 0f; lastTop = 0f }
+            // A new preview: animations of the old one would drive it, then snap.
+            if (host?.get() !== h) { anim?.cancel(); aodAnim?.cancel(); bottom = 0f; lastTop = 0f; shown = null }
             host = WeakReference(h)
             guardWidgets(h)
             val was = face
@@ -332,7 +333,7 @@ object EditorBox {
         if (!aodPreview) widgets(h, show = mode?.expanded != true, animate)
         anim?.cancel()
         if (mode == null) { bottom = 0f; lastTop = 0f; return } // Nothing's own border and layout
-        val t = top(h) ?: return
+        val t = top(h) ?: run { bottom = 0f; return } // not laid out yet: onMeasure places the box once it is
         lastTop = t
         val to = target(h, mode, t)
         if (!animate || bottom == 0f) { bottom = to; redraw(h); return }
@@ -366,11 +367,17 @@ object EditorBox {
         if (h in guarded) return
         guarded += h
         val ref = WeakReference(h)
-        h.viewTreeObserver.addOnGlobalLayoutListener {
-            val v = ref.get()?.takeIf { it.isAttachedToWindow } ?: return@addOnGlobalLayoutListener
-            if (v !== host?.get()) cardWidgets(v, onlyHide = true)
-            else if (!aodPreview && anim?.isRunning != true && mode()?.expanded == true) widgets(v, show = false, animate = false)
+        val vto = h.viewTreeObserver
+        val onLayout = object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                val v = ref.get()
+                // A gone card stops listening: otherwise every card ever shown keeps scanning on each layout.
+                if (v == null || !v.isAttachedToWindow) { guarded.remove(v); if (vto.isAlive) vto.removeOnGlobalLayoutListener(this); return }
+                if (v !== host?.get()) cardWidgets(v, onlyHide = true)
+                else if (!aodPreview && anim?.isRunning != true && mode()?.expanded == true) widgets(v, show = false, animate = false)
+            }
         }
+        vto.addOnGlobalLayoutListener(onLayout)
     }
 
     private fun widgets(h: View, show: Boolean, animate: Boolean) {

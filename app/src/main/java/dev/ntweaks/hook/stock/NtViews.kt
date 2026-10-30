@@ -20,7 +20,10 @@ object NtViews {
     private const val PKG = "com.nothing.wallpaper"
     private const val TILE = "nt_tile" // what [select] picks among
 
-    fun id(ctx: Context, name: String, type: String = "id") = ctx.resources.getIdentifier(name, type, PKG)
+    private val ids = HashMap<String, Int>()
+
+    // Asked every frame of a border redraw or AOD preview; getIdentifier is a slow lookup by name.
+    fun id(ctx: Context, name: String, type: String = "id") = ids.getOrPut("$type/$name") { ctx.resources.getIdentifier(name, type, PKG) }
 
     fun dp(ctx: Context, v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 

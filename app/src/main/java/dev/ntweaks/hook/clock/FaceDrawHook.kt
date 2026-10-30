@@ -33,6 +33,7 @@ object FaceDrawHook {
         var prev: String? = null
         var animStart = 0L
         var doze: Float? = null
+        var reported: Float? = null // Nothing's last doze amount as it gave it; [doze] may be forced by onDozeChanged
         var displayDoze = 0f
         var lastDozeMs = 0L
         var lastAmountMs = 0L // Nothing's last doze report
@@ -222,9 +223,11 @@ object FaceDrawHook {
                     val st = states.getOrPut(v) { ViewState() }
                     val linear = (chain.getArg(0) as Float).coerceIn(0f, 1f)
                     // Which way Nothing is going starts our own transition there; it runs on whatever Nothing does next.
-                    val was = st.doze
+                    // Against what Nothing last said, not a doze forced to 0 or 1: the next sample read as a reversal.
+                    val was = st.reported
                     if (was != null && linear != was) st.motion.go(if (linear > was) 1f else 0f, now(), ClockStyle.read(prefs.all))
                     st.motionSet = true
+                    st.reported = linear
                     st.doze = linear
                     st.lastAmountMs = SystemClock.uptimeMillis()
                     if (kotlin.math.abs(linear - st.displayDoze) <= 0.22f) {

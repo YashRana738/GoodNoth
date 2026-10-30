@@ -46,9 +46,12 @@ object CustomSections {
 
     private val draft get() = StockEditor.draft
     private val refreshers = mutableListOf<() -> Unit>()
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
+    // A drag writes four keys per frame: one refresh per frame, not one per key.
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> handler.removeCallbacks(refreshNow); handler.post(refreshNow) }
+    private val refreshNow = Runnable { refresh() }
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
+    private var fonts: FontLoader? = null // kept across sheet opens: every phone font loads once a process
 
     private fun refresh() = refreshers.forEach { it() }
 
@@ -261,7 +264,7 @@ object CustomSections {
         val imported = runCatching { m.listRemoteFiles().filter { it.startsWith(FontImport.PREFIX) }.sorted().map(FontSpec::Imported) }.getOrDefault(emptyList())
         // ponytail: every phone font loads up front; a lazy list if the phone ships many more
         val specs = FontImport.BUNDLED + FontImport.nothing() + imported + FontImport.phone()
-        val loader = FontLoader(m, ctx)
+        val loader = fonts ?: FontLoader(m, ctx.applicationContext).also { fonts = it }
         val tiles = LinearLayout(ctx).apply {
             specs.forEachIndexed { i, spec ->
                 addView(fontTile(ctx, spec, loader).apply { setOnClickListener { put(Keys.CLOCK_FONT to spec.encode()) } },

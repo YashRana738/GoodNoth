@@ -99,13 +99,13 @@ object DepthToggle {
         val v = vm?.get() ?: return
         val s = state(v)
         when (s?.javaClass?.simpleName) {
-            "DepthOff" -> toggle.invoke(v)
+            "DepthOff" -> runCatching { toggle.invoke(v) }
             // Measured while Warp was off: measure again, off the main thread as Nothing does, now that it can't overlap.
             "DepthNotApplicable" -> if (s.toString().contains("OVERLAP_TOO_MUCH")) {
                 val main = android.os.Handler(android.os.Looper.getMainLooper())
                 Thread {
                     runCatching { bitmap.get(v)?.let { recheck.invoke(v, it) } }
-                    main.post { if (state(v)?.javaClass?.simpleName == "DepthOff") toggle.invoke(v) }
+                    main.post { runCatching { if (state(v)?.javaClass?.simpleName == "DepthOff") toggle.invoke(v) } }
                 }.start()
             }
         }

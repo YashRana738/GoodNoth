@@ -120,14 +120,20 @@ object ClockSheet {
         // the sheet. The sheet's own k sets the flag from Nothing's clock view first, then its base class reads it.
         m.hook(cl.loadClass("com.android.launcher3.views.e").getDeclaredMethod("k", MotionEvent::class.java)).intercept { chain ->
             val e = chain.getArg(0) as MotionEvent
-            if (e.actionMasked == MotionEvent.ACTION_DOWN && isOpen() && BoxGestures.partAt(e.rawX, e.rawY) != null) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && isOpen() && BoxGestures.grabs(e.rawX, e.rawY)) {
                 noIntercept.setBoolean(chain.thisObject, true)
             }
             chain.proceed()
         }
-        // Dismissed (a tap or drag outside): the preview's part boxes go with it.
+        // Dismissed (a tap or drag outside): the preview's part boxes go with it, and back is Nothing's again.
         m.hook(cl.loadClass("$VIEWS.ClockPickerBottomSheet").getDeclaredMethod("onDetachedFromWindow")).intercept { chain ->
-            chain.proceed().also { focus = null; EditorBox.setAodPreview(false); EditorBox.redrawBorder() }
+            chain.proceed().also {
+                page?.get()?.let { p -> onBack?.let { activity(p.context)?.onBackInvokedDispatcher?.unregisterOnBackInvokedCallback(it) } }
+                onBack = null
+                focus = null
+                EditorBox.setAodPreview(false)
+                EditorBox.redrawBorder()
+            }
         }
 
         StockEditor.expandListeners += { refresh() }

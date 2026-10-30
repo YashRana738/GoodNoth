@@ -38,7 +38,7 @@ object BoxGestures {
     private const val COLUMN = 8 // px per subject column measured at a drag's start
 
     private class Drag(
-        val mode: Mode, val box: Frame, val start: Layout, val cx: Int, val cy: Int, val x0: Float, val y0: Float,
+        val mode: Mode, val box: Frame, val start: Layout, val cx: Int, val cy: Int, val id: Int, var x0: Float, var y0: Float,
         val inBox: (Layout) -> Boolean, val fits: (Layout) -> Boolean,
     ) {
         var good = start
@@ -80,17 +80,29 @@ object BoxGestures {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val d = drag ?: return@intercept chain.proceed()
+                    // The finger the drag started with: after another lifts, index 0 may be a different one.
+                    val i = e.findPointerIndex(d.id).takeIf { it >= 0 } ?: return@intercept d.dragging || chain.proceed() as Boolean
+                    val x = e.getRawX(i)
+                    val y = e.getRawY(i)
                     if (!d.dragging) {
-                        if (Math.hypot((e.rawX - d.x0).toDouble(), (e.rawY - d.y0).toDouble()) < ViewConfiguration.get(v.context).scaledTouchSlop) return@intercept chain.proceed()
+                        if (Math.hypot((x - d.x0).toDouble(), (y - d.y0).toDouble()) < ViewConfiguration.get(v.context).scaledTouchSlop) return@intercept chain.proceed()
                         d.dragging = true
                         tapped = null
-                        d.sideways = Math.abs(e.rawX - d.x0) > Math.abs(e.rawY - d.y0)
+                        d.sideways = Math.abs(x - d.x0) > Math.abs(y - d.y0)
+                        // From here, not from the touch down: the slop isn't a resize.
+                        d.x0 = x
+                        d.y0 = y
                         v.parent?.requestDisallowInterceptTouchEvent(true)
                         val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
                         try { chain.proceed(arrayOf(cancel)) } finally { cancel.recycle() }
                     }
-                    move(v, d, e)
+                    move(v, d, x, y)
                     true
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    val d = drag
+                    if (d?.dragging == true && e.getPointerId(e.actionIndex) == d.id) { drag = null; release(v, d) }
+                    if (d?.dragging == true) true else chain.proceed()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val d = drag.also { drag = null }
@@ -115,16 +127,31 @@ object BoxGestures {
     /** The drag a touch at [e] starts on the clock, or null when it misses the clock. */
     private fun start(v: View, e: MotionEvent): Drag? {
         val (mode, box) = EditorBox.frame() ?: return null
+        val corner = grip(e.rawX, e.rawY) ?: return null
         val all = StockEditor.draft.all
         val l = ClockBox.read(all, mode)
-        val f = ClockBox.frame(box, l)
-        val reach = CORNER_DP * v.resources.displayMetrics.density
-        val corner = listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1).firstOrNull { (cx, cy) ->
-            Math.abs(e.rawX - if (cx < 0) f.l else f.r) <= reach && Math.abs(e.rawY - if (cy < 0) f.t else f.b) <= reach
-        }
-        if (corner == null && (e.rawX !in f.l..f.r || e.rawY !in f.t..f.b)) return null
         val fits = subjectRule(v, box, ClockStyle.read(all))
-        return Drag(mode, box, l, corner?.first ?: 0, corner?.second ?: 0, e.rawX, e.rawY, { ClockBox.valid(box, it) }) { fits(ClockBox.frame(box, it)) }
+        return Drag(mode, box, l, corner.first, corner.second, e.getPointerId(0), e.rawX, e.rawY, { ClockBox.valid(box, it) }) { fits(ClockBox.frame(box, it)) }
+    }
+
+    /** The corner (or (0, 0) for the body) a touch at screen ([x], [y]) grabs on the clock as outlined; null off it. */
+    private fun grip(x: Float, y: Float): Pair<Int, Int>? {
+        val f = clockFrame()?.second ?: return null
+        val reach = CORNER_DP * android.content.res.Resources.getSystem().displayMetrics.density
+        return listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1).firstOrNull { (cx, cy) ->
+            Math.abs(x - if (cx < 0) f.l else f.r) <= reach && Math.abs(y - if (cy < 0) f.t else f.b) <= reach
+        } ?: (0 to 0).takeIf { x in f.l..f.r && y in f.t..f.b }
+    }
+
+    /** Whether a touch at screen ([x], [y]) belongs to the preview: a resize or a tap on the date or clock. */
+    fun grabs(x: Float, y: Float) = grip(x, y) != null || partAt(x, y) != null
+
+    /** Lands a drag or spring back still under way on its last good layout, so Done or discard sees no rubber band. */
+    fun settle() {
+        back?.takeIf { it.isRunning }?.end()
+        drag?.takeIf { it.dragging }?.let { write(it.mode, it.good) }
+        drag = null
+        outline = null
     }
 
     /** With Warp, the Depth rule for a clock frame, from the subject measured once per drag; without (or on AOD), anything fits. */
@@ -144,11 +171,11 @@ object BoxGestures {
         }
     }
 
-    private fun move(v: View, d: Drag, e: MotionEvent) {
+    private fun move(v: View, d: Drag, x: Float, y: Float) {
         val density = v.resources.displayMetrics.density
         val body = d.cx == 0
         val wanted = ClockBox.dragged(
-            d.box, d.start, d.cx, d.cy, if (body && !d.sideways) 0f else e.rawX - d.x0, if (body && d.sideways) 0f else e.rawY - d.y0,
+            d.box, d.start, d.cx, d.cy, if (body && !d.sideways) 0f else x - d.x0, if (body && d.sideways) 0f else y - d.y0,
         )
         if (!d.boxed && d.inBox(wanted)) d.boxed = true
         if (!d.clear && d.fits(wanted)) d.clear = true
@@ -166,6 +193,7 @@ object BoxGestures {
     /** Springs back from the rubber band to the last good layout. */
     private fun release(v: View, d: Drag) {
         val from = d.shown
+        if (from == d.good) { outline = null; v.invalidate(); EditorBox.redrawBorder(); return }
         back = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = BACK_MS
             interpolator = DecelerateInterpolator(1.5f)
