@@ -66,6 +66,7 @@ object ClockSheet {
     private var stockTitle: CharSequence? = null
     private var onBack: OnBackInvokedCallback? = null
     private val pencils = WeakHashMap<View, Pencil>()
+    private val sized: MutableSet<View> = java.util.Collections.newSetFromMap(WeakHashMap())
     private var nothingOrder: List<String?> = emptyList() // clock ids as Nothing lists them
     private var shownOrder: List<String?> = emptyList() // as shown, the custom clock first
 
@@ -152,7 +153,8 @@ object ClockSheet {
         pencils[tile] = pencil
         tile.overlay.add(pencil)
         pencil.setBounds(0, 0, tile.width, tile.height)
-        tile.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> pencils[v]?.setBounds(0, 0, v.width, v.height) }
+        // Once per tile: a recycled tile that turns custom again would stack another.
+        if (sized.add(tile)) tile.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> pencils[v]?.setBounds(0, 0, v.width, v.height) }
         // The first tap selects the custom clock (Nothing's click); a tap while it's selected opens its page instead.
         var editing = false
         tile.setOnTouchListener { v, e ->
