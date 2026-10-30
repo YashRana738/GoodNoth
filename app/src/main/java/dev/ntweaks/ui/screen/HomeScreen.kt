@@ -49,6 +49,12 @@ fun HomeScreen(module: ModuleState, actions: Actions, open: (Page) -> Unit) {
                 )
                 ArrowPreference(
                     modifier = Modifier.focusRing(),
+                    title = stringResource(R.string.features),
+                    summary = stringResource(R.string.features_summary),
+                    onClick = { open(Page.FEATURES) },
+                )
+                ArrowPreference(
+                    modifier = Modifier.focusRing(),
                     title = stringResource(R.string.feature_status),
                     summary = stringResource(R.string.feature_status_summary),
                     onClick = { open(Page.FEATURE_STATUS) },

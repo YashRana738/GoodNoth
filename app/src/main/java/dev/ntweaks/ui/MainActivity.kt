@@ -45,6 +45,7 @@ import dev.ntweaks.ui.component.Tab
 import dev.ntweaks.ui.component.rememberBlurBackdrop
 import dev.ntweaks.ui.screen.AboutScreen
 import dev.ntweaks.ui.screen.FeatureStatusScreen
+import dev.ntweaks.ui.screen.FeaturesScreen
 import dev.ntweaks.ui.screen.FrameworkInfo
 import dev.ntweaks.ui.screen.HomeScreen
 import dev.ntweaks.ui.screen.LocalBlur
@@ -211,6 +212,7 @@ private fun Root(module: ModuleState, actions: Actions, update: ((ModuleState) -
                             .background(surface),
                     ) {
                         when (shown) {
+                            Page.FEATURES -> FeaturesScreen(module, actions) { page = null }
                             Page.FEATURE_STATUS -> FeatureStatusScreen { page = null }
                             Page.ABOUT -> AboutScreen { page = null }
                             Page.BOTTOM_TEXT -> BottomTextScreen(module) { page = null }

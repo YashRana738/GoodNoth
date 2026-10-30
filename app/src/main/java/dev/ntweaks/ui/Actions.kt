@@ -17,6 +17,9 @@ class Actions(private val app: Context) {
 
     suspend fun restartSystemUi() = root("killall com.android.systemui")
 
+    // A kill, not a force-stop: force-stopping Nothing Wallpaper drops the live wallpaper.
+    suspend fun restartHooked() = root("killall com.android.systemui com.nothing.wallpaper")
+
     suspend fun applyQsColumns(): Root.Result {
         // The shell only fabricates int-like types (0x10..0x1f) and strings; dimens need an overlay APK.
         val cmd = "cmd overlay fabricate --target com.android.systemui --name $QS_COLUMNS " +

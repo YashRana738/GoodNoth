@@ -15,6 +15,21 @@
     <string name="root_denied">Root not granted: grant it to GoodNoth in KernelSU.</string>
     <string name="restart_systemui">Restart SystemUI</string>
     <string name="restart_systemui_summary">Reloads the hooks. The lock screen restarts.</string>
+    <string name="features">Features</string>
+    <string name="features_summary">Turn GoodNoth\'s lock screen and status bar changes on or off</string>
+    <string name="features_hint">An off feature leaves Nothing\'s own behaviour in place. Changes apply after a restart.</string>
+    <string name="features_apply">Restart to apply</string>
+    <string name="features_apply_summary">Restarts SystemUI and Nothing Wallpaper</string>
+    <string name="features_apply_pending">Changes waiting: restarts SystemUI and Nothing Wallpaper</string>
+    <string name="toggle_clock">Custom lock screen clock</string>
+    <string name="toggle_clock_summary">The GoodNoth face, its editor, expanded clock area and notification placement</string>
+    <string name="toggle_aod_glide">AOD clock glide</string>
+    <string name="toggle_aod_glide_summary">The AOD clock slides when a notification moves it, instead of jumping</string>
+    <string name="toggle_date">Lock screen date</string>
+    <string name="toggle_date_summary">Date format, font and colour</string>
+    <string name="toggle_bottom_text_summary">Custom text or charging info under the lock screen</string>
+    <string name="toggle_sb_clock">Status bar clock format</string>
+    <string name="toggle_sb_clock_summary">Your own pattern for the status bar clock</string>
     <string name="feature_status">Feature status</string>
     <string name="feature_status_summary">Which hooks loaded on this build</string>
 

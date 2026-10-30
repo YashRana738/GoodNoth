@@ -94,4 +94,5 @@ object Keys {
     const val F_NOTIF_TOP = "notif_top"
     const val F_STOCK_EDITOR = "stock_editor"
     const val F_DATE = "date"
+    const val F_AOD_GLIDE = "aod_glide"
 }
