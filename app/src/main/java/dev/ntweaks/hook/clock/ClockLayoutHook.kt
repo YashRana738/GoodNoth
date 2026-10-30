@@ -28,6 +28,7 @@ object ClockLayoutHook {
     private var awakeBottom = 0f
     private var stackBottom = 0f // where the notifications go under the clock: its awake bottom eased to its AOD one
     private var widgetTop = 0f // small: where Nothing's widgets go, under the clock
+    private var shownBottom = 0f // the showing clock's bottom on screen as last placed, AOD size and bounce included
     private var aodEase = 0f // how far the shown clock is eased toward AOD, without its bounce
     private var limit = 0f // dynamic: the lowest the notifications may reach, from SystemUI's last stack fit
     private var want = 0f // dynamic: the height the notifications want there, with nothing held back (animated)
@@ -99,7 +100,10 @@ object ClockLayoutHook {
         m.hook(constraint.getDeclaredMethod("onLayout", Boolean::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java))
             .intercept { chain ->
                 chain.proceed().also {
-                    if (root.isInstance(chain.thisObject) && prefs.clockMode() == Mode.SMALL) pinWidgets(chain.thisObject as View)
+                    if (!root.isInstance(chain.thisObject)) return@also
+                    val mode = prefs.clockMode() ?: return@also
+                    if (mode == Mode.SMALL) pinWidgets(chain.thisObject as View)
+                    iconsUnder(chain.thisObject as View)
                 }
             }
     }
@@ -133,9 +137,24 @@ object ClockLayoutHook {
 
     private fun pinWidgets(root: View) {
         if (widgetTop == 0f) return
-        val w = root.findViewById<View>(root.resources.getIdentifier("nt_widget_host_view_container", "id", root.context.packageName)) ?: return
+        val w = root.findViewById<View>(sysId(root, "nt_widget_host_view_container")) ?: return
         w.offsetTopAndBottom(widgetTop.toInt() - resting(w)[1])
     }
+
+    /**
+     * The AOD notification icons under the clock and widgets where we put them, with Nothing's margin: it lays them
+     * under where the two were laid out, before we moved them.
+     */
+    private fun iconsUnder(root: View) {
+        if (shownBottom == 0f) return
+        val icons = root.findViewById<View>(sysId(root, "aod_notification_icon_container")) ?: return
+        val w = root.findViewById<View>(sysId(root, "nt_widget_host_view_container"))?.takeIf { it.visibility == View.VISIBLE && it.height > 0 }
+        val above = maxOf(shownBottom, w?.let { (resting(it)[1] + it.height).toFloat() } ?: 0f)
+        val margin = root.resources.getDimensionPixelSize(root.resources.getIdentifier("keyguard_status_view_bottom_margin", "dimen", root.context.packageName))
+        icons.offsetTopAndBottom(above.toInt() + margin - resting(icons)[1])
+    }
+
+    private fun sysId(v: View, name: String) = v.resources.getIdentifier(name, "id", v.context.packageName)
 
     /** The mode and where the custom clock goes on screen, or null when it isn't the face or [v] isn't the lock screen clock. */
     private fun target(v: View, prefs: SharedPreferences): Pair<Mode, Frame>? {
@@ -224,6 +243,7 @@ object ClockLayoutHook {
         if (v.context.packageName != SYSTEMUI) { EditorBox.widgetsUnder(v, mode, f, ClockBox.widgetGap(prefs.all)); return }
         if (!feeds(v)) return // the hidden slot mustn't move the notifications
         clockBottom = if (awakeBottom > 0f) awakeBottom else f.b
+        shownBottom = f.b
         val box = box(v, mode) ?: return
         // Small: the widgets ride the clock's bottom, bounce and all, never below where the biggest clock ends; on AOD
         // they clear an AOD clock taller than that.
