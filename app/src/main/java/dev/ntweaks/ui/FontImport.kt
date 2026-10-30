@@ -26,12 +26,20 @@ object FontImport {
     fun nothing(): List<FontSpec> = STOCK_NAMES.keys.map(FontSpec::Stock) +
         NOTHING_SYSTEM.filter { File("/system/fonts/$it").exists() }.map(FontSpec::System)
 
-    fun remoteName(displayName: String?) = PREFIX + (displayName ?: "font.ttf").replace(Regex("[^A-Za-z0-9._-]"), "_")
+    /**
+     * The imported file's name: [displayName] with [hash] (its content's CRC32) before the extension. A changed font of
+     * the same name gets a new one, so choosing it changes the setting and SystemUI loads it instead of its cached copy.
+     */
+    fun remoteName(displayName: String?, hash: Long): String {
+        val clean = (displayName ?: "font.ttf").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val dot = clean.lastIndexOf('.').takeIf { it > 0 } ?: clean.length
+        return PREFIX + clean.substring(0, dot) + "-%08x".format(hash) + clean.substring(dot)
+    }
 
     fun label(spec: FontSpec) = when (spec) {
         is FontSpec.Bundled -> spec.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
         is FontSpec.System -> spec.file.substringBeforeLast('.')
-        is FontSpec.Imported -> spec.name.removePrefix(PREFIX).substringBeforeLast('.')
+        is FontSpec.Imported -> spec.name.removePrefix(PREFIX).substringBeforeLast('.').replace(HASH, "")
         is FontSpec.Stock -> STOCK_NAMES[spec.file] ?: spec.file.substringBeforeLast('.')
     }
 
@@ -56,9 +64,14 @@ object FontImport {
         val service = App.service ?: return null
         val display = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        val spec = FontSpec.Imported(remoteName(display))
-        val local = File(dir(context).apply { mkdirs() }, spec.name)
-        context.contentResolver.openInputStream(uri)?.use { i -> local.outputStream().use { i.copyTo(it) } } ?: return null
+        val tmp = File(dir(context).apply { mkdirs() }, "import.tmp")
+        val crc = java.util.zip.CRC32()
+        context.contentResolver.openInputStream(uri)?.use { i ->
+            java.util.zip.CheckedInputStream(i, crc).use { c -> tmp.outputStream().use { c.copyTo(it) } }
+        } ?: return null
+        val spec = FontSpec.Imported(remoteName(display, crc.value))
+        val local = File(dir(context), spec.name)
+        if (!tmp.renameTo(local)) { tmp.delete(); return null }
         if (typeface(context, spec) == null) { local.delete(); return null }
         service.openRemoteFile(spec.name).use { pfd ->
             Os.ftruncate(pfd.fileDescriptor, 0) // replacing a longer font of the same name
@@ -68,4 +81,5 @@ object FontImport {
     }
 
     private fun dir(context: Context) = File(context.filesDir, "fonts")
+    private val HASH = Regex("-[0-9a-f]{8}$")
 }

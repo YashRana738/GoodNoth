@@ -20,6 +20,9 @@ object DepthWarp {
         if (subjectTop == null) maxH else (subjectTop - gap - clockTop).coerceIn(minH, maxH)
 
     /** Always four digits, "07:35", in both 12- and 24-hour modes. */
-    fun timeText(hour: Int, minute: Int, is24: Boolean): String =
-        "%02d:%02d".format(if (is24) hour else (hour % 12).let { if (it == 0) 12 else it }, minute)
+    // Built by hand, several times a frame: String.format is slow and would use the locale's digits, which the fonts lack.
+    fun timeText(hour: Int, minute: Int, is24: Boolean): String {
+        val h = if (is24) hour else (hour % 12).let { if (it == 0) 12 else it }
+        return "${if (h < 10) "0" else ""}$h:${if (minute < 10) "0" else ""}$minute"
+    }
 }

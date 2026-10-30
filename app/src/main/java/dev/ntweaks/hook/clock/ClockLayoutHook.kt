@@ -168,7 +168,11 @@ object ClockLayoutHook {
         val root = v.rootView
         density = v.resources.displayMetrics.density
         val sliceId = sliceIds.getOrPut(v.context.packageName) { v.resources.getIdentifier("keyguard_slice_view", "id", v.context.packageName) }
-        val slice = root.findViewById<View>(sliceId)?.takeIf { it.isLaidOut } ?: return null
+        val slice = root.findViewById<View>(sliceId)?.takeIf { it.isLaidOut } ?: run {
+            // Nothing lays the clock out again only on its own events: until the date row is laid out, ask again.
+            if (v.isShown && !retrying) { retrying = true; v.postDelayed({ retrying = false; v.requestLayout() }, 200) }
+            return null
+        }
         val top = (resting(slice)[1] + slice.height).toFloat()
         return Frame(0f, top, root.width.toFloat(), ClockBox.bottom(mode, top, density, root.height, fodTop()))
     }
@@ -258,6 +262,7 @@ object ClockLayoutHook {
     // Both asked on every measure and layout of both clock slots; the lookups by name are slow.
     private val lockIds = HashMap<Int, Boolean>()
     private val sliceIds = HashMap<String, Int>()
+    private var retrying = false
 
     private val SLOTS = setOf("lockscreen_clock_view_large", "lockscreen_clock_view")
     private const val GAP_DP = 12

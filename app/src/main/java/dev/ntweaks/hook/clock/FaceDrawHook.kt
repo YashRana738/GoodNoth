@@ -133,7 +133,8 @@ object FaceDrawHook {
                 // clock) gives way to the view's own state: stuck on 1, the awake clock drew solid AOD ink, no glass.
                 // The view's own flags can be as stale as the doze, so the screen being on and awake decides. Counted from
                 // the screen coming on: from deep AOD Nothing starts its wake only once the panel is up, a quarter second in.
-                val pm = if ((st.doze ?: 0f) >= 1f && !isEditor(v)) power ?: v.context.getSystemService(android.os.PowerManager::class.java).also { power = it } else null
+                // Any doze left over, not only 1: a fingerprint unlock mid-wake stops the reports part way.
+                val pm = if ((st.doze ?: 0f) > 0f && !isEditor(v)) power ?: v.context.getSystemService(android.os.PowerManager::class.java).also { power = it } else null
                 if (pm?.isInteractive != true) st.awakeSince = 0L
                 else if (st.awakeSince == 0L) { st.awakeSince = now; v.postInvalidateDelayed(STALE_DOZE_MS + 50) }
                 else if (now - st.awakeSince > STALE_DOZE_MS && now - st.lastAmountMs > STALE_DOZE_MS) st.doze = 0f

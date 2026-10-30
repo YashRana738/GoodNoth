@@ -26,7 +26,9 @@ import java.util.WeakHashMap
  * view shows it in a TextView under `row`, whose size, colour and font are set again whenever it rebinds.
  */
 object DateHook {
-    private class Original(var size: Float, var color: Int?, val typeface: android.graphics.Typeface?, val shadow: FloatArray, val shadowColor: Int)
+    private class Original(var size: Float, var color: Int?, val typeface: android.graphics.Typeface?, val shadow: FloatArray, val shadowColor: Int) {
+        var applied = -1f // the size we last set
+    }
 
     private val views = WeakHashMap<TextView, Original>()
     @Volatile private var lastDate: String? = null
@@ -99,7 +101,10 @@ object DateHook {
         }
         val s = DateStyle.read(settings(prefs))
         tv.visibility = if (s.show) View.VISIBLE else View.GONE
+        // Not ours any more: Nothing sized it again (font scale, display size), so that's the stock size now.
+        if (o.applied >= 0f && kotlin.math.abs(tv.textSize - o.applied) > 0.5f) o.size = tv.textSize
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, o.size * s.sizePct / 100f)
+        o.applied = tv.textSize
         tv.typeface = if (s.font == "clock") {
             val c = ClockStyle.read(settings(prefs))
             (fonts ?: FontLoader(m, tv.context).also { fonts = it }).typeface(c.font, c.weight)

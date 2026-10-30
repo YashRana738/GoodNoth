@@ -132,6 +132,7 @@ object ClockSheet {
                 page?.get()?.let { p -> onBack?.let { activity(p.context)?.onBackInvokedDispatcher?.unregisterOnBackInvokedCallback(it) } }
                 onBack = null
                 focus = null
+                CustomSections.release()
                 EditorBox.setAodPreview(false)
                 EditorBox.redrawBorder()
             }
@@ -254,7 +255,7 @@ object ClockSheet {
         stylePane?.visibility = if (!sub && tab == 0) View.VISIBLE else View.GONE
         layoutPane?.visibility = if (!sub && tab == 1) View.VISIBLE else View.GONE
         panes.forEach { (part, v) -> v.visibility = if (f == part) View.VISIBLE else View.GONE }
-        page?.get()?.findViewById<TextView>(NtViews.id(page!!.get()!!.context, "clock_title"))?.takeIf { body?.visibility == View.VISIBLE }
+        page?.get()?.let { p -> p.findViewById<TextView>(NtViews.id(p.context, "clock_title")) }?.takeIf { body?.visibility == View.VISIBLE }
             ?.text = f?.title ?: "Custom clock"
         EditorBox.setAodPreview(f == Part.AOD && body?.visibility == View.VISIBLE)
         (body as? ScrollView)?.scrollTo(0, 0)

@@ -55,6 +55,13 @@ object CustomSections {
 
     private fun refresh() = refreshers.forEach { it() }
 
+    /** The sheet is gone: its controls stop following the draft (the next sheet builds its own). */
+    fun release() {
+        handler.removeCallbacks(refreshNow)
+        draft.unregisterOnSharedPreferenceChangeListener(listener)
+        refreshers.clear()
+    }
+
     class Built(
         val styleList: View,
         val layoutList: View,

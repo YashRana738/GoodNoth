@@ -42,21 +42,40 @@ object Backdrop {
         val (bmp, map, k) = DepthMask.editor(v, read = false, name = "wallpaper_image")?.let { Triple(it.bmp, floatArrayOf(it.sx, it.tx, it.sy, it.ty), it.key) }
             ?: lockWallpaper(v)?.let { b -> Triple(b, centreCrop(b, screen), System.identityHashCode(b)) }
             ?: return null
-        val loc = DepthMask.locate(v)
+        // Screen to the clock's own coordinates, scale included: on AOD Nothing shrinks the small clock's layer.
+        val toClock = Matrix().apply {
+            val onScreen = DepthMask.locate(v)
+            val inWindow = IntArray(2).also(v::getLocationInWindow)
+            setTranslate((inWindow[0] - onScreen[0]).toFloat(), (inWindow[1] - onScreen[1]).toFloat())
+            v.transformMatrixToLocal(this)
+        }
         // Unblurred: the wallpaper itself at full resolution, mapped onto the clock; no copy.
         if (blur <= 0) return BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             filterMode = BitmapShader.FILTER_MODE_LINEAR
-            setLocalMatrix(Matrix().apply { setTranslate(-map[1], -map[3]); postScale(1 / map[0], 1 / map[2]); postTranslate(-loc[0].toFloat(), -loc[1].toFloat()) })
+            setLocalMatrix(Matrix().apply { setTranslate(-map[1], -map[3]); postScale(1 / map[0], 1 / map[2]); postConcat(toClock) })
         }
-        if (k to down != key || small == null) {
-            small = blur(bmp, map, screen, down)
-            key = k to down
+        // Blurred off the main thread (a full-screen copy and scale, landing as a wake settles); the last one shows meanwhile.
+        val want = k to down
+        if (want != key && want != pending) {
+            pending = want
+            shots.execute {
+                if (pending != want) return@execute // a newer one is queued
+                val b = runCatching { blur(bmp, map, screen, down) }.onFailure { Log.e(Keys.TAG, "backdrop blur", it) }.getOrNull()
+                v.post {
+                    if (b != null && pending == want) { small = b; key = want }
+                    if (pending == want) pending = null
+                    v.invalidate()
+                }
+            }
         }
-        return BitmapShader(small!!, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        val s = small ?: return null
+        return BitmapShader(s, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             filterMode = BitmapShader.FILTER_MODE_LINEAR // a RuntimeShader input ignores the paint's filtering and samples nearest
-            setLocalMatrix(Matrix().apply { setScale(screen.first / small!!.width.toFloat(), screen.second / small!!.height.toFloat()); postTranslate(-loc[0].toFloat(), -loc[1].toFloat()) })
+            setLocalMatrix(Matrix().apply { setScale(screen.first / s.width.toFloat(), screen.second / s.height.toFloat()); postConcat(toClock) })
         }
     }
+
+    @Volatile private var pending: Any? = null
 
     /**
      * The last wallpaper snapshot; when stale and the lock screen is fully awake ([FaceDrawHook.doze] == 0), a new
