@@ -26,6 +26,22 @@ object ClockBox {
         )
     }
 
+    /** The clock's room inset from every mode's box, in dp; a negative top lets it start up into the date's row. */
+    data class Padding(val top: Int = STOCK_TOP_DP, val left: Int = 0, val right: Int = 0)
+
+    fun padding(all: Map<String, *>): Padding {
+        fun i(k: String, lo: Int, hi: Int, def: Int) = (all[k] as? Number)?.toInt()?.coerceIn(lo, hi) ?: def
+        return Padding(i(Keys.CLOCK_PAD_TOP, PAD_TOP_MIN, PAD_MAX, STOCK_TOP_DP), i(Keys.CLOCK_PAD_LEFT, 0, PAD_MAX, 0), i(Keys.CLOCK_PAD_RIGHT, 0, PAD_MAX, 0))
+    }
+
+    fun padded(box: Frame, p: Padding, density: Float) =
+        Frame(box.l + p.left * density, box.t + p.top * density, box.r - p.right * density, box.b)
+
+    // ponytail: measured on the Phone 2, where NSEGMENTS' and the serif face's digits start ~55 px below the date
+    const val STOCK_TOP_DP = 21
+    const val PAD_TOP_MIN = -24
+    const val PAD_MAX = 64
+
     fun frame(box: Frame, l: Layout): Frame {
         val w = box.w * l.width
         val h = box.h * l.scale

@@ -143,7 +143,8 @@ object ClockLayoutHook {
         EditorBox.editorTarget(v, prefs.all)?.let { return it }
         if (!isLockClock(v)) return null
         val mode = prefs.clockMode() ?: return null
-        val whole = box(v, mode)?.let { ClockBox.frame(it, ClockBox.read(prefs.all, mode)) } ?: return null
+        val pad = ClockBox.padding(prefs.all)
+        val whole = box(v, mode)?.let { ClockBox.frame(padded(it, pad), ClockBox.read(prefs.all, mode)) } ?: return null
         val room = if (mode != Mode.DYNAMIC || limit == 0f) whole
             else ClockBox.collapse(whole, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
         full[v] = room.h.toInt()
@@ -156,14 +157,16 @@ object ClockLayoutHook {
         val doze = FaceDrawHook.doze(v)
         val q = FaceDrawHook.aodSize(v, style) // the clock's own transition, which may swing on after Nothing's doze
         if (doze <= 0f && q == 0f) return mode to awake
-        val aodBox = box(v, Mode.AOD) ?: return mode to awake
+        val aodBox = box(v, Mode.AOD)?.let { padded(it, pad) } ?: return mode to awake
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(prefs.all, Mode.AOD))
         // On AOD the notifications sit under the AOD clock, following it in without its bounce.
         if (feeds) ClockStyle.sCurve(doze).let { e -> stackBottom = awake.b + (aodTarget.b - awake.b) * e; aodEase = e }
         return mode to style.aodFrame(awake, aodTarget, q, aodBox)
     }
 
-    /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. */
+    private fun padded(box: Frame, pad: ClockBox.Padding) = ClockBox.padded(box, pad, density)
+
+    /** [mode]'s box in resting screen coordinates: full width, from the date row's bottom. Nothing lays the widgets from it unpadded. */
     private fun box(v: View, mode: Mode): Frame? {
         val root = v.rootView
         density = v.resources.displayMetrics.density

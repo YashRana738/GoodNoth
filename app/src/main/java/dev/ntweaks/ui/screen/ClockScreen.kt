@@ -100,6 +100,8 @@ fun ClockScreen(module: ModuleState, actions: Actions, onBack: () -> Unit) {
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 onClick = {
                     resetting = false
+                    ToggleStore.set(Toggle.AOD_GLIDE, true)
+                    ToggleStore.set(Toggle.DATE, true)
                     scope.launch { actions.resetClock().let { toast(if (it.code == 0) done else suError(it)) } }
                 },
                 modifier = Modifier.weight(1f).focusRing(gap = true),

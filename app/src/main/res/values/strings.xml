@@ -23,7 +23,7 @@
     <string name="clock_face_summary">The GoodNoth clock, AOD and date</string>
     <string name="clock_more">With the clock</string>
     <string name="clock_reset">Reset clock</string>
-    <string name="clock_reset_summary">Colours, font, layout, AOD and date go back to their defaults, and the clock area to small.</string>
+    <string name="clock_reset_summary">Colours, font, size, padding, Warp, AOD and date go back to their defaults, the clock area to small, and this page\'s switches on.</string>
     <string name="clock_reset_done">Clock reset</string>
     <string name="toggle_clock">Custom clock face</string>
     <string name="toggle_clock_summary">The GoodNoth face in Nothing\'s editor, its expanded clock area and notification placement</string>

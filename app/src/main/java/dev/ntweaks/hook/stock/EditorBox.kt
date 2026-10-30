@@ -236,10 +236,10 @@ object EditorBox {
         val t = top(h) ?: return m to ClockBox.frame(b, ClockBox.read(all, m))
         val left = ClockLayoutHook.resting(v.parent as View)[0].toFloat()
         val awMode = awakeMode() ?: Mode.SMALL
-        val awBox = Frame(left, t, left + h.width, target(h, awMode, t))
+        val awBox = padded(Frame(left, t, left + h.width, target(h, awMode, t)), h)
         val awWhole = ClockBox.frame(awBox, ClockBox.read(all, awMode))
         val awFrame = FaceDrawHook.reach(v, awWhole)?.takeIf { it < awWhole.h }?.let { awWhole.copy(b = awWhole.t + it) } ?: awWhole
-        val aodBox = Frame(left, t, left + h.width, target(h, Mode.AOD, t))
+        val aodBox = padded(Frame(left, t, left + h.width, target(h, Mode.AOD, t)), h)
         val aodTarget = ClockBox.clampedFrame(aodBox, ClockBox.read(all, Mode.AOD))
         return Mode.AOD to style.aodFrame(awFrame, aodTarget, q, aodBox)
     }
@@ -260,10 +260,10 @@ object EditorBox {
                 lastTop = top
                 bottom = target(h, mode, top)
             }
-            return mode to Frame(left, top, left + h.width, bottom)
+            return mode to padded(Frame(left, top, left + h.width, bottom), h)
         }
         val mode = ClockSettings.modeFor(StockEditor.expand, FaceList.DEPTH) ?: return null
-        return mode to Frame(left, top, left + h.width, target(h, mode, top))
+        return mode to padded(Frame(left, top, left + h.width, target(h, mode, top)), h)
     }
 
     /** The editor preview's staged mode and its box on screen, while it shows the custom clock. */
@@ -277,7 +277,7 @@ object EditorBox {
         }
         // Where the clock is laid out from (box() and editorTarget), so outline and touches line up with it.
         val left = ClockLayoutHook.resting(clock()?.parent as? View ?: h)[0].toFloat()
-        return mode to Frame(left, top, left + h.width, bottom)
+        return mode to padded(Frame(left, top, left + h.width, bottom), h)
     }
 
     /**
@@ -325,6 +325,8 @@ object EditorBox {
 
     // ponytail: measured on the Phone 2 (preview date 5px taller below its text than the lock screen's); measure the text if it drifts
     private const val DATE_PAD_DP = 2f // the preview date's extra room under its text, so the box starts where the lock screen's does
+
+    private fun padded(box: Frame, h: View) = ClockBox.padded(box, ClockBox.padding(StockEditor.draft.all), h.resources.displayMetrics.density)
 
     private fun target(h: View, mode: Mode, top: Float) =
         ClockBox.bottom(mode, top, h.resources.displayMetrics.density, h.rootView.height, ClockLayoutHook.fodTop())

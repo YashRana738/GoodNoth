@@ -369,6 +369,14 @@ object CustomSections {
             put(Keys.layout(Keys.CLOCK_DX, mode) to 0f, Keys.layout(Keys.CLOCK_DY, mode) to 0f,
                 Keys.layout(Keys.CLOCK_SCALE, mode) to 1f, Keys.layout(Keys.CLOCK_WIDTH, mode) to 1f)
         }, gapAbove(ctx))
+        section.addView(NtViews.header(ctx, "Padding"))
+        section.addView(NtViews.caption(ctx, "The room the clock keeps from the date above and the screen's sides, in every clock size. Top starts where Nothing's clocks do."))
+        section.addView(slider(ctx, "Top", ClockBox.PAD_TOP_MIN, ClockBox.PAD_MAX, 1, " dp", Keys.CLOCK_PAD_TOP) { ClockBox.padding(it).top })
+        section.addView(slider(ctx, "Left", 0, ClockBox.PAD_MAX, 1, " dp", Keys.CLOCK_PAD_LEFT) { ClockBox.padding(it).left })
+        section.addView(slider(ctx, "Right", 0, ClockBox.PAD_MAX, 1, " dp", Keys.CLOCK_PAD_RIGHT) { ClockBox.padding(it).right })
+        section.addView(NtViews.options(ctx, listOf("Reset padding"), perRow = 1) { _ ->
+            put(Keys.CLOCK_PAD_TOP to ClockBox.STOCK_TOP_DP, Keys.CLOCK_PAD_LEFT to 0, Keys.CLOCK_PAD_RIGHT to 0)
+        }, gapAbove(ctx))
         col.addView(section)
     }
 

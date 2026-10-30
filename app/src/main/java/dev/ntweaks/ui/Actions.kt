@@ -8,6 +8,7 @@ import dev.ntweaks.Keys
 import dev.ntweaks.Root
 import dev.ntweaks.clock.ClockPattern
 import dev.ntweaks.clock.ClockSettings
+import dev.ntweaks.clock.FlatJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -54,11 +55,12 @@ class Actions(private val app: Context) {
     }
 
     /**
-     * The lock screen clock back to its defaults, date and expanded area included. Nothing Wallpaper restarts so an
-     * editor left open can't save its old draft over them.
+     * The lock screen clock back to its defaults, date, padding and expanded area included, with Warp off (its default
+     * is on, for a clock picked fresh). Nothing Wallpaper restarts so an editor left open can't save its old draft over them.
      */
     suspend fun resetClock() = root(
-        "settings put secure ${ClockSettings.CLOCK} '{}' && settings put secure ${ClockSettings.EXPAND} 0 && (killall com.nothing.wallpaper || true)",
+        "settings put secure ${ClockSettings.CLOCK} '${FlatJson.encode(mapOf(Keys.CLOCK_WARP to false))}' && " +
+            "settings put secure ${ClockSettings.EXPAND} 0 && (killall com.nothing.wallpaper || true)",
     )
 
     private companion object {

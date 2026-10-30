@@ -1,5 +1,6 @@
 package dev.ntweaks.clock
 
+import dev.ntweaks.Keys
 import dev.ntweaks.clock.ClockSettings.Mode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,5 +95,13 @@ class ClockBoxTest {
         assertEquals(ClockBox.AOD_DEFAULT_SCALE, ClockBox.read(emptyMap<String, Any>(), Mode.AOD).scale, 0.001f)
         val clamped = ClockBox.clampedFrame(box, ClockBox.Layout(dx = 0.9f, dy = 0.9f, scale = 1.2f, width = 1.2f))
         assertTrue(clamped.l >= box.l && clamped.r <= box.r && clamped.t >= box.t && clamped.b <= box.b)
+    }
+
+    @Test
+    fun paddingInsetsTheBoxButNotItsBottom() {
+        val p = ClockBox.padding(mapOf(Keys.CLOCK_PAD_TOP to 10, Keys.CLOCK_PAD_LEFT to 20L, Keys.CLOCK_PAD_RIGHT to 500))
+        assertEquals(ClockBox.Padding(10, 20, ClockBox.PAD_MAX), p)
+        assertEquals(Frame(40f, 120f, 1080f - 128f, 400f), ClockBox.padded(Frame(0f, 100f, 1080f, 400f), p, 2f))
+        assertEquals(ClockBox.Padding(ClockBox.STOCK_TOP_DP, 0, 0), ClockBox.padding(emptyMap<String, Any>()))
     }
 }
