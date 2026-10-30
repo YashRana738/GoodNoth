@@ -203,7 +203,7 @@ object FaceDrawHook {
                     r.draw(canvas, v.width, v.height, s, ink)
                 }
                 val dozeAnimating = (!isEditorClock && kotlin.math.abs(targetDoze - st.displayDoze) > 0.002f) || moving(v, style)
-                if (progress < 1f || dozeAnimating) {
+                if (progress < 1f || dozeAnimating || r.easing()) {
                     v.postInvalidateOnAnimation()
                     if (dozeAnimating) v.requestLayout()
                 }
@@ -278,27 +278,49 @@ object FaceDrawHook {
      * Measures the subject again when something it depends on changed, never while dozing. A moved clock waits until
      * it has stayed put for a frame (wake and unlock animations move it every frame); a resized one (the editor's
      * Expand animation, Dynamic giving way to notifications) warps every frame, about a millisecond each.
+     *
+     * The lock screen clock measures its awake frame, not its view, so it can measure as a wake starts: the digits
+     * morph to the right heights on the way, rather than snapping once the transition ends.
      */
     private fun warpIfSettled(v: View, st: ViewState, r: DepthRenderer, text: String, cal: Calendar, dozing: Boolean, style: ClockStyle, moving: Boolean) {
-        val loc = rest(v)
-        val mask = DepthMask.maskKey(v)
+        val room = ClockLayoutHook.awakeRoom(v)
+        val loc = origin(v)
+        val w = room?.w?.toInt() ?: v.width
         // Against the clock's whole frame, not its view: the view may hug the last warp's tallest digit.
-        val h = ClockLayoutHook.fullHeight(v) ?: v.height
+        val h = room?.h?.toInt() ?: ClockLayoutHook.fullHeight(v) ?: v.height
+        val mask = DepthMask.maskKey(v)
         val key = WarpKey(
-            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], v.width, h,
+            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE), loc[0], loc[1], w, h,
             mask?.first ?: 0, mask?.second ?: 0, mask?.third ?: 0, style.hashCode(),
         )
-        // The shown doze and the clock's own transition too: Nothing reports awake as a wake starts, and a spring swings
-        // on after; a warp mid-transition measures a squeezed or bouncing clock.
-        if (!key.needsRecompute(st.warpKey, dozing, if (moving) 1f else maxOf(st.doze ?: 0f, doze(v)))) { st.pendingKey = null; return }
+        // Elsewhere the shown doze and the clock's own transition count too: Nothing reports awake as a wake starts, and
+        // a spring swings on after; a warp mid-transition measured a squeezed or bouncing clock.
+        val doze = if (room != null) 0f else if (moving) 1f else maxOf(st.doze ?: 0f, doze(v))
+        if (!key.needsRecompute(st.warpKey, dozing, doze)) { st.pendingKey = null; return }
+        val ease = st.warpKey?.minute == key.minute // a minute change animates its own digits
+        // Both lock screen slots measure the same frame: the one the face moves into takes the other's heights.
+        shared?.takeIf { it.first == key }?.let { (_, heights) ->
+            r.adopt(heights, ease)
+            r.tallest()?.let { ClockLayoutHook.content(v, it) }
+            st.warpKey = key
+            st.pendingKey = null
+            return
+        }
         if (key != st.pendingKey && st.warpKey?.movedTo(loc[0], loc[1]) != false) { st.pendingKey = key; v.postInvalidateOnAnimation(); return }
         val t0 = SystemClock.uptimeMillis()
-        r.warp(v.width, h, text) { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1], loc[1] + h)?.minus(loc[1]) }
+        r.warp(w, h, text, ease) { x0, x1 -> DepthMask.subjectTop(v, loc[0] + x0, loc[0] + x1, loc[1], loc[1] + h)?.minus(loc[1]) }
         r.tallest()?.let { ClockLayoutHook.content(v, it) }
+        if (room != null) r.measured()?.let { shared = key to it }
         Log.d(Keys.TAG, "depth warp at y=${loc[1]} h=$h tallest=${r.tallest()} in ${SystemClock.uptimeMillis() - t0} ms")
         st.warpKey = key
         st.pendingKey = null
     }
+
+    private var shared: Pair<WarpKey, IntArray>? = null // the lock screen clock's last measure, for whichever slot shows it
+
+    /** Where Warp measures clock [v] from: its awake frame on the lock screen, else where it rests. */
+    private fun origin(v: View): IntArray =
+        ClockLayoutHook.awakeRoom(v)?.let { intArrayOf(Math.round(it.l), Math.round(it.t)) } ?: rest(v)
 
     /**
      * Unlock and re-lock move the clock's parents, which doesn't redraw it: a warp measured mid-move stuck until
@@ -326,7 +348,7 @@ object FaceDrawHook {
                 val screen = DepthMask.locate(view)
                 val movedOnScreen = screen[0] != state.drawnX || screen[1] != state.drawnY
                 val key = state.warpKey
-                val loc = rest(view)
+                val loc = origin(view)
                 val mask = DepthMask.maskKey(view) ?: Triple(0, 0, 0) // the editor pans the subject under a still clock
                 if (movedOnScreen || (key != null && (key.movedTo(loc[0], loc[1]) || mask != Triple(key.maskId, key.maskX, key.maskY)))) {
                     view.invalidate()

@@ -15,6 +15,8 @@ import java.util.Calendar
  * around it. Spacing is the font's own (one horizontal scale for the whole time); only heights vary. Heights
  * come from [warp], measured off the draw path; on AOD they morph to the plain full height.
  */
+private const val EASE_MS = 220L
+
 class DepthRenderer(private val typeface: Typeface, private val style: ClockStyle, private val density: Float) : FaceRenderer {
     // Qualified: inside apply, a bare `typeface` is the Paint's own (null), and the clock fell back to the system font.
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = this@DepthRenderer.typeface; textSize = 100f }
@@ -26,6 +28,8 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
     private val rectF = android.graphics.RectF()
     private var warped: IntArray? = null   // per digit slot (4), from the last warp()
     private var before: IntArray? = null   // the heights before that, for digits animating across a minute change
+    private var easeFrom: IntArray? = null // a re-measure within the minute glides from these
+    private var easeStart = 0L
 
     override fun text(s: FaceState) =
         DepthWarp.timeText(s.now.get(Calendar.HOUR_OF_DAY), s.now.get(Calendar.MINUTE), s.is24)
@@ -33,10 +37,32 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
     /** The tallest digit from the last [warp], or null before one. */
     fun tallest(): Int? = warped?.max()
 
+    /** The last measured heights, to share. */
+    fun measured(): IntArray? = warped?.copyOf()
+
     /** Measures each digit's warped height for [time] in a [w] x [h] clock; [subjectTop] is view-local. */
-    fun warp(w: Int, h: Int, time: String, subjectTop: (x0: Int, x1: Int) -> Int?) {
+    fun warp(w: Int, h: Int, time: String, ease: Boolean, subjectTop: (x0: Int, x1: Int) -> Int?) =
+        adopt(heights(w, h, time, subjectTop), ease)
+
+    /** Takes heights measured elsewhere (the other clock slot); with [ease], from the ones shown now over [EASE_MS]. */
+    fun adopt(heights: IntArray, ease: Boolean) {
+        if (heights.contentEquals(warped)) return
+        easeFrom = if (ease) warped?.let { shownHeights() } else null
+        easeStart = android.view.animation.AnimationUtils.currentAnimationTimeMillis()
         before = warped
-        warped = heights(w, h, time, subjectTop)
+        warped = heights
+    }
+
+    /** Whether heights are still gliding to the last measure: keep drawing. */
+    fun easing() = easeFrom != null && android.view.animation.AnimationUtils.currentAnimationTimeMillis() - easeStart < EASE_MS
+
+    private fun shownHeights(): IntArray? {
+        val to = warped ?: return null
+        val from = easeFrom ?: return to
+        val t = ((android.view.animation.AnimationUtils.currentAnimationTimeMillis() - easeStart).toFloat() / EASE_MS).coerceIn(0f, 1f)
+        if (t >= 1f) { easeFrom = null; return to }
+        val e = ClockStyle.sCurve(t)
+        return IntArray(to.size) { (from[it] + (to[it] - from[it]) * e).toInt() }
     }
 
     /** Each digit's warped height for [time] in a [w] x [h] clock, without keeping it. */
@@ -141,7 +167,7 @@ class DepthRenderer(private val typeface: Typeface, private val style: ClockStyl
         InkPaint.fill(paint, ink, w, h)
         InkPaint.fill(varPaint, ink, w, h)
         val (xs, fit) = layout(w, time)
-        val now = warped
+        val now = shownHeights()
         val old = before ?: now
         val prev = s.prev?.takeIf { it.length == time.length }
         val dozeS = ClockStyle.sCurve(s.doze)

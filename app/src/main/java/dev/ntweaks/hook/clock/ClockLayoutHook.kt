@@ -43,6 +43,7 @@ object ClockLayoutHook {
     private var lastPlaced: String? = null // the last placement logged
     private val full = java.util.WeakHashMap<View, Int>() // lock screen clock: its frame's height before hugging its digits
     private val tallest = java.util.WeakHashMap<View, Int>() // its tallest digit, from the last warp
+    private val rooms = java.util.WeakHashMap<View, Frame>() // lock screen clock: its awake frame before hugging, on screen
 
     fun install(m: XposedModule, env: ClockEnv, prefs: SharedPreferences) {
         val setMeasured = View::class.java.getDeclaredMethod("setMeasuredDimension", Int::class.java, Int::class.java).apply { isAccessible = true }
@@ -120,6 +121,9 @@ object ClockLayoutHook {
     /** The lock screen clock [v]'s frame height (with room made for notifications), which Warp measures against; null elsewhere. */
     fun fullHeight(v: View): Int? = full[v]
 
+    /** The lock screen clock [v]'s awake frame on screen before it hugs its digits, wherever the view is now; null elsewhere. */
+    fun awakeRoom(v: View): Frame? = rooms[v]
+
     /** Warp found [v]'s tallest digit [h] tall: the clock (and so the notifications under it) hugs it. */
     fun content(v: View, h: Int) {
         if (full[v] == null || tallest[v] == h) return
@@ -143,6 +147,7 @@ object ClockLayoutHook {
         val room = if (mode != Mode.DYNAMIC || limit == 0f) whole
             else ClockBox.collapse(whole, limit, want, GAP_DP * density, ClockBox.SLOT_DP * density)
         full[v] = room.h.toInt()
+        rooms[v] = room
         val awake = follow(mode, tallest[v]?.takeIf { it < room.h }?.let { room.copy(b = room.t + it) } ?: room)
         // Only the slot that shows feeds the notifications: Nothing keeps both clock slots laid out.
         val feeds = v.isShown

@@ -93,7 +93,7 @@ object DepthMask {
     private const val DEPTH_STATE = "depth_effect_state" // Nothing's depth effect: 1 on
 
     private fun lockScreen(read: Boolean): Layer? {
-        val view = controller?.get()?.let { viewField.get(it) as ImageView? }?.takeIf { it.isShown } ?: return null
+        val view = controller?.get()?.let { viewField.get(it) as ImageView? }?.takeIf { it.isShown && it.width > 0 && it.height > 0 } ?: return null
         val src = (view.drawable as? BitmapDrawable)?.bitmap ?: return null
         val loc = IntArray(2).also(view::getLocationOnScreen)
         val key = Triple(System.identityHashCode(src), loc[0], loc[1])
@@ -113,7 +113,7 @@ object DepthMask {
     /** The editor's subject, while its depth preview shows over clock [v]'s preview; [name] picks another of its images. */
     fun editor(v: View, read: Boolean, name: String = "wallpaper_depth_image"): Layer? {
         val id = v.resources.getIdentifier(name, "id", "com.nothing.wallpaper").takeIf { it != 0 } ?: return null
-        val view = v.rootView.findViewById<View>(id)?.takeIf { it.isShown } ?: return null
+        val view = v.rootView.findViewById<View>(id)?.takeIf { it.isShown && it.width > 0 && it.height > 0 } ?: return null
         val (bitmapF, scaleF, transF) = ssiv ?: generateSequence<Class<*>>(view.javaClass) { it.superclass }
             .first { it.name == "com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView" }
             .let { c -> listOf("bitmap", "scale", "vTranslate").map { c.getDeclaredField(it).apply { isAccessible = true } } }
